@@ -1,0 +1,84 @@
+-- Factura RCA — schéma Supabase
+-- À exécuter dans le SQL Editor du projet (Dashboard → SQL Editor → New query).
+-- Les identifiants viennent de l'application (uuid générés hors ligne).
+
+create table if not exists public.clients (
+  id text primary key,
+  name text not null,
+  phone text,
+  email text,
+  address text,
+  nif text,
+  created_at timestamptz not null default now(),
+  deleted_at timestamptz,
+  sync_status text not null default 'synced'
+);
+
+create table if not exists public.products (
+  id text primary key,
+  name text not null,
+  description text,
+  unit_price numeric(14, 2) not null default 0,
+  unit text,
+  created_at timestamptz not null default now(),
+  deleted_at timestamptz,
+  sync_status text not null default 'synced'
+);
+
+create table if not exists public.invoices (
+  id text primary key,
+  number text not null,
+  client_id text not null,
+  client_snapshot jsonb not null,
+  date date not null,
+  due_date date,
+  lines jsonb not null default '[]'::jsonb,
+  subtotal numeric(14, 2) not null default 0,
+  discount numeric(14, 2) not null default 0,
+  vat_rate numeric(6, 2) not null default 0,
+  vat_amount numeric(14, 2) not null default 0,
+  total numeric(14, 2) not null default 0,
+  status text not null default 'draft',
+  notes text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz,
+  sync_status text not null default 'synced'
+);
+
+-- Suppression douce : la colonne est nullable, `null` = élément actif.
+-- Ces ALTER rendent le script rejouable sur une base déjà créée.
+alter table public.clients add column if not exists deleted_at timestamptz;
+alter table public.products add column if not exists deleted_at timestamptz;
+alter table public.invoices add column if not exists deleted_at timestamptz;
+
+create index if not exists invoices_client_id_idx on public.invoices (client_id);
+create index if not exists invoices_number_idx on public.invoices (number);
+create index if not exists invoices_date_idx on public.invoices (date);
+create index if not exists invoices_status_idx on public.invoices (status);
+
+-- Row Level Security : tout utilisateur authentifié peut lire et écrire.
+alter table public.clients enable row level security;
+alter table public.products enable row level security;
+alter table public.invoices enable row level security;
+
+drop policy if exists "clients_authenticated_all" on public.clients;
+create policy "clients_authenticated_all" on public.clients
+  for all
+  to authenticated
+  using (true)
+  with check (true);
+
+drop policy if exists "products_authenticated_all" on public.products;
+create policy "products_authenticated_all" on public.products
+  for all
+  to authenticated
+  using (true)
+  with check (true);
+
+drop policy if exists "invoices_authenticated_all" on public.invoices;
+create policy "invoices_authenticated_all" on public.invoices
+  for all
+  to authenticated
+  using (true)
+  with check (true);
