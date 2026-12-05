@@ -6,7 +6,9 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // `dev-dist` et `.agents` sont des artefacts générés (service worker de dev,
+  // stubs d'outillage), pas du code applicatif.
+  globalIgnores(['dist', 'dev-dist', '.agents']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

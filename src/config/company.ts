@@ -59,8 +59,14 @@ function below100(value: number, trailingS: boolean): string {
 
   if (tens === 7 || tens === 9) {
     const base = tens === 7 ? 'soixante' : 'quatre-vingt'
+    // 90 à 99 se lisent sur la base 80 : 91 = quatre-vingt-onze,
+    // 98 = quatre-vingt-dix-huit (le reste peut donc valoir 17, 18 ou 19,
+    // qu'UNITS ne couvre pas).
     const remainder = value - (tens === 7 ? 60 : 80)
-    if (remainder === 11) return `${base} et onze`
+    if (remainder === 11 && tens === 7) return `${base} et onze`
+    if (remainder === 17) return `${base}-dix-sept`
+    if (remainder === 18) return `${base}-dix-huit`
+    if (remainder === 19) return `${base}-dix-neuf`
     return `${base}-${UNITS[remainder]}`
   }
 

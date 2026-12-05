@@ -9,6 +9,7 @@ import { db, uuid } from '../db/db'
 import type { Invoice, InvoiceLine } from '../db/db'
 import { formatAmount } from '../lib/format'
 import { nextInvoiceNumber } from '../lib/invoices'
+import { computeTotals, toNumber } from '../lib/totals'
 
 type LineState = {
   key: string
@@ -25,15 +26,6 @@ type Props = {
 
 const inputClass =
   'rounded border border-gray-300 bg-brand-white px-2 py-1 text-sm text-brand-black outline-none focus:border-brand-red'
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100
-}
-
-function toNumber(value: string): number {
-  const parsed = Number(value.replace(',', '.'))
-  return Number.isFinite(parsed) ? parsed : 0
-}
 
 function todayISO(): string {
   const now = new Date()
@@ -88,42 +80,35 @@ export default function InvoiceForm({ invoice }: Props) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const totals = useMemo(() => {
-    const computedLines = lines.map((line) => {
-      const quantity = toNumber(line.quantity)
-      const unitPrice = toNumber(line.unitPrice)
-      return {
-        ...line,
-        quantity,
-        unitPrice,
-        total: round2(quantity * unitPrice),
-      }
-    })
+  const totals = useMemo(
+    () => computeTotals(lines, discountInput, vatRateInput),
+    [lines, discountInput, vatRateInput],
+  )
 
-    const subtotal = round2(
-      computedLines.reduce((sum, line) => sum + line.total, 0),
-    )
-    const discount = Math.min(Math.max(toNumber(discountInput), 0), subtotal)
-    const taxable = round2(subtotal - discount)
-    const vatRate = Math.max(toNumber(vatRateInput), 0)
-    const vatAmount = round2((taxable * vatRate) / 100)
-
-    return {
-      computedLines,
-      subtotal,
-      discount,
-      vatRate,
-      vatAmount,
-      total: round2(taxable + vatAmount),
-    }
-  }, [lines, discountInput, vatRateInput])
-
-  const clientOptions: AutocompleteOption[] = (clients ?? []).flatMap(
-    (client) =>
+  const clientOptions: AutocompleteOption[] = useMemo(() => {
+    const options = (clients ?? []).flatMap((client) =>
       client.id
         ? [{ id: client.id, label: client.name, hint: client.phone }]
         : [],
-  )
+    )
+
+    // Le client d'une facture existante peut avoir été supprimé : il n'est
+    // alors plus dans la liste, mais le champ doit continuer d'afficher le
+    // client figé dans le snapshot (sinon l'édition semble sans client).
+    if (
+      invoice &&
+      invoice.clientId &&
+      !options.some((option) => option.id === invoice.clientId)
+    ) {
+      options.push({
+        id: invoice.clientId,
+        label: invoice.clientSnapshot.name,
+        hint: invoice.clientSnapshot.phone,
+      })
+    }
+
+    return options
+  }, [clients, invoice])
 
   const productOptions: AutocompleteOption[] = (products ?? []).flatMap(
     (product) => (product.id ? [{ id: product.id, label: product.name }] : []),

@@ -20,12 +20,15 @@ npm run dev       # http://localhost:5173
 npm run build     # tsc -b && vite build  (échoue si le typage échoue)
 npx tsc -b --pretty false   # vérification de types seule
 npm run lint
+npm test          # tests unitaires (node:test, TypeScript exécuté nativement)
 npm run icons     # régénère public/pwa-192.png et pwa-512.png depuis logo.svg
 npm run preview
 ```
 
-Aucun framework de test n'est installé : la vérification se fait par
-`npm run build` puis recette manuelle dans le navigateur.
+Aucun framework de test n'est installé : `npm test` utilise le runner intégré
+`node:test`, qui exécute directement les `.ts`. Les tests vivent à côté du code
+(`src/config/company.test.ts`, `src/lib/totals.test.ts`, motif `src/**/*.test.ts`).
+La vérification d'ensemble reste `npm run build` puis recette manuelle navigateur.
 
 ## Où est quoi
 
@@ -39,6 +42,8 @@ Aucun framework de test n'est installé : la vérification se fait par
   row ⇄ entité, colonnes `deleted_at`.
 - `src/lib/backup.ts` — `createBackup` / `downloadBackup` / `restoreBackup`
   (JSON `{ app: 'factura-rca', version: 1, clients, products, invoices }`).
+- `src/lib/totals.ts` — `computeTotals(lines, remise, tva)` (partagé avec les
+  tests) : lignes, sous-total, remise bornée, TVA après remise, total.
 - `src/lib/invoices.ts` — `nextInvoiceNumber()` → `FAC-AAAA-0001`.
 - `src/lib/invoiceStatus.ts` — statuts et libellés/badges.
 - `src/pdf/InvoicePDF.tsx` — document A4, logo, montant en toutes lettres.
@@ -57,7 +62,8 @@ Trois tables seulement : `clients`, `products`, `invoices`.
   de listes/KPI filtrent `!deletedAt`.
 - `invoices[].clientSnapshot` fige le client au moment de l'émission : supprimer
   un client ne modifie pas les factures déjà émises (exigence comptable).
-  `InvoiceForm` retombe sur ce snapshot si le client n'est plus dans la liste.
+  `InvoiceForm` retombe sur ce snapshot si le client n'est plus dans la liste et
+  l'ajoute aux options d'autocomplétion pour que le champ reste renseigné.
 - Le pull (`pullRemoteData`) ignore une ligne `deleted_at` non nul et conserve le
   `deletedAt` local s'il est plus récent : **la suppression ne se propage pas
   encore entre appareils** (limite connue).
@@ -110,6 +116,10 @@ impayés que `sent` et `partial`.
   `null`). On injecte ensuite l'URL du blob dans l'onglet.
 - Icônes PWA : PNG générés par `npm run icons` ; ne pas remettre de SVG dans le
   manifest (404 DevTools). Le précache peut lister les PNG en double.
+- Montant en lettres (`numberToFrenchWords`) : 90–99 se construisent sur la base
+  80, le reste vaut donc 17, 18 ou 19, absents de `UNITS` (d'où un
+  « quatre-vingt-undefined » corrigé) ; 71 = « soixante et onze », mais
+  91 = « quatre-vingt-onze » (pas de « et »).
 - Bundle : ~1,9 Mo (≈650 kB gzip) à cause de `@react-pdf/renderer`, avertissement
   Vite « chunk > 500 kB » attendu.
 - Charte : `brand.red #C8102E`, `brand.black #0A0A0A`, `brand.white #FFFFFF`,

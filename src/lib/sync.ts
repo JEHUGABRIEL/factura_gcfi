@@ -288,7 +288,7 @@ export async function syncPending(): Promise<SyncOutcome> {
   const synced = clients.synced + products.synced + invoices.synced
   const failed = clients.failed + products.failed + invoices.failed
 
-  let pulled = 0
+  let pulled: number
   try {
     pulled = await pullRemoteData()
   } catch (err) {
