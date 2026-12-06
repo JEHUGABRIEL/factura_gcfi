@@ -23,4 +23,8 @@ jobs:
       - run: npm ci
       - run: npx tsc -b
       - run: npm test
+      # Rendu réel du PDF de contrôle + vérification de chaque champ.
+      # Les valeurs encore provisoires sont un avertissement ici ; après
+      # injection des données réelles, lancer `npm run verify:pdf -- --strict`.
+      - run: npm run verify:pdf
       - run: npm run build

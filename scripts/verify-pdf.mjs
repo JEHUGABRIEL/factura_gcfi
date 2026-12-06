@@ -6,7 +6,14 @@
  * `src/config/company.ts`, la commande doit afficher uniquement des OK, aucune
  * valeur provisoire et un logo définitif. Le PDF produit reste dans
  * `.verify/controle.pdf` pour un contrôle à l'œil.
+ *
+ * Deux niveaux :
+ *   npm run verify:pdf              champs manquants = échec (utilisé en CI),
+ *                                   valeurs provisoires = avertissement
+ *   npm run verify:pdf -- --strict  valeurs provisoires et logo provisoire
+ *                                   = échec (à lancer après injection)
  */
+const strict = process.argv.includes('--strict')
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -100,11 +107,14 @@ try {
   if (missing) exitCode = 1
 
   const placeholders = mod.placeholderValues()
-  console.log(`\nValeurs provisoires : ${placeholders.length}`)
+  console.log(
+    `\nValeurs provisoires : ${placeholders.length}` +
+      (placeholders.length && !strict ? ' (avertissement seul, --strict pour échouer)' : ''),
+  )
   for (const placeholder of placeholders) {
     console.log(`  company.${placeholder.field} = ${placeholder.value}`)
   }
-  if (placeholders.length) exitCode = 1
+  if (placeholders.length && strict) exitCode = 1
 
   const logoSvg = fs.readFileSync(path.join(publicDir, 'logo.svg'), 'utf8')
   const hasDrawing = /<(?:path|circle|ellipse|line|polygon|polyline|g|text)\b/.test(logoSvg)
@@ -113,7 +123,7 @@ try {
     `\nLogo : ${hasDrawing || rects > 1 ? 'définitif' : 'provisoire (rectangle uni sans dessin)'}` +
       ` — public/logo.svg, ${logoSvg.length} octets`,
   )
-  if (!hasDrawing && rects <= 1) exitCode = 1
+  if (!hasDrawing && rects <= 1 && strict) exitCode = 1
 
   await loadingTask.destroy()
 } catch (error) {
@@ -126,7 +136,9 @@ try {
 
 if (exitCode !== 0) {
   console.log(
-    '\n→ injection incomplète : compléter src/config/company.ts et/ou public/logo.svg puis npm run icons.',
+    strict
+      ? '\n→ injection incomplète : compléter src/config/company.ts et/ou public/logo.svg puis npm run icons.'
+      : '\n→ des champs sont absents du PDF : vérifier src/pdf/InvoicePDF.tsx.',
   )
 }
 process.exitCode = exitCode
