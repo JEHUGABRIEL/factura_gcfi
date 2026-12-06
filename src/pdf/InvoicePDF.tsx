@@ -39,6 +39,18 @@ function rateLabel(rate: number): string {
   return String(Number(rate.toFixed(2))).replace('.', ',')
 }
 
+/** Pastille de statut du PDF : couleurs de la charte et de l'interface. */
+const STATUS_PILL: Record<
+  Invoice['status'],
+  { backgroundColor: string; color: string }
+> = {
+  draft: { backgroundColor: '#E5E5E5', color: BRAND_BLACK },
+  sent: { backgroundColor: '#FFEDD5', color: '#9A3412' },
+  paid: { backgroundColor: '#DCFCE7', color: '#166534' },
+  partial: { backgroundColor: '#FEF3C7', color: '#92400E' },
+  cancelled: { backgroundColor: '#FEE2E2', color: BRAND_RED },
+}
+
 const styles = StyleSheet.create({
   page: {
     paddingTop: 28,
@@ -51,56 +63,63 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-  },
-  company: {
-    flexDirection: 'row',
-    maxWidth: '72%',
+    alignItems: 'center',
   },
   logo: {
-    width: 44,
-    height: 44,
-    marginRight: 10,
+    width: 80,
+    height: 80,
   },
   companyText: {
+    flex: 1,
     flexDirection: 'column',
+    marginLeft: 14,
   },
   companyName: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: 'bold',
-    color: BRAND_RED,
-    marginBottom: 3,
+    color: BRAND_BLACK,
+    marginBottom: 4,
   },
   companyLine: {
     fontSize: 8,
-    color: '#444444',
+    color: '#333333',
     marginBottom: 1,
   },
+  headerBar: {
+    height: 4,
+    marginTop: 12,
+    backgroundColor: BRAND_RED,
+  },
+  issueRow: {
+    marginTop: 10,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+  },
+  issueBlock: {
+    alignItems: 'flex-end',
+  },
   documentTitle: {
-    fontSize: 18,
+    fontSize: 8,
+    color: '#888888',
+    marginBottom: 2,
+  },
+  issueNumber: {
+    fontSize: 16,
     fontWeight: 'bold',
-    letterSpacing: 2,
     color: BRAND_BLACK,
   },
-  banner: {
-    marginTop: 16,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    backgroundColor: BRAND_RED,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  issueDate: {
+    fontSize: 9,
+    color: '#333333',
+    marginTop: 2,
+    marginBottom: 5,
   },
-  bannerStrong: {
-    color: '#FFFFFF',
-    fontSize: 12,
+  statusPill: {
+    paddingVertical: 2,
+    paddingHorizontal: 6,
+    borderRadius: 3,
+    fontSize: 8,
     fontWeight: 'bold',
-    letterSpacing: 1,
-  },
-  bannerText: {
-    color: '#FFFFFF',
-    fontSize: 10,
   },
   metaRow: {
     marginTop: 16,
@@ -292,26 +311,28 @@ export default function InvoicePDF({ invoice }: Props) {
     >
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
-          <View style={styles.company}>
-            <Image src={logoUrl} style={styles.logo} />
-            <View style={styles.companyText}>
-              <Text style={styles.companyName}>{company.name}</Text>
-              <Text style={styles.companyLine}>{company.address}</Text>
-              <Text style={styles.companyLine}>Tél. : {company.phone}</Text>
-              <Text style={styles.companyLine}>{company.email}</Text>
-              <Text style={styles.companyLine}>{company.nif}</Text>
-              <Text style={styles.companyLine}>{company.rccm}</Text>
-            </View>
+          <Image src={logoUrl} style={styles.logo} />
+          <View style={styles.companyText}>
+            <Text style={styles.companyName}>{company.name}</Text>
+            <Text style={styles.companyLine}>{company.address}</Text>
+            <Text style={styles.companyLine}>Tél. : {company.phone}</Text>
+            <Text style={styles.companyLine}>{company.email}</Text>
+            <Text style={styles.companyLine}>{company.nif}</Text>
+            <Text style={styles.companyLine}>{company.rccm}</Text>
           </View>
-          <Text style={styles.documentTitle}>FACTURE</Text>
         </View>
 
-        <View style={styles.banner}>
-          <Text style={styles.bannerStrong}>{invoice.number}</Text>
-          <Text style={styles.bannerText}>
-            {formatDate(invoice.date)}
-            {invoice.dueDate ? ` — échéance ${formatDate(invoice.dueDate)}` : ''}
-          </Text>
+        <View style={styles.headerBar} />
+
+        <View style={styles.issueRow}>
+          <View style={styles.issueBlock}>
+            <Text style={styles.documentTitle}>FACTURE</Text>
+            <Text style={styles.issueNumber}>{invoice.number}</Text>
+            <Text style={styles.issueDate}>{formatDate(invoice.date)}</Text>
+            <Text style={[styles.statusPill, STATUS_PILL[invoice.status]]}>
+              {statusLabel(invoice.status)}
+            </Text>
+          </View>
         </View>
 
         <View style={styles.metaRow}>
