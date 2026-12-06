@@ -11,6 +11,9 @@ node_modules
 dist
 dist-ssr
 dev-dist
+
+# Sortie de `npm run verify:pdf`
+.verify
 *.local
 .env.local
 

@@ -30,6 +30,7 @@ elles, l'application démarre en local (IndexedDB) mais la synchronisation
 | `npm run build` | `tsc -b` puis build de production dans `dist/` |
 | `npm test` | tests unitaires (`node --test`, fichiers `src/**/*.test.ts`) |
 | `npm run icons` | régénère `public/pwa-192.png` et `public/pwa-512.png` depuis `public/logo.svg` |
+| `npm run verify:pdf` | rend la facture de contrôle et vérifie chaque champ du PDF (valeurs de `src/config/company.ts`), sortie dans `.verify/controle.pdf` |
 | `npm run lint` | ESLint sur tout le projet |
 | `npm run preview` | sert le build de production (http://localhost:4173) |
 
