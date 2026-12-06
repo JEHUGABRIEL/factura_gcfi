@@ -1,6 +1,6 @@
 import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import { company, numberToFrenchWords } from '../config/company'
-import type { Invoice } from '../db/db'
+import type { Invoice, InvoiceLine } from '../db/db'
 import { formatDate } from '../lib/format'
 import { statusLabel } from '../lib/invoiceStatus'
 
@@ -321,6 +321,26 @@ export default function InvoicePDF({ invoice }: Props) {
 
   const client = invoice.clientSnapshot
   const amountInWords = `${numberToFrenchWords(Math.round(invoice.total))} francs CFA`
+  const lastLineIndex = invoice.lines.length - 1
+
+  function renderLine(line: InvoiceLine, index: number) {
+    return (
+      <View
+        key={`${line.description}-${index}`}
+        style={
+          index % 2 === 1
+            ? [styles.tableRow, styles.tableRowAlt]
+            : styles.tableRow
+        }
+        wrap={false}
+      >
+        <Text style={styles.cellDescription}>{line.description}</Text>
+        <Text style={styles.cellQty}>{line.quantity}</Text>
+        <Text style={styles.cellPrice}>{money(line.unitPrice)}</Text>
+        <Text style={styles.cellTotal}>{money(line.total)}</Text>
+      </View>
+    )
+  }
 
   return (
     <Document
@@ -407,63 +427,62 @@ export default function InvoicePDF({ invoice }: Props) {
         </View>
 
         <View style={styles.table}>
-          <View style={styles.tableHeader}>
-            <Text style={[styles.cellDescription, styles.headerCell]}>
-              DESCRIPTION
-            </Text>
-            <Text style={[styles.cellQty, styles.headerCell]}>QTÉ</Text>
-            <Text style={[styles.cellPrice, styles.headerCell]}>P.U.</Text>
-            <Text style={[styles.cellTotal, styles.headerCell]}>TOTAL</Text>
+          {/* `fixed` : react-pdf re-rend cet en-tête sur chaque page, pour
+              qu'une facture de plus d'une page garde ses colonnes titrées. */}
+          <View fixed>
+            <View style={styles.tableHeader}>
+              <Text style={[styles.cellDescription, styles.headerCell]}>
+                DESCRIPTION
+              </Text>
+              <Text style={[styles.cellQty, styles.headerCell]}>QTÉ</Text>
+              <Text style={[styles.cellPrice, styles.headerCell]}>P.U.</Text>
+              <Text style={[styles.cellTotal, styles.headerCell]}>TOTAL</Text>
+            </View>
           </View>
 
-          {invoice.lines.map((line, index) => (
-            <View
-              key={`${line.description}-${index}`}
-              style={
-                index % 2 === 1
-                  ? [styles.tableRow, styles.tableRowAlt]
-                  : styles.tableRow
-              }
-              wrap={false}
-            >
-              <Text style={styles.cellDescription}>{line.description}</Text>
-              <Text style={styles.cellQty}>{line.quantity}</Text>
-              <Text style={styles.cellPrice}>{money(line.unitPrice)}</Text>
-              <Text style={styles.cellTotal}>{money(line.total)}</Text>
-            </View>
-          ))}
-        </View>
+          {invoice.lines.slice(0, lastLineIndex).map(renderLine)}
 
-        {/* Bloc totaux indépendant, placé après le tableau des lignes. */}
-        <View style={styles.totalsRow}>
-          <View style={styles.totalsSpacer} />
-          <View style={styles.totalsBox}>
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Sous-total</Text>
-              <Text style={styles.totalValue}>{money(invoice.subtotal)}</Text>
-            </View>
+          {/* Dernière ligne solidaire du bloc totaux : si celui-ci ne tient
+              pas en bas de page, la dernière ligne descend avec lui au lieu
+              de laisser les totaux seuls sur la page de continuation. */}
+          <View wrap={false}>
+            {lastLineIndex >= 0
+              ? renderLine(invoice.lines[lastLineIndex], lastLineIndex)
+              : null}
 
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Remise</Text>
-              {invoice.discount > 0 ? (
-                <Text style={styles.discountValue}>- {money(invoice.discount)}</Text>
-              ) : (
-                <Text style={styles.totalValue}>—</Text>
-              )}
-            </View>
+            <View style={styles.totalsRow}>
+              <View style={styles.totalsSpacer} />
+              <View style={styles.totalsBox}>
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>Sous-total</Text>
+                  <Text style={styles.totalValue}>{money(invoice.subtotal)}</Text>
+                </View>
 
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>
-                TVA ({rateLabel(invoice.vatRate)} %)
-              </Text>
-              <Text style={styles.totalValue}>{money(invoice.vatAmount)}</Text>
-            </View>
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>Remise</Text>
+                  {invoice.discount > 0 ? (
+                    <Text style={styles.discountValue}>
+                      - {money(invoice.discount)}
+                    </Text>
+                  ) : (
+                    <Text style={styles.totalValue}>—</Text>
+                  )}
+                </View>
 
-            <View style={styles.totalsSeparator} />
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>
+                    TVA ({rateLabel(invoice.vatRate)} %)
+                  </Text>
+                  <Text style={styles.totalValue}>{money(invoice.vatAmount)}</Text>
+                </View>
 
-            <View style={styles.grandTotalRow}>
-              <Text style={styles.grandTotalLabel}>TOTAL GÉNÉRAL</Text>
-              <Text style={styles.grandTotalValue}>{money(invoice.total)}</Text>
+                <View style={styles.totalsSeparator} />
+
+                <View style={styles.grandTotalRow}>
+                  <Text style={styles.grandTotalLabel}>TOTAL GÉNÉRAL</Text>
+                  <Text style={styles.grandTotalValue}>{money(invoice.total)}</Text>
+                </View>
+              </View>
             </View>
           </View>
         </View>
