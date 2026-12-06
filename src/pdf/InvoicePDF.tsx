@@ -55,7 +55,9 @@ const styles = StyleSheet.create({
   page: {
     paddingTop: 28,
     paddingHorizontal: 32,
-    paddingBottom: 70,
+    // Le pied de page porte les mentions légales complètes (plusieurs lignes) :
+    // la marge basse réserve la place nécessaire pour ne jamais les chevaucher.
+    paddingBottom: 88,
     fontFamily: 'Helvetica',
     fontSize: 9,
     color: BRAND_BLACK,
@@ -89,6 +91,12 @@ const styles = StyleSheet.create({
     height: 4,
     marginTop: 12,
     backgroundColor: BRAND_RED,
+  },
+  isoMention: {
+    fontSize: 6.5,
+    color: '#555555',
+    marginTop: 3,
+    textAlign: 'right',
   },
   issueRow: {
     marginTop: 10,
@@ -295,7 +303,7 @@ const styles = StyleSheet.create({
   },
   footer: {
     position: 'absolute',
-    bottom: 24,
+    bottom: 18,
     left: 32,
     right: 32,
     paddingTop: 6,
@@ -308,8 +316,9 @@ const styles = StyleSheet.create({
     marginBottom: 3,
   },
   footerLegal: {
-    fontSize: 7,
+    fontSize: 6.5,
     color: '#777777',
+    marginBottom: 1,
   },
 })
 
@@ -320,7 +329,7 @@ export default function InvoicePDF({ invoice }: Props) {
   ).href
 
   const client = invoice.clientSnapshot
-  const amountInWords = `${numberToFrenchWords(Math.round(invoice.total))} francs CFA`
+  const amountInWords = `${numberToFrenchWords(Math.round(invoice.total))} Francs CFA`
   const lastLineIndex = invoice.lines.length - 1
   const documentTitle = invoice.documentType === 'proforma' ? 'PROFORMA' : 'FACTURE'
 
@@ -354,15 +363,17 @@ export default function InvoicePDF({ invoice }: Props) {
           <Image src={logoUrl} style={styles.logo} />
           <View style={styles.companyText}>
             <Text style={styles.companyName}>{company.name}</Text>
+            <Text style={styles.companyLine}>{company.subtitle}</Text>
             <Text style={styles.companyLine}>{company.address}</Text>
             <Text style={styles.companyLine}>Tél. : {company.phone}</Text>
             <Text style={styles.companyLine}>{company.email}</Text>
-            <Text style={styles.companyLine}>{company.nif}</Text>
-            <Text style={styles.companyLine}>{company.rccm}</Text>
+            <Text style={styles.companyLine}>NIF : {company.nif}</Text>
+            <Text style={styles.companyLine}>RCCM : {company.rccm}</Text>
           </View>
         </View>
 
         <View style={styles.headerBar} />
+        <Text style={styles.isoMention}>{company.isoMention}</Text>
 
         <View style={styles.issueRow}>
           <View style={styles.issueBlock}>
@@ -407,15 +418,15 @@ export default function InvoicePDF({ invoice }: Props) {
           <Text style={styles.sectionTitle}>Conditions de paiement</Text>
           <Text style={styles.paymentLine}>
             <Text style={styles.paymentLabel}>Mode de paiement : </Text>
-            Virement bancaire ou Mobile Money
+            {company.defaultPaymentMethod}
+          </Text>
+          <Text style={styles.paymentLine}>
+            <Text style={styles.paymentLabel}>Détails du paiement : </Text>
+            {company.defaultPaymentDetails}
           </Text>
           <Text style={styles.paymentLine}>
             <Text style={styles.paymentLabel}>Compte bancaire : </Text>
             {company.bankName} — {company.bankAccount}
-          </Text>
-          <Text style={styles.paymentLine}>
-            <Text style={styles.paymentLabel}>Mobile Money : </Text>
-            {company.mobileMoney}
           </Text>
           <Text style={styles.paymentLine}>
             <Text style={styles.paymentLabel}>Délai de paiement : </Text>
@@ -502,8 +513,9 @@ export default function InvoicePDF({ invoice }: Props) {
 
         <View style={styles.footer} fixed>
           <Text style={styles.footerThanks}>{company.thanks}</Text>
+          <Text style={styles.footerLegal}>{company.legalMentions}</Text>
           <Text style={styles.footerLegal}>
-            {company.name} — {company.nif} — {company.rccm} — {company.address}
+            {company.bankCode} {company.bankName} — {company.bankAccount}
           </Text>
         </View>
       </Page>

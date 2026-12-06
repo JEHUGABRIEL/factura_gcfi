@@ -85,11 +85,13 @@ export function expectedFields(): ExpectedField[] {
 
   return [
     { section: 'En-tête', label: 'Nom de l’entreprise', value: company.name },
+    { section: 'En-tête', label: 'Sous-titre', value: company.subtitle },
+    { section: 'En-tête', label: 'Mention ISO', value: company.isoMention },
     { section: 'En-tête', label: 'Adresse', value: company.address },
     { section: 'En-tête', label: 'Téléphone', value: company.phone },
     { section: 'En-tête', label: 'Email', value: company.email },
-    { section: 'En-tête', label: 'NIF', value: company.nif },
-    { section: 'En-tête', label: 'RCCM', value: company.rccm },
+    { section: 'En-tête', label: 'NIF', value: `NIF : ${company.nif}` },
+    { section: 'En-tête', label: 'RCCM', value: `RCCM : ${company.rccm}` },
 
     { section: 'Facture', label: 'Titre', value: 'FACTURE' },
     { section: 'Facture', label: 'Numéro', value: controlInvoice.number },
@@ -103,9 +105,10 @@ export function expectedFields(): ExpectedField[] {
     { section: 'Client', label: 'NIF', value: client.nif ?? '' },
     { section: 'Client', label: 'Échéance', value: formatDate(controlInvoice.dueDate) },
 
+    { section: 'Conditions', label: 'Mode de paiement', value: company.defaultPaymentMethod },
+    { section: 'Conditions', label: 'Détails du paiement', value: company.defaultPaymentDetails },
     { section: 'Conditions', label: 'Banque', value: company.bankName },
     { section: 'Conditions', label: 'Compte bancaire', value: company.bankAccount },
-    { section: 'Conditions', label: 'Mobile Money', value: company.mobileMoney },
     { section: 'Conditions', label: 'Délai de paiement', value: company.paymentTerms },
     { section: 'Conditions', label: 'Pénalité de retard', value: company.latePenalty },
 
@@ -123,25 +126,31 @@ export function expectedFields(): ExpectedField[] {
     { section: 'Totaux', label: 'Montant TVA', value: money(vatAmount) },
     { section: 'Totaux', label: 'Total général', value: money(total) },
 
-    { section: 'Lettres', label: 'Montant en toutes lettres', value: `${numberToFrenchWords(total)} francs CFA` },
+    { section: 'Lettres', label: 'Montant en toutes lettres', value: `${numberToFrenchWords(total)} Francs CFA` },
 
     { section: 'Notes', label: 'Note', value: controlInvoice.notes ?? '' },
 
     { section: 'Pied de page', label: 'Remerciement', value: company.thanks },
     {
       section: 'Pied de page',
-      label: 'Ligne légale',
-      value: `${company.name} — ${company.nif} — ${company.rccm} — ${company.address}`,
+      label: 'Mentions légales',
+      value: company.legalMentions,
+    },
+    {
+      section: 'Pied de page',
+      label: 'Ligne bancaire',
+      value: `${company.bankCode} ${company.bankName} — ${company.bankAccount}`,
     },
   ]
 }
 
 /**
- * Valeurs manifestement encore provisoires. Le motif vise les séries de zéros
- * et les mots « à renseigner » / « example » : à ajuster si une vraie valeur
- * contient par accident quatre zéros.
+ * Valeurs manifestement encore provisoires. Le motif vise les séries de zéros,
+ * les groupes « 00 00 » des anciens numéros de téléphone et les mots
+ * « à renseigner » / « example ». Le point est exclu du séparateur pour ne pas
+ * confondre les montants des mentions légales (1.000.000) avec un placeholder.
  */
-const PLACEHOLDER_PATTERN = /(?:0{4,}|0{2}\D0{2}|renseigner|example|exemple)/i
+const PLACEHOLDER_PATTERN = /(?:0{4,}|0{2}[^\d.]0{2}|renseigner|example|exemple)/i
 
 export function placeholderValues(): { field: string; value: string }[] {
   return Object.entries(company)

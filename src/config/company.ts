@@ -1,17 +1,37 @@
 /**
- * Informations de l'entreprise affichées sur les factures.
- * Valeurs placeholder : à remplacer par les données réelles.
+ * Informations de l'entreprise GCFI affichées sur les documents.
+ * Les identifiants (NIF, RCCM) sont stockés sans préfixe : c'est le rendu
+ * (PDF, écran) qui ajoute « NIF : » / « RCCM : ».
  */
+const ADDRESS =
+  "Rue des sœurs, Cité MBEMBE 2, Ombélla M'POKO, BIMBO (RCA) / Hôtel Oubangui PLAZA"
+
 export const company = {
-  name: 'FACTURA RCA',
-  nif: 'NIF : 0000000000000',
-  rccm: 'RCCM : RC/BGF/2026/B/0000',
-  address: 'Avenue des Martyrs, Bangui — République Centrafricaine',
-  phone: '+236 00 00 00 00',
-  email: 'contact@factura-rca.example',
-  bankName: 'Banque (à renseigner)',
-  bankAccount: '00000 00000 00000000000 00',
-  mobileMoney: '+236 00 00 00 00 — Mobile Money',
+  /** Raison commerciale, en en-tête à côté du logo. */
+  name: 'GAVEAUX CHRISTIAN',
+  subtitle: 'Firme en Informatique',
+  isoMention:
+    'Engagée dans la démarche Qualité répondant aux exigences de la norme ISO 9001 : 2015',
+  /**
+   * Mentions légales complètes du bas de document : forme juridique, activités,
+   * adresse. La dernière ligne reprend `address` pour ne pas la dupliquer.
+   */
+  legalMentions: [
+    'Société Gaveaux Christian Firme en Informatique (GCFI) S.A.R.L.U au capital de 1.000.000',
+    'Technologies MikroTik - Réseaux Informatiques / Télécoms - Sécurité Informatique - Vente - Formations - Vidéo surveillance - Maintenance réseaux - wifi zone - Installation FAI - WISP',
+    ADDRESS,
+  ].join('\n'),
+  address: ADDRESS,
+  phone: '(00236) 72 72 72 08',
+  email: 'gcfitelecom@gmail.com',
+  nif: 'P369485 D 001',
+  rccm: 'CA/BG/2022B493',
+  bankName: 'Ecobank',
+  bankAccount: '37325308301-33 CBCA',
+  bankCode: '33160045351',
+  directorName: 'Saint-Christian Adriaque GAVEAUX',
+  defaultPaymentMethod: 'Par orange money',
+  defaultPaymentDetails: '72727208',
   paymentTerms: 'À réception de facture',
   latePenalty: '1 % par mois de retard',
   thanks: 'Merci de votre confiance.',

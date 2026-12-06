@@ -72,11 +72,15 @@ La vérification d'ensemble reste `npm run build` puis recette manuelle navigate
   U+00A0 en espace simple quelle que soit la police, une espace fine
   insécable est donc inatteignable dans le PDF (vérifié avec Helvetica et
   Inter).
-- En-tête : logo 80×80 + coordonnées à gauche, barre rouge 4 pt, bloc droit
-  `FACTURE` / numéro 16 pt / date d'émission / pastille de statut.
-- Encadré « Conditions de paiement » (mode, banque + compte, Mobile Money,
-  délai, pénalité) puis bloc « montant en toutes lettres » ; pied de page
-  `fixed` : remerciement + ligne grise légale (nom — NIF — RCCM — adresse).
+- En-tête : logo 80×80 + nom, sous-titre, coordonnées à gauche, barre rouge
+  4 pt suivie de la mention ISO, bloc droit `FACTURE` / `PROFORMA` / numéro
+  16 pt / date d'émission / pastille de statut.
+- Encadré « Conditions de paiement » (mode, détails, banque + compte, délai,
+  pénalité) puis bloc « montant en toutes lettres » ; pied de page `fixed` :
+  remerciement + `legalMentions` + ligne bancaire.
+- Montant en lettres : suffixe **`Francs CFA`** (majuscule) alors que les
+  montants chiffrés gardent le suffixe `FCFA` — deux rendus distincts, ne pas
+  les uniformiser au passage.
 - **Brouillons** : `InvoiceDetail` désactive PDF et Impression quand
   `status === 'draft'` (message « Passez la facture en « Envoyée »… ») ;
   garde aussi les handlers. Pour tester un PDF sur un brouillon, changer
@@ -148,13 +152,16 @@ Les libellés sont dans `invoiceStatus.ts` — l'UI dit « Envoyée », pas « �
 
 ## Configuration entreprise
 
-`src/config/company.ts` centralise tout ce qui s'imprime : `name`, `nif`,
-`rccm`, `address`, `phone`, `email`, `bankName`, `bankAccount`,
-`mobileMoney`, `paymentTerms`, `latePenalty`, `thanks`. **Les valeurs actuelles
-sont des placeholders** (téléphone `+236 00 00 00 00`, `contact@factura-rca.example`,
-NIF/RCCM à zéro) en attente des données réelles ; `public/logo.svg` n'est qu'un
-carré rouge 512×512. Calculs financiers (montants, taux) : ne jamais modifier
-sans accord explicite.
+`src/config/company.ts` centralise tout ce qui s'imprime : `name`, `subtitle`,
+`isoMention`, `legalMentions`, `address`, `phone`, `email`, `nif`, `rccm`,
+`bankName`, `bankAccount`, `bankCode`, `directorName`, `defaultPaymentMethod`,
+`defaultPaymentDetails`, `paymentTerms`, `latePenalty`, `thanks`. Les données
+réelles de GCFI sont en place depuis le ticket 38. `nif` et `rccm` sont stockés
+**sans préfixe** (`P369485 D 001`) : c'est le rendu qui ajoute `NIF :` /
+`RCCM :`. `address` est la dernière ligne de `legalMentions` (constante
+partagée, pas de copie à maintenir). `public/logo.svg` est le monogramme
+vectorisé à partir des factures fournies (rouge `#C8102E` + noir `#0A0A0A`).
+Calculs financiers (montants, taux) : ne jamais modifier sans accord explicite.
 
 ## Supabase et mode test
 
