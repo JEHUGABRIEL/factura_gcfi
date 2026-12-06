@@ -82,3 +82,12 @@ create policy "invoices_authenticated_all" on public.invoices
   to authenticated
   using (true)
   with check (true);
+
+-- Privilèges de table : RLS filtre les lignes, les GRANT autorisent l'accès.
+-- Les deux sont nécessaires ; sans GRANT, PostgREST répond 42501
+-- « permission denied for table ... » même avec une policy `using (true)`.
+-- `anon` ne reçoit rien : l'application n'accède aux données qu'authentifiée.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.clients to authenticated;
+grant select, insert, update, delete on public.products to authenticated;
+grant select, insert, update, delete on public.invoices to authenticated;
