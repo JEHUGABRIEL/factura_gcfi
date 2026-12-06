@@ -5,6 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import type { SyncStatus } from '../db/db'
 import { createBackup, downloadBackup, restoreBackup } from '../lib/backup'
+import { dashboardMetrics } from '../lib/dashboard'
 import { formatAmount, formatDate } from '../lib/format'
 import { STATUS_BADGE_CLASS, statusLabel } from '../lib/invoiceStatus'
 
@@ -39,34 +40,19 @@ export default function Dashboard() {
       db.clients.toArray(),
     ])
 
-    // Les éléments en soft-delete ne comptent ni dans les KPI ni dans les listes.
-    const activeInvoices = invoices.filter((invoice) => !invoice.deletedAt)
     const clientsCount = clients.filter((client) => !client.deletedAt).length
 
-    const now = new Date()
-    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-
-    const revenue = activeInvoices
+    // Ce tableau de bord parle de factures : les proformas sont des devis,
+    // elles n'ont pas leur place dans les montants (voir dashboardMetrics).
+    const latest = invoices
       .filter(
-        (invoice) =>
-          invoice.status === 'paid' && invoice.date.startsWith(month),
+        (invoice) => !invoice.deletedAt && invoice.documentType !== 'proforma',
       )
-      .reduce((sum, invoice) => sum + invoice.total, 0)
-
-    const unpaid = activeInvoices
-      .filter(
-        (invoice) => invoice.status === 'sent' || invoice.status === 'partial',
-      )
-      .reduce((sum, invoice) => sum + invoice.total, 0)
-
-    const latest = [...activeInvoices]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, 5)
 
     return {
-      totalInvoices: activeInvoices.length,
-      revenue,
-      unpaid,
+      ...dashboardMetrics(invoices, new Date()),
       clientsCount,
       latest,
     }
@@ -170,19 +156,24 @@ export default function Dashboard() {
 
   const cards = [
     {
-      label: 'Factures',
-      value: String(data.totalInvoices),
-      border: 'border-l-brand-red',
-    },
-    {
-      label: 'CA du mois (payées)',
+      label: 'CA du mois (factures payées)',
       value: formatAmount(data.revenue),
       border: 'border-l-green-600',
     },
     {
-      label: 'Impayés (envoyées + partielles)',
+      label: 'Impayés (factures envoyées + partielles)',
       value: formatAmount(data.unpaid),
       border: 'border-l-amber-500',
+    },
+    {
+      label: 'Factures en cours (non payées)',
+      value: String(data.openInvoices),
+      border: 'border-l-brand-red',
+    },
+    {
+      label: 'Proformas en attente',
+      value: String(data.pendingProformas),
+      border: 'border-l-brand-black',
     },
     {
       label: 'Clients',
@@ -197,7 +188,7 @@ export default function Dashboard() {
         Tableau de bord
       </h1>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {cards.map((card) => (
           <div
             key={card.label}

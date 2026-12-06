@@ -162,8 +162,15 @@ Dès qu'il est non nul, le PDF ajoute `TVA (x %)` et `TOTAL TTC` sous le
 `TOTAL HT` (voir `taxSummary` dans `src/lib/document.ts`) ; à 0 %, le document
 reste 100 % HT comme les modèles GCFI. Statuts : `draft` (Brouillon), `sent` (Envoyée),
 `paid` (Payée), `partial` (Partielle), `cancelled` (Annulée), `converted`
-(Convertie — proforma transformée en facture) ; le CA du Dashboard
-ne compte que `paid` sur le mois courant, les impayés que `sent` et `partial`.
+(Convertie — proforma transformée en facture).
+
+Tableau de bord (`dashboardMetrics`, `src/lib/dashboard.ts`, testé) : seules
+les **factures** (`documentType !== 'proforma'`) comptent. CA du mois = `paid`
+sur le mois courant ; impayés = `sent` + `partial` ; « Factures en cours » =
+`draft` + `sent` + `partial`. Les proformas sont comptées à part (« Proformas
+en attente » : ni `converted` ni `cancelled`) et la liste des 5 dernières
+factures les exclut. Montants : `formatAmount` (fr-FR, espace insécable comme
+séparateur de milliers, ex. `1 300 000 FCFA`).
 Les libellés sont dans `invoiceStatus.ts` — l'UI dit « Envoyée », pas « Émise ».
 
 Une proforma se convertit en facture depuis sa fiche (`convertProforma`,
