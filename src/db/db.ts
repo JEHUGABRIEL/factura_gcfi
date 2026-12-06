@@ -26,6 +26,20 @@ export interface Product {
   syncStatus: SyncStatus
 }
 
+/** Type de document GCFI : facture définitive ou proforma. */
+export type DocumentType = 'proforma' | 'invoice'
+
+/** Client enregistré (carnet) ou client de passage saisi sur le document. */
+export type ClientType = 'registered' | 'walkin'
+
+/** Identité d'un client de passage, figée sur le document, sans fiche client. */
+export interface WalkinClient {
+  name: string
+  phone?: string
+  address?: string
+  nif?: string
+}
+
 export interface InvoiceLine {
   productId?: string
   description: string
@@ -36,19 +50,35 @@ export interface InvoiceLine {
 
 export interface Invoice {
   id?: string
+  /** Numéro GCFI : `N°<compteur>/<JJMM>/<AA>-GCFI`. */
   number: string
-  clientId: string
+  documentType: DocumentType
+  clientType: ClientType
+  /** Absent pour un client de passage (`clientType: 'walkin'`). */
+  clientId?: string
+  /** Identité figée du client au moment de l'émission. */
   clientSnapshot: Client
+  walkinClient?: WalkinClient
+  /** Champ « Objet » en haut des documents GCFI. */
+  objectLabel?: string
+  /** Champ « Réf. » (référence externe, bon de commande…). */
+  reference?: string
   date: string
   dueDate?: string
   lines: InvoiceLine[]
   subtotal: number
   discount: number
-  vatRate: number
+  /** Pourcentage (19 = 19 %). Absent = 0 %, saisissable au besoin. */
+  vatRate?: number
   vatAmount: number
   total: number
   status: 'draft' | 'sent' | 'paid' | 'partial' | 'cancelled'
+  /** Bloc « NB : » facultatif. */
   notes?: string
+  /** Ex. « Par orange money », « Par virement bancaire BGFI ». */
+  paymentMethod?: string
+  /** Ex. numéro Mobile Money ou numéro de compte utilisé. */
+  paymentDetails?: string
   createdAt: string
   updatedAt: string
   deletedAt?: string
@@ -77,6 +107,29 @@ export class FacturaDB extends Dexie {
       invoices:
         'id, number, clientId, date, status, createdAt, syncStatus, deletedAt',
     })
+
+    // v3 : modèle GCFI. Les factures existantes reçoivent les valeurs par
+    // défaut. Leur `vatRate` est conservée si elle existe : la remettre à 0
+    // afficherait « TVA (0 %) » à côté d'un montant de TVA non nul, et une
+    // réédition recalculerait un total faux.
+    this.version(3)
+      .stores({
+        clients: 'id, name, phone, createdAt, syncStatus, deletedAt',
+        products: 'id, name, createdAt, syncStatus, deletedAt',
+        invoices:
+          'id, number, clientId, documentType, date, status, createdAt, syncStatus, deletedAt',
+      })
+      .upgrade((tx) =>
+        tx
+          .table<Invoice>('invoices')
+          .toCollection()
+          .modify((invoice) => {
+            invoice.documentType ??= 'invoice'
+            invoice.clientType ??= 'registered'
+            invoice.vatRate ??= 0
+            invoice.clientId ??= invoice.clientSnapshot?.id
+          }),
+      )
   }
 }
 

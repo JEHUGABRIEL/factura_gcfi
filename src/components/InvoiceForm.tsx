@@ -73,8 +73,9 @@ export default function InvoiceForm({ invoice }: Props) {
   const [discountInput, setDiscountInput] = useState(
     invoice && invoice.discount ? String(invoice.discount) : '',
   )
+  // 0 % par défaut : la TVA reste saisissable quand elle s'applique.
   const [vatRateInput, setVatRateInput] = useState(
-    invoice ? String(invoice.vatRate) : '19',
+    invoice ? String(invoice.vatRate ?? 0) : '0',
   )
   const [notes, setNotes] = useState(invoice?.notes ?? '')
   const [saving, setSaving] = useState(false)
@@ -208,7 +209,12 @@ export default function InvoiceForm({ invoice }: Props) {
         const created: Invoice = {
           ...common,
           id: uuid(),
-          number: await nextInvoiceNumber(),
+          // Le numéro suit la date d'émission saisie, pas la date du jour.
+          number: await nextInvoiceNumber(date),
+          // Pas encore de sélection à l'écran : une nouvelle pièce est une
+          // facture définitive pour un client du carnet.
+          documentType: 'invoice',
+          clientType: 'registered',
           status: 'draft',
           createdAt: now,
         }

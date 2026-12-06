@@ -322,6 +322,7 @@ export default function InvoicePDF({ invoice }: Props) {
   const client = invoice.clientSnapshot
   const amountInWords = `${numberToFrenchWords(Math.round(invoice.total))} francs CFA`
   const lastLineIndex = invoice.lines.length - 1
+  const documentTitle = invoice.documentType === 'proforma' ? 'PROFORMA' : 'FACTURE'
 
   function renderLine(line: InvoiceLine, index: number) {
     return (
@@ -344,9 +345,9 @@ export default function InvoicePDF({ invoice }: Props) {
 
   return (
     <Document
-      title={`Facture ${invoice.number}`}
+      title={`${documentTitle} ${invoice.number}`}
       author={company.name}
-      subject={`Facture ${invoice.number}`}
+      subject={`${documentTitle} ${invoice.number}`}
     >
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
@@ -365,7 +366,7 @@ export default function InvoicePDF({ invoice }: Props) {
 
         <View style={styles.issueRow}>
           <View style={styles.issueBlock}>
-            <Text style={styles.documentTitle}>FACTURE</Text>
+            <Text style={styles.documentTitle}>{documentTitle}</Text>
             <Text style={styles.issueNumber}>{invoice.number}</Text>
             <Text style={styles.issueDate}>{formatDate(invoice.date)}</Text>
             <Text style={[styles.statusPill, STATUS_PILL[invoice.status]]}>
@@ -471,7 +472,7 @@ export default function InvoicePDF({ invoice }: Props) {
 
                 <View style={styles.totalRow}>
                   <Text style={styles.totalLabel}>
-                    TVA ({rateLabel(invoice.vatRate)} %)
+                    TVA ({rateLabel(invoice.vatRate ?? 0)} %)
                   </Text>
                   <Text style={styles.totalValue}>{money(invoice.vatAmount)}</Text>
                 </View>

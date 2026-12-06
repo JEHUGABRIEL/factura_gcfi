@@ -22,7 +22,7 @@ npx tsc -b --pretty false   # vérification de types seule
 npm run lint
 npm test          # tests unitaires (node:test, TypeScript exécuté nativement)
 npm run icons     # régénère public/pwa-192.png et pwa-512.png depuis logo.svg
-npm run preview
+npm run preview   # http://localhost:4173
 ```
 
 Aucun framework de test n'est installé : `npm test` utilise le runner intégré
@@ -44,12 +44,67 @@ La vérification d'ensemble reste `npm run build` puis recette manuelle navigate
   (JSON `{ app: 'factura-rca', version: 1, clients, products, invoices }`).
 - `src/lib/totals.ts` — `computeTotals(lines, remise, tva)` (partagé avec les
   tests) : lignes, sous-total, remise bornée, TVA après remise, total.
-- `src/lib/invoices.ts` — `nextInvoiceNumber()` → `FAC-AAAA-0001`.
-- `src/lib/invoiceStatus.ts` — statuts et libellés/badges.
+- `src/lib/invoices.ts` — `nextInvoiceNumber(date)` → `N°<compteur>/<JJMM>/<AA>-GCFI`
+  (compteur global, proformas comprises). Logique pure dans
+  `src/lib/invoiceNumber.ts`, testée par `invoiceNumber.test.ts`.
+- `src/lib/format.ts` — `formatAmount()` (`12 500 FCFA`, `fr-FR`) et
+  `formatDate()` (`JJ/MM/AAAA`) pour l'UI ; le PDF a son propre formatage.
+- `src/lib/invoiceStatus.ts` — statuts, libellés et classes de pastille.
 - `src/pdf/InvoicePDF.tsx` — document A4, logo, montant en toutes lettres.
 - `src/config/company.ts` — infos entreprise + `numberToFrenchWords()`.
 - `src/lib/testSession.ts` / `src/store/auth.ts` — session de test locale.
-- `supabase-schema.sql` — tables, RLS `authenticated`, `deleted_at`.
+- `supabase-schema.sql` — tables, policy `invoices_authenticated_all`,
+  GRANT `authenticated`, `deleted_at`.
+- `vercel.json` — build Vite, `outputDirectory: dist`, rewrite SPA
+  `/(.*) → /index.html` (indispensable pour React Router en production).
+- `scripts/generate-icons.js` — `sharp` : `logo.svg` → `pwa-192.png`,
+  `pwa-512.png`.
+
+## PDF (`src/pdf/InvoicePDF.tsx`)
+
+- Une seule source de vérité pour la mise en page : styles locaux, aucune
+  dépendance UI. Le PDF réaffiche les valeurs **stockées** (`computeTotals`
+  seulement pour le formulaire).
+- `money()` : arrondi **entier** (`Math.round`), séparateur de milliers espace
+  simple, suffixe `FCFA` — ex. `98 175 FCFA`. `rateLabel(19)` → `19`,
+  `19.5` → `19,5`.
+- `THOUSANDS_SEPARATOR = ' '` (espace simple) : react-pdf normalise U+202F et
+  U+00A0 en espace simple quelle que soit la police, une espace fine
+  insécable est donc inatteignable dans le PDF (vérifié avec Helvetica et
+  Inter).
+- En-tête : logo 80×80 + coordonnées à gauche, barre rouge 4 pt, bloc droit
+  `FACTURE` / numéro 16 pt / date d'émission / pastille de statut.
+- Encadré « Conditions de paiement » (mode, banque + compte, Mobile Money,
+  délai, pénalité) puis bloc « montant en toutes lettres » ; pied de page
+  `fixed` : remerciement + ligne grise légale (nom — NIF — RCCM — adresse).
+- **Brouillons** : `InvoiceDetail` désactive PDF et Impression quand
+  `status === 'draft'` (message « Passez la facture en « Envoyée »… ») ;
+  garde aussi les handlers. Pour tester un PDF sur un brouillon, changer
+  temporairement le statut via le `<select>` puis revenir.
+- A4 = 595,28 × 841,89 pt, marges 32 pt. Pagination observée : 15 lignes
+  laissent les totaux seuls en page 2 ; l'en-tête du tableau n'est pas répété
+  en continuation (limites connues).
+- Les en-têtes PDF n'utilisent ni `textTransform` ni `letterSpacing` (rendu
+  incohérent) : les libellés sont écrits en majuscules dans le JSX.
+
+## Vérification
+
+- Types : `npx tsc -b --pretty false`. Build complet : `npm run build`.
+- Logique : `npm test` (sans framework, `node:test`).
+- Recette visuelle : `npm run preview -- --port 4173 --strictPort` puis Chrome,
+  ou Playwright en outillage jetable (`playwright-core` + `pdfjs-dist`) dans un
+  dossier temporaire supprimé après usage.
+- Vérifier un PDF par extraction de texte (`pdfjs-dist/legacy/build/pdf.mjs`) :
+  `page.view` = `[0, 0, 595.28, 841.89]` (largeur index 2, hauteur index 3).
+  Rendu canvas en Node peu fiable pour Helvetica ; préférer Chrome + pdfjs
+  dans une page HTML servie localement.
+- Rendu d'un PDF avec pdfjs dans Chrome : le texte se découpe en fragments
+  (`87 500` + `FCFA`, interlettrage des titres) — comparer les extractions
+  **sans espaces**. Pour une capture, lire `canvas.toDataURL()` : la capture
+  d'élément ajoute une icône « image cassée » absente du PDF. Un logo SVG est
+  dessiné en vectoriel (aucun XObject image dans le fichier).
+- Secrets : `.env.local` n'est jamais lu/synchronisé ; la clé publishable
+  Supabase se récupère dans l'en-tête `apikey`, le bundle `dist` la tronque.
 
 ## Modèle de données
 
@@ -81,9 +136,25 @@ vatAmount     = round2(taxable × vatRate / 100)     // TVA APRÈS remise
 total         = round2(taxable + vatAmount)
 ```
 
-TVA par défaut : 19 %. Statuts : `draft`, `sent`, `paid`, `partial`,
-`cancelled` ; le CA du Dashboard ne compte que `paid` sur le mois courant, les
-impayés que `sent` et `partial`.
+`vatRate` est un **pourcentage** (19, pas 0,19) dans le formulaire, la base
+(`invoices.vat_rate`) et le PDF : ne pas migrer en fraction sans accord, les
+factures existantes portent la convention pourcentage.
+
+TVA par défaut : 0 % depuis le ticket 37 (modèle GCFI, la secrétaire saisit
+le taux quand il s'applique) ; `vatRate` est optionnel et relu `?? 0`. Statuts : `draft` (Brouillon), `sent` (Envoyée),
+`paid` (Payée), `partial` (Partielle), `cancelled` (Annulée) ; le CA du Dashboard
+ne compte que `paid` sur le mois courant, les impayés que `sent` et `partial`.
+Les libellés sont dans `invoiceStatus.ts` — l'UI dit « Envoyée », pas « Émise ».
+
+## Configuration entreprise
+
+`src/config/company.ts` centralise tout ce qui s'imprime : `name`, `nif`,
+`rccm`, `address`, `phone`, `email`, `bankName`, `bankAccount`,
+`mobileMoney`, `paymentTerms`, `latePenalty`, `thanks`. **Les valeurs actuelles
+sont des placeholders** (téléphone `+236 00 00 00 00`, `contact@factura-rca.example`,
+NIF/RCCM à zéro) en attente des données réelles ; `public/logo.svg` n'est qu'un
+carré rouge 512×512. Calculs financiers (montants, taux) : ne jamais modifier
+sans accord explicite.
 
 ## Supabase et mode test
 

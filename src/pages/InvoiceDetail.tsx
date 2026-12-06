@@ -318,7 +318,7 @@ export default function InvoiceDetail() {
               <dd>{formatAmount(invoice.discount)}</dd>
             </div>
             <div className="flex justify-between">
-              <dt>TVA ({invoice.vatRate} %)</dt>
+              <dt>TVA ({invoice.vatRate ?? 0} %)</dt>
               <dd>{formatAmount(invoice.vatAmount)}</dd>
             </div>
             <div className="flex justify-between border-t border-gray-200 pt-2 text-base font-bold">

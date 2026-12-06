@@ -28,8 +28,16 @@ create table if not exists public.products (
 create table if not exists public.invoices (
   id text primary key,
   number text not null,
-  client_id text not null,
+  -- 'proforma' ou 'invoice' (facture définitive)
+  document_type text not null default 'invoice',
+  -- 'registered' (carnet client) ou 'walkin' (client de passage)
+  client_type text not null default 'registered',
+  -- Nullable : un client de passage n'a pas de fiche client.
+  client_id text,
   client_snapshot jsonb not null,
+  walkin_client jsonb,
+  object_label text,
+  reference text,
   date date not null,
   due_date date,
   lines jsonb not null default '[]'::jsonb,
@@ -40,6 +48,8 @@ create table if not exists public.invoices (
   total numeric(14, 2) not null default 0,
   status text not null default 'draft',
   notes text,
+  payment_method text,
+  payment_details text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   deleted_at timestamptz,
@@ -51,6 +61,19 @@ create table if not exists public.invoices (
 alter table public.clients add column if not exists deleted_at timestamptz;
 alter table public.products add column if not exists deleted_at timestamptz;
 alter table public.invoices add column if not exists deleted_at timestamptz;
+
+-- Modèle GCFI (v3 locale) : colonnes ajoutées aux bases déjà en place.
+alter table public.invoices
+  add column if not exists document_type text not null default 'invoice',
+  add column if not exists client_type text not null default 'registered',
+  add column if not exists walkin_client jsonb,
+  add column if not exists object_label text,
+  add column if not exists reference text,
+  add column if not exists payment_method text,
+  add column if not exists payment_details text;
+
+-- Un client de passage n'a pas d'identifiant client.
+alter table public.invoices alter column client_id drop not null;
 
 create index if not exists invoices_client_id_idx on public.invoices (client_id);
 create index if not exists invoices_number_idx on public.invoices (number);

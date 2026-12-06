@@ -2,10 +2,13 @@ import type { Table } from 'dexie'
 import { db } from '../db/db'
 import type {
   Client,
+  ClientType,
+  DocumentType,
   Invoice,
   InvoiceLine,
   Product,
   SyncStatus,
+  WalkinClient,
 } from '../db/db'
 import { supabase } from './supabase'
 import { remoteDeletionPatch } from './syncMerge'
@@ -44,18 +47,25 @@ type ProductRow = {
 type InvoiceRow = {
   id: string
   number: string
-  client_id: string
+  document_type: DocumentType | null
+  client_type: ClientType | null
+  client_id: string | null
   client_snapshot: Client
+  walkin_client: WalkinClient | null
+  object_label: string | null
+  reference: string | null
   date: string
   due_date: string | null
   lines: InvoiceLine[]
   subtotal: number | string
   discount: number | string
-  vat_rate: number | string
+  vat_rate: number | string | null
   vat_amount: number | string
   total: number | string
   status: Invoice['status']
   notes: string | null
+  payment_method: string | null
+  payment_details: string | null
   created_at: string
   updated_at: string
   deleted_at: string | null
@@ -98,18 +108,25 @@ function invoicePayload(invoice: Invoice) {
   return {
     id: invoice.id,
     number: invoice.number,
-    client_id: invoice.clientId,
+    document_type: invoice.documentType,
+    client_type: invoice.clientType,
+    client_id: invoice.clientId ?? null,
     client_snapshot: invoice.clientSnapshot,
+    walkin_client: invoice.walkinClient ?? null,
+    object_label: invoice.objectLabel ?? null,
+    reference: invoice.reference ?? null,
     date: invoice.date,
     due_date: invoice.dueDate ?? null,
     lines: invoice.lines,
     subtotal: invoice.subtotal,
     discount: invoice.discount,
-    vat_rate: invoice.vatRate,
+    vat_rate: invoice.vatRate ?? 0,
     vat_amount: invoice.vatAmount,
     total: invoice.total,
     status: invoice.status,
     notes: invoice.notes ?? null,
+    payment_method: invoice.paymentMethod ?? null,
+    payment_details: invoice.paymentDetails ?? null,
     created_at: invoice.createdAt,
     updated_at: invoice.updatedAt,
     deleted_at: invoice.deletedAt ?? null,
@@ -148,8 +165,14 @@ function invoiceFromRow(row: InvoiceRow): Invoice {
   return {
     id: row.id,
     number: row.number,
-    clientId: row.client_id,
+    // Les lignes écrites avant la v3 n'ont pas ces colonnes : valeurs par défaut.
+    documentType: row.document_type ?? 'invoice',
+    clientType: row.client_type ?? 'registered',
+    clientId: row.client_id ?? undefined,
     clientSnapshot: { ...row.client_snapshot, syncStatus: 'synced' },
+    walkinClient: row.walkin_client ?? undefined,
+    objectLabel: row.object_label ?? undefined,
+    reference: row.reference ?? undefined,
     date: row.date.slice(0, 10),
     dueDate: row.due_date ? row.due_date.slice(0, 10) : undefined,
     lines: row.lines ?? [],
@@ -160,6 +183,8 @@ function invoiceFromRow(row: InvoiceRow): Invoice {
     total: asNumber(row.total),
     status: row.status,
     notes: row.notes ?? undefined,
+    paymentMethod: row.payment_method ?? undefined,
+    paymentDetails: row.payment_details ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at ?? undefined,

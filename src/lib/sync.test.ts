@@ -6,7 +6,9 @@ import { remoteDeletionPatch } from './syncMerge.ts'
 function facture(extra: Partial<Invoice> = {}): Invoice {
   return {
     id: 'aaaa1111-0000-4000-8000-000000000001',
-    number: 'FAC-2026-0042',
+    number: 'N°42/0112/26-GCFI',
+    documentType: 'invoice',
+    clientType: 'registered',
     clientId: 'bbbb2222-0000-4000-8000-000000000002',
     clientSnapshot: {
       id: 'bbbb2222-0000-4000-8000-000000000002',
@@ -41,7 +43,7 @@ test('pull : une suppression distante est propagée à la facture locale pending
   assert.equal(apresPull.deletedAt, deletedAtDistant)
   assert.equal(apresPull.syncStatus, 'synced')
   // Le reste de la facture est intact : seule la suppression a été reportée.
-  assert.equal(apresPull.number, 'FAC-2026-0042')
+  assert.equal(apresPull.number, 'N°42/0112/26-GCFI')
   assert.equal(apresPull.total, 104125)
   assert.equal(apresPull.lines.length, 1)
 })

@@ -43,7 +43,9 @@ const total = subtotal - discount + vatAmount
 
 export const controlInvoice: Invoice = {
   id: 'control-0000-4000-8000-000000000001',
-  number: 'FAC-2026-0900',
+  number: 'N°900/0612/26-GCFI',
+  documentType: 'invoice',
+  clientType: 'registered',
   clientId: 'control-client',
   clientSnapshot: {
     id: 'control-client',
