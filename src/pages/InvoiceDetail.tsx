@@ -5,6 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import InvoicePDF from '../pdf/InvoicePDF'
 import { pdfFileName } from '../lib/document'
+import { convertProforma } from '../lib/invoices'
 import { formatAmount, formatDate } from '../lib/format'
 import {
   INVOICE_STATUSES,
@@ -18,6 +19,7 @@ export default function InvoiceDetail() {
   const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false)
+  const [isConverting, setIsConverting] = useState(false)
 
   const invoice = useLiveQuery(async () => {
     if (!id) return null
@@ -123,9 +125,34 @@ export default function InvoiceDetail() {
     }
   }
 
+  async function handleConvert() {
+    if (!invoice?.id) return
+    if (
+      !window.confirm(
+        `Convertir la proforma ${invoice.number} en facture définitive ?\n\nLa proforma sera marquée « Convertie ».`,
+      )
+    ) {
+      return
+    }
+
+    setError(null)
+    setIsConverting(true)
+    try {
+      const factureId = await convertProforma(invoice)
+      navigate(`/invoices/${factureId}`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Conversion impossible.')
+    } finally {
+      setIsConverting(false)
+    }
+  }
+
   const client = invoice.clientSnapshot
   // Un brouillon n'est pas une facture émise : on n'en génère ni PDF ni impression.
   const isDraft = invoice.status === 'draft'
+  // Une proforma ne se convertit qu'une fois ; une facture ne se convertit pas.
+  const canConvert =
+    invoice.documentType === 'proforma' && invoice.status !== 'converted'
 
   return (
     <div className="space-y-6">
@@ -145,6 +172,11 @@ export default function InvoiceDetail() {
           >
             {statusLabel(invoice.status)}
           </span>
+          {invoice.documentType === 'proforma' && (
+            <span className="ml-2 mt-2 inline-block rounded bg-brand-black px-2 py-1 text-xs font-semibold text-brand-white">
+              Proforma
+            </span>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-3">
@@ -155,6 +187,18 @@ export default function InvoiceDetail() {
           >
             Modifier
           </button>
+          {canConvert && (
+            <button
+              type="button"
+              onClick={() => void handleConvert()}
+              disabled={isConverting}
+              className="rounded border border-brand-red px-4 py-2 text-sm font-semibold text-brand-red hover:bg-brand-red hover:text-white disabled:opacity-60"
+            >
+              {isConverting
+                ? 'Conversion…'
+                : 'Convertir en facture définitive'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void handleDownloadPdf()}

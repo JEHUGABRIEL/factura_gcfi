@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import type { Invoice } from '../db/db.ts'
 import {
   buildClientIdentity,
+  buildConvertedInvoice,
   clientName,
   documentLabel,
   formatShortDate,
@@ -87,6 +88,61 @@ test('identité client de circonstance : snapshot construit, sans clientId', () 
   })
   // Le nom saisi est celui qu'imprime le document.
   assert.equal(clientName(facture({ clientType: 'walkin', ...identite })), 'KONAMNA Michel')
+})
+
+test('conversion : nouvelle facture, nouveau numéro, données conservées', () => {
+  const proforma = facture({
+    documentType: 'proforma',
+    number: 'N°7/1808/26-GCFI',
+    objectLabel: 'Achat kit Starlink et abonnement internet',
+  })
+
+  const convertie = buildConvertedInvoice({
+    proforma,
+    number: 'N°8/1808/26-GCFI',
+    id: 'eeee5555-0000-4000-8000-000000000009',
+    now: '2026-08-20T09:00:00.000Z',
+  })
+
+  assert.equal(convertie.documentType, 'invoice')
+  assert.equal(convertie.number, 'N°8/1808/26-GCFI')
+  assert.notEqual(convertie.number, proforma.number)
+  assert.equal(convertie.id, 'eeee5555-0000-4000-8000-000000000009')
+  assert.equal(convertie.status, 'draft')
+  assert.equal(convertie.syncStatus, 'pending')
+
+  // Les données de la proforma sont reprises telles quelles.
+  assert.equal(convertie.objectLabel, proforma.objectLabel)
+  assert.deepEqual(convertie.clientSnapshot, proforma.clientSnapshot)
+  assert.deepEqual(convertie.lines, proforma.lines)
+  assert.equal(convertie.total, proforma.total)
+  assert.equal(convertie.date, proforma.date)
+
+  // La proforma d'origine n'est pas mutée par la construction.
+  assert.equal(proforma.documentType, 'proforma')
+  assert.equal(proforma.status, 'sent')
+  assert.equal(proforma.number, 'N°7/1808/26-GCFI')
+})
+
+test('conversion refusée pour une facture ou une proforma déjà convertie', () => {
+  const commun = {
+    number: 'N°9/1808/26-GCFI',
+    id: 'ffff6666-0000-4000-8000-000000000010',
+    now: '2026-08-20T09:00:00.000Z',
+  }
+
+  assert.throws(
+    () => buildConvertedInvoice({ proforma: facture(), ...commun }),
+    /Seule une proforma/,
+  )
+  assert.throws(
+    () =>
+      buildConvertedInvoice({
+        proforma: facture({ documentType: 'proforma', status: 'converted' }),
+        ...commun,
+      }),
+    /déjà été convertie/,
+  )
 })
 
 test('nom du fichier PDF : les barres obliques deviennent des tirets', () => {

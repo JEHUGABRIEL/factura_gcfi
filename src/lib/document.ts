@@ -68,6 +68,38 @@ export function formatShortDate(value: string | undefined): string {
 }
 
 /**
+ * Facture définitive issue d'une proforma. Les données commerciales (client,
+ * objet, lignes, totaux, notes, paiement) sont reprises telles quelles : seuls
+ * l'identité du document, son type et son statut changent.
+ */
+export function buildConvertedInvoice(input: {
+  proforma: Invoice
+  number: string
+  id: string
+  now: string
+}): Invoice {
+  const { proforma, number, id, now } = input
+
+  if (proforma.documentType !== 'proforma') {
+    throw new Error('Seule une proforma peut être convertie en facture.')
+  }
+  if (proforma.status === 'converted') {
+    throw new Error('Cette proforma a déjà été convertie en facture.')
+  }
+
+  return {
+    ...proforma,
+    id,
+    number,
+    documentType: 'invoice',
+    status: 'draft',
+    createdAt: now,
+    updatedAt: now,
+    syncStatus: 'pending',
+  }
+}
+
+/**
  * Nom du fichier PDF téléchargé. Le numéro GCFI contient des barres obliques
  * (`N°74/1808/26-GCFI`) interdites dans un nom de fichier : sans ce
  * remplacement, le navigateur les transforme en « _ ».

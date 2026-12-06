@@ -1,4 +1,6 @@
-import { db } from '../db/db'
+import { db, uuid } from '../db/db'
+import type { Invoice } from '../db/db'
+import { buildConvertedInvoice } from './document'
 import { buildInvoiceNumber, nextSequenceFrom } from './invoiceNumber'
 
 /**
@@ -29,4 +31,39 @@ export async function nextInvoiceNumber(date: string): Promise<string> {
   }
 
   return number
+}
+
+/**
+ * Convertit une proforma en facture définitive : nouveau document numéroté
+ * (le compteur global avance), proforma d'origine marquée « Convertie ».
+ * Les deux écritures sont faites dans une seule transaction : jamais de
+ * facture sans proforma convertie, ni l'inverse.
+ *
+ * Le numéro reprend la date d'émission de la proforma — le document conserve
+ * ses données, seul son compteur change. La date reste modifiable ensuite.
+ */
+export async function convertProforma(proforma: Invoice): Promise<string> {
+  if (!proforma.id) throw new Error('Proforma sans identifiant.')
+  const proformaId = proforma.id
+
+  const now = new Date().toISOString()
+  // `buildConvertedInvoice` refuse une facture ou une proforma déjà convertie
+  // avant toute écriture.
+  const facture = buildConvertedInvoice({
+    proforma,
+    number: await nextInvoiceNumber(proforma.date),
+    id: uuid(),
+    now,
+  })
+
+  await db.transaction('rw', db.invoices, async () => {
+    await db.invoices.put(facture)
+    await db.invoices.update(proformaId, {
+      status: 'converted',
+      updatedAt: now,
+      syncStatus: 'pending',
+    })
+  })
+
+  return facture.id as string
 }

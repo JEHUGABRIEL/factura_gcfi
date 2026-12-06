@@ -72,7 +72,8 @@ export interface Invoice {
   vatRate?: number
   vatAmount: number
   total: number
-  status: 'draft' | 'sent' | 'paid' | 'partial' | 'cancelled'
+  /** `converted` : proforma transformée en facture définitive. */
+  status: 'draft' | 'sent' | 'paid' | 'partial' | 'cancelled' | 'converted'
   /** Bloc « NB : » facultatif. */
   notes?: string
   /** Ex. « Par orange money », « Par virement bancaire BGFI ». */

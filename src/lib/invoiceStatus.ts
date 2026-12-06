@@ -4,6 +4,7 @@ export const INVOICE_STATUSES = [
   { value: 'paid', label: 'Payée' },
   { value: 'partial', label: 'Partielle' },
   { value: 'cancelled', label: 'Annulée' },
+  { value: 'converted', label: 'Convertie' },
 ] as const
 
 export type InvoiceStatusValue = (typeof INVOICE_STATUSES)[number]['value']
@@ -20,4 +21,5 @@ export const STATUS_BADGE_CLASS: Record<InvoiceStatusValue, string> = {
   paid: 'bg-green-100 text-green-800',
   partial: 'bg-amber-100 text-amber-800',
   cancelled: 'bg-red-100 text-brand-red',
+  converted: 'bg-gray-300 text-brand-black',
 }

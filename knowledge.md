@@ -161,9 +161,17 @@ saisit un taux quand il s'applique. `vatRate` est optionnel et relu `?? 0`.
 Dès qu'il est non nul, le PDF ajoute `TVA (x %)` et `TOTAL TTC` sous le
 `TOTAL HT` (voir `taxSummary` dans `src/lib/document.ts`) ; à 0 %, le document
 reste 100 % HT comme les modèles GCFI. Statuts : `draft` (Brouillon), `sent` (Envoyée),
-`paid` (Payée), `partial` (Partielle), `cancelled` (Annulée) ; le CA du Dashboard
+`paid` (Payée), `partial` (Partielle), `cancelled` (Annulée), `converted`
+(Convertie — proforma transformée en facture) ; le CA du Dashboard
 ne compte que `paid` sur le mois courant, les impayés que `sent` et `partial`.
 Les libellés sont dans `invoiceStatus.ts` — l'UI dit « Envoyée », pas « Émise ».
+
+Une proforma se convertit en facture depuis sa fiche (`convertProforma`,
+`src/lib/invoices.ts`) : nouveau document `documentType: 'invoice'` avec le
+numéro suivant, proforma d'origine passée en `converted` — les deux écritures
+dans une seule transaction. `buildConvertedInvoice` (pur, testé) recopie
+client, objet, référence, lignes, totaux, notes et paiement ; la conversion
+n'est possible qu'une fois.
 
 ## Configuration entreprise
 
