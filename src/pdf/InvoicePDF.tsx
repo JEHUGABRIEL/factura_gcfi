@@ -278,6 +278,21 @@ const styles = StyleSheet.create({
   notesBox: {
     marginTop: 12,
   },
+  paymentBox: {
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: '#E5E5E5',
+    padding: 10,
+  },
+  paymentLine: {
+    fontSize: 9,
+    color: BRAND_BLACK,
+    marginBottom: 2,
+  },
+  paymentLabel: {
+    fontSize: 8,
+    color: '#666666',
+  },
   footer: {
     position: 'absolute',
     bottom: 24,
@@ -287,10 +302,14 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#E5E5E5',
   },
-  footerText: {
+  footerThanks: {
+    fontSize: 8,
+    color: BRAND_BLACK,
+    marginBottom: 3,
+  },
+  footerLegal: {
     fontSize: 7,
     color: '#777777',
-    marginBottom: 2,
   },
 })
 
@@ -361,6 +380,30 @@ export default function InvoicePDF({ invoice }: Props) {
               Échéance : {invoice.dueDate ? formatDate(invoice.dueDate) : '—'}
             </Text>
           </View>
+        </View>
+
+        <View style={styles.paymentBox}>
+          <Text style={styles.sectionTitle}>Conditions de paiement</Text>
+          <Text style={styles.paymentLine}>
+            <Text style={styles.paymentLabel}>Mode de paiement : </Text>
+            Virement bancaire ou Mobile Money
+          </Text>
+          <Text style={styles.paymentLine}>
+            <Text style={styles.paymentLabel}>Compte bancaire : </Text>
+            {company.bankName} — {company.bankAccount}
+          </Text>
+          <Text style={styles.paymentLine}>
+            <Text style={styles.paymentLabel}>Mobile Money : </Text>
+            {company.mobileMoney}
+          </Text>
+          <Text style={styles.paymentLine}>
+            <Text style={styles.paymentLabel}>Délai de paiement : </Text>
+            {company.paymentTerms}
+          </Text>
+          <Text style={styles.paymentLine}>
+            <Text style={styles.paymentLabel}>Pénalité de retard : </Text>
+            {company.latePenalty}
+          </Text>
         </View>
 
         <View style={styles.table}>
@@ -438,8 +481,10 @@ export default function InvoicePDF({ invoice }: Props) {
         ) : null}
 
         <View style={styles.footer} fixed>
-          <Text style={styles.footerText}>{company.legalMentions}</Text>
-          <Text style={styles.footerText}>{company.thanks}</Text>
+          <Text style={styles.footerThanks}>{company.thanks}</Text>
+          <Text style={styles.footerLegal}>
+            {company.name} — {company.nif} — {company.rccm} — {company.address}
+          </Text>
         </View>
       </Page>
     </Document>

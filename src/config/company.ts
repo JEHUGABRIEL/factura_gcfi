@@ -9,8 +9,11 @@ export const company = {
   address: 'Avenue des Martyrs, Bangui — République Centrafricaine',
   phone: '+236 00 00 00 00',
   email: 'contact@factura-rca.example',
-  legalMentions:
-    'Facture émise sous réserve d’encaissement. Pénalités de retard : 1 % par mois de retard. Paiement par virement ou mobile money.',
+  bankName: 'Banque (à renseigner)',
+  bankAccount: '00000 00000 00000000000 00',
+  mobileMoney: '+236 00 00 00 00 — Mobile Money',
+  paymentTerms: 'À réception de facture',
+  latePenalty: '1 % par mois de retard',
   thanks: 'Merci de votre confiance.',
 }
 
