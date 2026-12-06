@@ -8,6 +8,7 @@ import type {
   SyncStatus,
 } from '../db/db'
 import { supabase } from './supabase'
+import { remoteDeletionPatch } from './syncMerge'
 
 export type SyncOutcome = {
   ok: boolean
@@ -210,8 +211,10 @@ async function pushPending<T extends { id?: string; syncStatus: SyncStatus }>(
 /**
  * Récupère les lignes distantes et les écrit en local.
  * Une ligne locale encore `pending` gagne : elle partira à la prochaine synchro.
- * Les lignes distantes marquées `deleted_at` sont ignorées, et une suppression
- * locale plus récente que la ligne distante est conservée (pas de résurrection).
+ * Une ligne distante marquée `deleted_at` n'est jamais recréée en local ; sa
+ * suppression est reportée sur la ligne locale équivalente (voir
+ * `remoteDeletionPatch`), ce qui évite qu'une facture supprimée sur un appareil
+ * réapparaisse sur un autre. Une ligne locale déjà supprimée n'est pas écrasée.
  */
 async function pullRemoteData(): Promise<number> {
   let pulled = 0
@@ -219,8 +222,15 @@ async function pullRemoteData(): Promise<number> {
   const clients = await supabase.from('clients').select('*')
   if (clients.error) throw clients.error
   for (const row of (clients.data ?? []) as ClientRow[]) {
-    if (row.deleted_at) continue
     const local = await db.clients.get(row.id)
+    if (row.deleted_at) {
+      const patch = remoteDeletionPatch(local, row.deleted_at)
+      if (patch) {
+        await db.clients.update(row.id, patch)
+        pulled += 1
+      }
+      continue
+    }
     if (local?.syncStatus === 'pending') continue
     // Les clients n'ont pas d'updated_at distant : created_at fait foi.
     if (local?.deletedAt && local.deletedAt > row.created_at) continue
@@ -231,8 +241,15 @@ async function pullRemoteData(): Promise<number> {
   const products = await supabase.from('products').select('*')
   if (products.error) throw products.error
   for (const row of (products.data ?? []) as ProductRow[]) {
-    if (row.deleted_at) continue
     const local = await db.products.get(row.id)
+    if (row.deleted_at) {
+      const patch = remoteDeletionPatch(local, row.deleted_at)
+      if (patch) {
+        await db.products.update(row.id, patch)
+        pulled += 1
+      }
+      continue
+    }
     if (local?.syncStatus === 'pending') continue
     if (local?.deletedAt && local.deletedAt > row.created_at) continue
     await db.products.put(productFromRow(row))
@@ -242,8 +259,15 @@ async function pullRemoteData(): Promise<number> {
   const invoices = await supabase.from('invoices').select('*')
   if (invoices.error) throw invoices.error
   for (const row of (invoices.data ?? []) as InvoiceRow[]) {
-    if (row.deleted_at) continue
     const local = await db.invoices.get(row.id)
+    if (row.deleted_at) {
+      const patch = remoteDeletionPatch(local, row.deleted_at)
+      if (patch) {
+        await db.invoices.update(row.id, patch)
+        pulled += 1
+      }
+      continue
+    }
     if (local?.syncStatus === 'pending') continue
     if (local?.deletedAt && local.deletedAt > row.updated_at) continue
     await db.invoices.put(invoiceFromRow(row))
