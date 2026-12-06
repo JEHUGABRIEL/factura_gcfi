@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verifier:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node 22 LTS : `npm test` exécute des fichiers .ts via `node --test`,
+      # ce que Node 20 ne sait pas faire (dépassement de types arrivé en 22.6).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npm test
+      - run: npm run build
