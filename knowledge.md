@@ -219,6 +219,10 @@ Calculs financiers (montants, taux) : ne jamais modifier sans accord explicite.
 - Purge (Dashboard → Nettoyage) : refusée tant qu'il reste des suppressions
   `pending`, sinon la ligne distante survive et revient au pull. Elle ne cible
   que `syncStatus !== 'pending'`.
+- Réinitialisation de démonstration (`resetDemoDatabase`, `src/lib/reset.ts`) :
+  DELETE distants **avant** le `clear()` Dexie — si Supabase échoue (session
+  expirée, hors ligne), rien n'est effacé localement, sinon le pull suivant
+  ramènerait les anciennes lignes. Sans clés Supabase, seul le local est vidé.
 - Impression PDF : `window.open('', '_blank')` **avant** tout `await`
   (après un `await`, Chrome bloque le popup ; l'option `noopener` renverrait
   `null`). On injecte ensuite l'URL du blob dans l'onglet.

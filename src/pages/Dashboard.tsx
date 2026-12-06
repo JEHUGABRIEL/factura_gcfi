@@ -8,6 +8,7 @@ import { createBackup, downloadBackup, restoreBackup } from '../lib/backup'
 import { dashboardMetrics } from '../lib/dashboard'
 import { formatAmount, formatDate } from '../lib/format'
 import { STATUS_BADGE_CLASS, statusLabel } from '../lib/invoiceStatus'
+import { resetDemoDatabase } from '../lib/reset'
 
 type Message = {
   type: 'success' | 'error'
@@ -150,6 +151,46 @@ export default function Dashboard() {
     }
   }
 
+  async function handleReset() {
+    setMessage(null)
+
+    if (
+      !window.confirm(
+        'Réinitialiser la base de démonstration ? Toutes les factures, proformas, clients et produits seront effacés de cet appareil ET de Supabase. Cette action est irréversible.',
+      )
+    ) {
+      return
+    }
+
+    try {
+      const outcome = await resetDemoDatabase()
+
+      if (!outcome.ok) {
+        setMessage({
+          type: 'error',
+          text: outcome.message ?? 'Réinitialisation impossible.',
+        })
+        return
+      }
+
+      const { invoices, clients, products } = outcome.local
+      setMessage({
+        type: 'success',
+        text: `Base réinitialisée : ${invoices} facture(s)/proforma(s), ${clients} client(s) et ${products} produit(s) supprimés${
+          outcome.remoteCleared
+            ? ', base Supabase vidée'
+            : ' (Supabase non configuré : local uniquement)'
+        }.`,
+      })
+    } catch (err) {
+      setMessage({
+        type: 'error',
+        text:
+          err instanceof Error ? err.message : 'Réinitialisation impossible.',
+      })
+    }
+  }
+
   if (!data) {
     return <p className="text-sm text-gray-500">Chargement…</p>
   }
@@ -287,13 +328,28 @@ export default function Dashboard() {
           synchronisés. Les suppressions encore en attente doivent d'abord être
           envoyées à Supabase.
         </p>
-        <button
-          type="button"
-          onClick={() => void handlePurge()}
-          className="rounded border border-brand-black px-4 py-2 text-sm font-semibold text-brand-black hover:bg-brand-gray"
-        >
-          Purger les éléments supprimés
-        </button>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            onClick={() => void handlePurge()}
+            className="rounded border border-brand-black px-4 py-2 text-sm font-semibold text-brand-black hover:bg-brand-gray"
+          >
+            Purger les éléments supprimés
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleReset()}
+            className="rounded border border-brand-red px-4 py-2 text-sm font-semibold text-brand-red hover:bg-brand-red hover:text-white"
+          >
+            Réinitialiser la base de démonstration
+          </button>
+        </div>
+
+        <p className="mt-3 text-xs text-gray-500">
+          La réinitialisation efface factures, proformas, clients et produits,
+          ici et dans Supabase : la base repart vide pour la vraie recette.
+        </p>
       </section>
 
       <section className="mt-8 rounded border border-gray-200 bg-brand-white p-4">
