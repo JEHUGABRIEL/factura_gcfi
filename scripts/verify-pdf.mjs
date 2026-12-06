@@ -82,7 +82,8 @@ try {
   const invoice = mod.controlInvoice
 
   console.log(
-    `Facture de contrôle ${invoice.number} — ${invoice.lines.length} lignes, remise, TVA ${invoice.vatRate} %`,
+    `Document de contrôle ${invoice.number} — ${invoice.lines.length} lignes, ` +
+      `${invoice.documentType === 'proforma' ? 'PROFORMA' : 'FACTURE'}`,
   )
   console.log(
     `${doc.numPages} page(s), ${(pdf.length / 1024).toFixed(1)} ko → ${path.relative(root, outFile)}\n`,

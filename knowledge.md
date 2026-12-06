@@ -65,29 +65,41 @@ La vérification d'ensemble reste `npm run build` puis recette manuelle navigate
 - Une seule source de vérité pour la mise en page : styles locaux, aucune
   dépendance UI. Le PDF réaffiche les valeurs **stockées** (`computeTotals`
   seulement pour le formulaire).
-- `money()` : arrondi **entier** (`Math.round`), séparateur de milliers espace
-  simple, suffixe `FCFA` — ex. `98 175 FCFA`. `rateLabel(19)` → `19`,
-  `19.5` → `19,5`.
+- `amount()` : arrondi **entier** (`Math.round`), séparateur de milliers
+  espace simple, **sans suffixe** — ex. `98 175`. Les montants du tableau et
+  du `TOTAL HT` sont des nombres nus, comme sur les modèles GCFI.
 - `THOUSANDS_SEPARATOR = ' '` (espace simple) : react-pdf normalise U+202F et
   U+00A0 en espace simple quelle que soit la police, une espace fine
   insécable est donc inatteignable dans le PDF (vérifié avec Helvetica et
   Inter).
-- En-tête : logo 80×80 + nom, sous-titre, coordonnées à gauche, barre rouge
-  4 pt suivie de la mention ISO, bloc droit `FACTURE` / `PROFORMA` / numéro
-  16 pt / date d'émission / pastille de statut.
-- Encadré « Conditions de paiement » (mode, détails, banque + compte, délai,
-  pénalité) puis bloc « montant en toutes lettres » ; pied de page `fixed` :
-  remerciement + `legalMentions` + ligne bancaire.
-- Montant en lettres : suffixe **`Francs CFA`** (majuscule) alors que les
-  montants chiffrés gardent le suffixe `FCFA` — deux rendus distincts, ne pas
-  les uniformiser au passage.
+- En-tête (template GCFI) : logo + `company.name` / `company.subtitle` (rouge),
+  puis barre noire portant `isoMention`. Bloc références à gauche : `Réf. :`
+  (`invoice.reference`), `Date :` en JJ/MM/AA, `Client:` (`clientName`, donc
+  `walkinClient.name` pour un client de circonstance), `Objet:`
+  (`invoice.objectLabel`).
+- Encadré centré `FACTURE :` / `PROFORMA :` + numéro, puis tableau **bordé** à
+  5 colonnes (`N°`, `DESIGNATION`, `P.U. HT`, `QTE`, `MONTANT TOTAL HT`) et
+  ligne `TOTAL HT` fusionnée, rouge italique.
+- Suite : « Arrêté la présente facture à la somme de : … Francs CFA », bloc
+  `NB :` si `notes`, tableau de conditions (`SECRETARIAT` / `GCFI Telecom`,
+  `paymentMethod` / `paymentDetails`), signatures à droite (`Fait à Bangui,
+  le …`, cadre `LE DIRECTEUR`, `company.directorName`).
+- Filigrane `GCFI Telecom` gris clair, rotation −45°, `fixed` : une fois par
+  page. Pied de page `fixed` encadré : `legalMentions` à gauche, banque et
+  contacts à droite.
+- Montant en lettres : suffixe **`Francs CFA`** avec une majuscule, montant en
+  rouge ; les montants chiffrés n'ont pas de suffixe.
+- Le template GCFI ne comporte **ni TVA ni remise** : `TOTAL HT` imprime
+  `invoice.total`. Tant que le taux de TVA est à 0 % (défaut), HT = dû ; saisir
+  un taux non nul rendrait le libellé « HT » faux — à trancher si besoin.
 - **Brouillons** : `InvoiceDetail` désactive PDF et Impression quand
   `status === 'draft'` (message « Passez la facture en « Envoyée »… ») ;
   garde aussi les handlers. Pour tester un PDF sur un brouillon, changer
   temporairement le statut via le `<select>` puis revenir.
-- A4 = 595,28 × 841,89 pt, marges 32 pt. Pagination observée : 15 lignes
-  laissent les totaux seuls en page 2 ; l'en-tête du tableau n'est pas répété
-  en continuation (limites connues).
+- A4 = 595,28 × 841,89 pt, marges 30 pt, bas de page 96 pt (place du pied de
+  page encadré). Pagination vérifiée à 30 lignes : en-tête du tableau répété
+  (`fixed`), dernière ligne solidaire du `TOTAL HT`, filigrane et pied de page
+  repris sur chaque page.
 - Les en-têtes PDF n'utilisent ni `textTransform` ni `letterSpacing` (rendu
   incohérent) : les libellés sont écrits en majuscules dans le JSX.
 

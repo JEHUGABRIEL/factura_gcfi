@@ -1,8 +1,7 @@
 import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import { company, numberToFrenchWords } from '../config/company'
 import type { Invoice, InvoiceLine } from '../db/db'
-import { formatDate } from '../lib/format'
-import { statusLabel } from '../lib/invoiceStatus'
+import { clientName, documentLabel, formatShortDate } from '../lib/document'
 
 type Props = {
   invoice: Invoice
@@ -10,315 +9,340 @@ type Props = {
 
 const BRAND_RED = '#C8102E'
 const BRAND_BLACK = '#0A0A0A'
-const BRAND_GRAY = '#F5F5F5'
 
 /**
- * Séparateur de milliers des montants PDF.
- * L'espace fine insécable U+202F utilisée à l'écran n'est pas représentable :
- * react-pdf normalise U+202F et U+00A0 en espace simple avant la mise en page,
- * quelle que soit la police (vérifié avec Inter embarquée : même résultat).
- * On garde donc une espace simple, et le montant est rendu dans un seul <Text>
- * pour qu'il ne puisse pas être coupé.
+ * Largeurs des 5 colonnes du tableau, en points. La somme vaut 535, soit la
+ * largeur utile de la page A4 (595,28 − 2 × 30 de marge).
  */
-const THOUSANDS_SEPARATOR = ' '
+const COL = { number: 34, designation: 245, price: 90, quantity: 44, total: 122 }
+
+const BORDER = 0.7
+const RULE = '#000000'
 
 /**
- * Montant PDF : groupes de trois chiffres, sans décimale ni virgule, suffixe FCFA.
- * Exemple : 12 500 FCFA.
+ * Montant des modèles GCFI : groupes de trois chiffres, sans décimale ni
+ * suffixe (le « Francs CFA » n'apparaît que dans le montant en lettres).
+ * Le séparateur est une espace simple : react-pdf normalise U+202F et U+00A0.
  */
-function money(value: number): string {
+function amount(value: number): string {
   const rounded = Math.round(value)
   const grouped = Math.abs(rounded)
     .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS_SEPARATOR)
-  return `${rounded < 0 ? '-' : ''}${grouped}${THOUSANDS_SEPARATOR}FCFA`
-}
-
-/** Taux de TVA lisible : 19 -> « 19 », 19.5 -> « 19,5 ». */
-function rateLabel(rate: number): string {
-  return String(Number(rate.toFixed(2))).replace('.', ',')
-}
-
-/** Pastille de statut du PDF : couleurs de la charte et de l'interface. */
-const STATUS_PILL: Record<
-  Invoice['status'],
-  { backgroundColor: string; color: string }
-> = {
-  draft: { backgroundColor: '#E5E5E5', color: BRAND_BLACK },
-  sent: { backgroundColor: '#FFEDD5', color: '#9A3412' },
-  paid: { backgroundColor: '#DCFCE7', color: '#166534' },
-  partial: { backgroundColor: '#FEF3C7', color: '#92400E' },
-  cancelled: { backgroundColor: '#FEE2E2', color: BRAND_RED },
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+  return `${rounded < 0 ? '-' : ''}${grouped}`
 }
 
 const styles = StyleSheet.create({
   page: {
-    paddingTop: 28,
-    paddingHorizontal: 32,
-    // Le pied de page porte les mentions légales complètes (plusieurs lignes) :
-    // la marge basse réserve la place nécessaire pour ne jamais les chevaucher.
-    paddingBottom: 88,
+    paddingTop: 24,
+    paddingHorizontal: 30,
+    // Réserve la place de l'encadré de pied de page (absolu, ~60 pt).
+    paddingBottom: 96,
     fontFamily: 'Helvetica',
-    fontSize: 9,
+    fontSize: 8.5,
     color: BRAND_BLACK,
     backgroundColor: '#FFFFFF',
   },
+
+  // Filigrane : premier enfant de la page, donc peint sous le contenu.
+  watermarkLayer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  watermarkText: {
+    fontSize: 64,
+    color: '#EDEDED',
+    transform: 'rotate(-45deg)',
+  },
+
   header: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   logo: {
-    width: 80,
-    height: 80,
+    width: 62,
+    height: 62,
+    objectFit: 'contain',
   },
-  companyText: {
+  headerText: {
     flex: 1,
-    flexDirection: 'column',
-    marginLeft: 14,
+    marginLeft: 12,
   },
   companyName: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: BRAND_BLACK,
-    marginBottom: 4,
-  },
-  companyLine: {
-    fontSize: 8,
-    color: '#333333',
-    marginBottom: 1,
-  },
-  headerBar: {
-    height: 4,
-    marginTop: 12,
-    backgroundColor: BRAND_RED,
-  },
-  isoMention: {
-    fontSize: 6.5,
-    color: '#555555',
-    marginTop: 3,
-    textAlign: 'right',
-  },
-  issueRow: {
-    marginTop: 10,
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-  },
-  issueBlock: {
-    alignItems: 'flex-end',
-  },
-  documentTitle: {
-    fontSize: 8,
-    color: '#888888',
-    marginBottom: 2,
-  },
-  issueNumber: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: BRAND_BLACK,
-  },
-  issueDate: {
-    fontSize: 9,
-    color: '#333333',
-    marginTop: 2,
-    marginBottom: 5,
-  },
-  statusPill: {
-    paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderRadius: 3,
-    fontSize: 8,
+    fontSize: 19,
     fontWeight: 'bold',
   },
-  metaRow: {
-    marginTop: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  clientBox: {
-    width: '58%',
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    padding: 10,
-  },
-  infoBox: {
-    width: '38%',
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    padding: 10,
-  },
-  sectionTitle: {
-    fontSize: 7,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    color: '#888888',
-    marginBottom: 4,
-  },
-  clientName: {
+  companySubtitle: {
     fontSize: 11,
     fontWeight: 'bold',
-    marginBottom: 2,
+    color: BRAND_RED,
+    marginTop: 1,
   },
-  line: {
-    fontSize: 9,
-    color: BRAND_BLACK,
-    marginBottom: 2,
-  },
-  table: {
-    marginTop: 18,
-  },
-  tableHeader: {
-    flexDirection: 'row',
+
+  isoBar: {
+    marginTop: 8,
     backgroundColor: BRAND_BLACK,
-    paddingVertical: 5,
+    paddingVertical: 2.5,
     paddingHorizontal: 6,
   },
-  headerCell: {
+  isoText: {
+    fontSize: 6.5,
     color: '#FFFFFF',
-    fontSize: 8,
+  },
+
+  infoBlock: {
+    marginTop: 16,
+  },
+  infoLine: {
+    flexDirection: 'row',
+    marginBottom: 3,
+  },
+  infoLabel: {
+    width: 46,
+    fontSize: 8.5,
     fontWeight: 'bold',
-    // Pas de `textTransform` ni de `letterSpacing` ici : react-pdf dessine
-    // alors chaque glyphe séparément, ce qui produit des en-têtes relus en
-    // double par certains lecteurs (« DESCRIPTIONDESCRIPTION »). Les
-    // libellés sont écrits en majuscules directement dans le JSX.
+    textDecoration: 'underline',
+  },
+  infoValue: {
+    flex: 1,
+    fontSize: 8.5,
+    fontWeight: 'bold',
+  },
+
+  titleBox: {
+    alignSelf: 'center',
+    marginTop: 12,
+    borderWidth: BORDER,
+    borderColor: RULE,
+    paddingVertical: 5,
+    paddingHorizontal: 26,
+  },
+  titleText: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    textAlign: 'center',
+  },
+
+  table: {
+    marginTop: 14,
+    borderWidth: BORDER,
+    borderColor: RULE,
+  },
+  tableHeaderRow: {
+    flexDirection: 'row',
+    borderBottomWidth: BORDER,
+    borderBottomColor: RULE,
   },
   tableRow: {
     flexDirection: 'row',
-    paddingVertical: 5,
-    paddingHorizontal: 6,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#EDEDED',
+    borderBottomWidth: BORDER,
+    borderBottomColor: RULE,
   },
-  tableRowAlt: {
-    backgroundColor: BRAND_GRAY,
+  cell: {
+    paddingVertical: 3,
+    paddingHorizontal: 4,
+    borderRightWidth: BORDER,
+    borderRightColor: RULE,
   },
-  cellDescription: {
-    width: '52%',
-    paddingRight: 6,
+  cellLast: {
+    borderRightWidth: 0,
   },
-  cellQty: {
-    width: '12%',
-    textAlign: 'right',
+  headerCell: {
+    fontSize: 8,
+    fontWeight: 'bold',
+    textAlign: 'center',
+  },
+  cellNumber: {
+    width: COL.number,
+    textAlign: 'center',
+  },
+  cellDesignation: {
+    width: COL.designation,
   },
   cellPrice: {
-    width: '18%',
+    width: COL.price,
     textAlign: 'right',
+  },
+  cellQuantity: {
+    width: COL.quantity,
+    textAlign: 'center',
   },
   cellTotal: {
-    width: '18%',
+    width: COL.total,
     textAlign: 'right',
   },
-  totalsRow: {
-    marginTop: 14,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  // Colonne de gauche volontairement vide : le bloc totaux reste isolé du tableau.
-  totalsSpacer: {
-    flexGrow: 1,
-  },
-  totalsBox: {
-    width: '40%',
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    backgroundColor: '#FFFFFF',
-  },
+
   totalRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 5,
+  },
+  totalLabelCell: {
+    width: COL.number + COL.designation + COL.price + COL.quantity,
+    paddingVertical: 3,
+    paddingHorizontal: 4,
+    borderRightWidth: BORDER,
+    borderRightColor: RULE,
+    alignItems: 'flex-end',
   },
   totalLabel: {
-    fontSize: 9,
-    color: '#444444',
+    fontSize: 8.5,
+    fontWeight: 'bold',
+    fontStyle: 'italic',
+    color: BRAND_RED,
+  },
+  totalValueCell: {
+    width: COL.total,
+    paddingVertical: 3,
+    paddingHorizontal: 4,
   },
   totalValue: {
-    fontSize: 9,
+    fontSize: 8.5,
     fontWeight: 'bold',
-    color: BRAND_BLACK,
-  },
-  discountValue: {
-    fontSize: 9,
-    fontWeight: 'bold',
-    color: BRAND_RED,
-  },
-  totalsSeparator: {
-    marginTop: 4,
-    marginBottom: 6,
-    borderTopWidth: 1,
-    borderTopColor: BRAND_BLACK,
-  },
-  grandTotalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#FBE9EC',
-    paddingVertical: 7,
-    paddingHorizontal: 8,
-  },
-  grandTotalLabel: {
-    fontSize: 9,
-    fontWeight: 'bold',
-    color: BRAND_BLACK,
-  },
-  grandTotalValue: {
-    // 13 pt : assez gros pour dominer le bloc, assez compact pour ne jamais
-    // coller au libellé sur les montants à sept chiffres (1 000 000 FCFA).
-    fontSize: 13,
-    fontWeight: 'bold',
-    color: BRAND_RED,
-    flexShrink: 0,
-  },
-  wordsBox: {
-    marginTop: 12,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#E5E5E5',
-  },
-  wordsText: {
-    fontSize: 9,
     fontStyle: 'italic',
-    color: BRAND_BLACK,
+    color: BRAND_RED,
+    textAlign: 'right',
   },
-  notesBox: {
+
+  words: {
     marginTop: 12,
+    fontSize: 8.5,
+    fontWeight: 'bold',
   },
-  paymentBox: {
-    marginTop: 12,
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
-    padding: 10,
+  wordsAmount: {
+    color: BRAND_RED,
   },
-  paymentLine: {
-    fontSize: 9,
-    color: BRAND_BLACK,
-    marginBottom: 2,
+
+  notesBlock: {
+    marginTop: 10,
+    flexDirection: 'row',
   },
-  paymentLabel: {
+  notesLabel: {
+    fontSize: 8.5,
+    fontWeight: 'bold',
+  },
+  notesText: {
+    flex: 1,
     fontSize: 8,
-    color: '#666666',
   },
+
+  paymentTitle: {
+    marginTop: 12,
+    marginBottom: 3,
+    fontSize: 8.5,
+    fontWeight: 'bold',
+    textDecoration: 'underline',
+  },
+  paymentTable: {
+    width: 280,
+    borderWidth: BORDER,
+    borderColor: RULE,
+  },
+  paymentRow: {
+    flexDirection: 'row',
+    borderBottomWidth: BORDER,
+    borderBottomColor: RULE,
+  },
+  paymentRowLast: {
+    flexDirection: 'row',
+  },
+  paymentCellLeft: {
+    width: 130,
+    paddingVertical: 2.5,
+    paddingHorizontal: 4,
+    borderRightWidth: BORDER,
+    borderRightColor: RULE,
+    fontSize: 8,
+    fontWeight: 'bold',
+  },
+  paymentCellRight: {
+    width: 150,
+    paddingVertical: 2.5,
+    paddingHorizontal: 4,
+    fontSize: 8,
+  },
+
+  signature: {
+    marginTop: 14,
+    alignItems: 'flex-end',
+  },
+  signatureBlock: {
+    width: 210,
+    alignItems: 'center',
+  },
+  signaturePlace: {
+    width: 210,
+    fontSize: 8,
+    fontWeight: 'bold',
+    textAlign: 'right',
+  },
+  signatureRole: {
+    width: 210,
+    marginTop: 2,
+    fontSize: 8,
+    fontWeight: 'bold',
+    fontStyle: 'italic',
+    textAlign: 'right',
+  },
+  signatureFrame: {
+    width: 170,
+    marginTop: 6,
+    borderWidth: BORDER,
+    borderColor: RULE,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    alignItems: 'center',
+  },
+  signatureLogo: {
+    width: 26,
+    height: 26,
+    objectFit: 'contain',
+  },
+  signatureLabel: {
+    marginTop: 2,
+    fontSize: 8.5,
+    fontWeight: 'bold',
+  },
+  directorName: {
+    marginTop: 6,
+    width: 210,
+    fontSize: 8.5,
+    fontWeight: 'bold',
+    textAlign: 'right',
+  },
+
   footer: {
     position: 'absolute',
-    bottom: 18,
-    left: 32,
-    right: 32,
-    paddingTop: 6,
-    borderTopWidth: 1,
-    borderTopColor: '#E5E5E5',
+    bottom: 16,
+    left: 30,
+    right: 30,
+    flexDirection: 'row',
+    borderWidth: BORDER,
+    borderColor: RULE,
   },
-  footerThanks: {
-    fontSize: 8,
-    color: BRAND_BLACK,
-    marginBottom: 3,
+  footerLeft: {
+    flex: 1,
+    padding: 5,
+    borderRightWidth: BORDER,
+    borderRightColor: RULE,
   },
-  footerLegal: {
-    fontSize: 6.5,
-    color: '#777777',
-    marginBottom: 1,
+  footerRight: {
+    width: 190,
+    padding: 5,
+  },
+  footerText: {
+    fontSize: 5.8,
+    color: '#333333',
+    lineHeight: 1.3,
+  },
+  footerStrong: {
+    fontSize: 5.8,
+    color: '#333333',
+    lineHeight: 1.3,
+    fontWeight: 'bold',
   },
 })
 
@@ -328,195 +352,170 @@ export default function InvoicePDF({ invoice }: Props) {
     window.location.href,
   ).href
 
-  const client = invoice.clientSnapshot
+  const label = documentLabel(invoice)
+  const client = clientName(invoice)
+  const shortDate = formatShortDate(invoice.date)
+  const paymentMethod = invoice.paymentMethod || company.defaultPaymentMethod
+  const paymentDetails = invoice.paymentDetails || company.defaultPaymentDetails
   const amountInWords = `${numberToFrenchWords(Math.round(invoice.total))} Francs CFA`
   const lastLineIndex = invoice.lines.length - 1
-  const documentTitle = invoice.documentType === 'proforma' ? 'PROFORMA' : 'FACTURE'
 
   function renderLine(line: InvoiceLine, index: number) {
     return (
-      <View
-        key={`${line.description}-${index}`}
-        style={
-          index % 2 === 1
-            ? [styles.tableRow, styles.tableRowAlt]
-            : styles.tableRow
-        }
-        wrap={false}
-      >
-        <Text style={styles.cellDescription}>{line.description}</Text>
-        <Text style={styles.cellQty}>{line.quantity}</Text>
-        <Text style={styles.cellPrice}>{money(line.unitPrice)}</Text>
-        <Text style={styles.cellTotal}>{money(line.total)}</Text>
+      <View key={`${line.description}-${index}`} style={styles.tableRow} wrap={false}>
+        <Text style={[styles.cell, styles.cellNumber]}>{index + 1}</Text>
+        <Text style={[styles.cell, styles.cellDesignation]}>{line.description}</Text>
+        <Text style={[styles.cell, styles.cellPrice]}>{amount(line.unitPrice)}</Text>
+        <Text style={[styles.cell, styles.cellQuantity]}>{line.quantity}</Text>
+        <Text style={[styles.cell, styles.cellLast, styles.cellTotal]}>
+          {amount(line.total)}
+        </Text>
       </View>
     )
   }
 
   return (
     <Document
-      title={`${documentTitle} ${invoice.number}`}
+      title={`${label} ${invoice.number}`}
       author={company.name}
-      subject={`${documentTitle} ${invoice.number}`}
+      subject={`${label} ${invoice.number}`}
     >
       <Page size="A4" style={styles.page}>
+        {/* `fixed` : le filigrane est repris sur chaque page du document. */}
+        <View style={styles.watermarkLayer} fixed>
+          <Text style={styles.watermarkText}>GCFI Telecom</Text>
+        </View>
+
         <View style={styles.header}>
           <Image src={logoUrl} style={styles.logo} />
-          <View style={styles.companyText}>
+          <View style={styles.headerText}>
             <Text style={styles.companyName}>{company.name}</Text>
-            <Text style={styles.companyLine}>{company.subtitle}</Text>
-            <Text style={styles.companyLine}>{company.address}</Text>
-            <Text style={styles.companyLine}>Tél. : {company.phone}</Text>
-            <Text style={styles.companyLine}>{company.email}</Text>
-            <Text style={styles.companyLine}>NIF : {company.nif}</Text>
-            <Text style={styles.companyLine}>RCCM : {company.rccm}</Text>
+            <Text style={styles.companySubtitle}>{company.subtitle}</Text>
           </View>
         </View>
 
-        <View style={styles.headerBar} />
-        <Text style={styles.isoMention}>{company.isoMention}</Text>
+        <View style={styles.isoBar}>
+          <Text style={styles.isoText}>{company.isoMention}</Text>
+        </View>
 
-        <View style={styles.issueRow}>
-          <View style={styles.issueBlock}>
-            <Text style={styles.documentTitle}>{documentTitle}</Text>
-            <Text style={styles.issueNumber}>{invoice.number}</Text>
-            <Text style={styles.issueDate}>{formatDate(invoice.date)}</Text>
-            <Text style={[styles.statusPill, STATUS_PILL[invoice.status]]}>
-              {statusLabel(invoice.status)}
-            </Text>
+        <View style={styles.infoBlock}>
+          <View style={styles.infoLine}>
+            <Text style={styles.infoLabel}>Réf. :</Text>
+            <Text style={styles.infoValue}>{invoice.reference || '—'}</Text>
+          </View>
+          <View style={styles.infoLine}>
+            <Text style={styles.infoLabel}>Date :</Text>
+            <Text style={styles.infoValue}>{shortDate}</Text>
+          </View>
+          <View style={styles.infoLine}>
+            <Text style={styles.infoLabel}>Client:</Text>
+            <Text style={styles.infoValue}>{client}</Text>
+          </View>
+          <View style={styles.infoLine}>
+            <Text style={styles.infoLabel}>Objet:</Text>
+            <Text style={styles.infoValue}>{invoice.objectLabel || '—'}</Text>
           </View>
         </View>
 
-        <View style={styles.metaRow}>
-          <View style={styles.clientBox}>
-            <Text style={styles.sectionTitle}>Facturé à</Text>
-            <Text style={styles.clientName}>{client.name}</Text>
-            {client.address ? (
-              <Text style={styles.line}>{client.address}</Text>
-            ) : null}
-            {client.phone ? (
-              <Text style={styles.line}>Tél. : {client.phone}</Text>
-            ) : null}
-            {client.email ? (
-              <Text style={styles.line}>{client.email}</Text>
-            ) : null}
-            {client.nif ? (
-              <Text style={styles.line}>NIF : {client.nif}</Text>
-            ) : null}
-          </View>
-
-          <View style={styles.infoBox}>
-            <Text style={styles.sectionTitle}>Informations</Text>
-            <Text style={styles.line}>Statut : {statusLabel(invoice.status)}</Text>
-            <Text style={styles.line}>Émise le : {formatDate(invoice.date)}</Text>
-            <Text style={styles.line}>
-              Échéance : {invoice.dueDate ? formatDate(invoice.dueDate) : '—'}
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.paymentBox}>
-          <Text style={styles.sectionTitle}>Conditions de paiement</Text>
-          <Text style={styles.paymentLine}>
-            <Text style={styles.paymentLabel}>Mode de paiement : </Text>
-            {company.defaultPaymentMethod}
-          </Text>
-          <Text style={styles.paymentLine}>
-            <Text style={styles.paymentLabel}>Détails du paiement : </Text>
-            {company.defaultPaymentDetails}
-          </Text>
-          <Text style={styles.paymentLine}>
-            <Text style={styles.paymentLabel}>Compte bancaire : </Text>
-            {company.bankName} — {company.bankAccount}
-          </Text>
-          <Text style={styles.paymentLine}>
-            <Text style={styles.paymentLabel}>Délai de paiement : </Text>
-            {company.paymentTerms}
-          </Text>
-          <Text style={styles.paymentLine}>
-            <Text style={styles.paymentLabel}>Pénalité de retard : </Text>
-            {company.latePenalty}
+        <View style={styles.titleBox}>
+          <Text style={styles.titleText}>
+            {label} : {invoice.number}
           </Text>
         </View>
 
         <View style={styles.table}>
-          {/* `fixed` : react-pdf re-rend cet en-tête sur chaque page, pour
-              qu'une facture de plus d'une page garde ses colonnes titrées. */}
+          {/* `fixed` : l'en-tête est re-rendu en haut de chaque page. */}
           <View fixed>
-            <View style={styles.tableHeader}>
-              <Text style={[styles.cellDescription, styles.headerCell]}>
-                DESCRIPTION
+            <View style={styles.tableHeaderRow}>
+              <Text style={[styles.cell, styles.cellNumber, styles.headerCell]}>N°</Text>
+              <Text style={[styles.cell, styles.cellDesignation, styles.headerCell]}>
+                DESIGNATION
               </Text>
-              <Text style={[styles.cellQty, styles.headerCell]}>QTÉ</Text>
-              <Text style={[styles.cellPrice, styles.headerCell]}>P.U.</Text>
-              <Text style={[styles.cellTotal, styles.headerCell]}>TOTAL</Text>
+              <Text style={[styles.cell, styles.cellPrice, styles.headerCell]}>
+                P.U. HT
+              </Text>
+              <Text style={[styles.cell, styles.cellQuantity, styles.headerCell]}>
+                QTE
+              </Text>
+              <Text style={[styles.cell, styles.cellLast, styles.cellTotal, styles.headerCell]}>
+                MONTANT TOTAL HT
+              </Text>
             </View>
           </View>
 
           {invoice.lines.slice(0, lastLineIndex).map(renderLine)}
 
-          {/* Dernière ligne solidaire du bloc totaux : si celui-ci ne tient
-              pas en bas de page, la dernière ligne descend avec lui au lieu
-              de laisser les totaux seuls sur la page de continuation. */}
+          {/* Dernière ligne solidaire de la ligne TOTAL HT : le total ne peut
+              pas se retrouver seul en haut d'une page de continuation. */}
           <View wrap={false}>
             {lastLineIndex >= 0
               ? renderLine(invoice.lines[lastLineIndex], lastLineIndex)
               : null}
 
-            <View style={styles.totalsRow}>
-              <View style={styles.totalsSpacer} />
-              <View style={styles.totalsBox}>
-                <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>Sous-total</Text>
-                  <Text style={styles.totalValue}>{money(invoice.subtotal)}</Text>
-                </View>
-
-                <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>Remise</Text>
-                  {invoice.discount > 0 ? (
-                    <Text style={styles.discountValue}>
-                      - {money(invoice.discount)}
-                    </Text>
-                  ) : (
-                    <Text style={styles.totalValue}>—</Text>
-                  )}
-                </View>
-
-                <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>
-                    TVA ({rateLabel(invoice.vatRate ?? 0)} %)
-                  </Text>
-                  <Text style={styles.totalValue}>{money(invoice.vatAmount)}</Text>
-                </View>
-
-                <View style={styles.totalsSeparator} />
-
-                <View style={styles.grandTotalRow}>
-                  <Text style={styles.grandTotalLabel}>TOTAL GÉNÉRAL</Text>
-                  <Text style={styles.grandTotalValue}>{money(invoice.total)}</Text>
-                </View>
+            <View style={styles.totalRow}>
+              <View style={styles.totalLabelCell}>
+                <Text style={styles.totalLabel}>TOTAL HT</Text>
+              </View>
+              <View style={styles.totalValueCell}>
+                <Text style={styles.totalValue}>{amount(invoice.total)}</Text>
               </View>
             </View>
           </View>
         </View>
 
-        <View style={styles.wordsBox}>
-          <Text style={styles.sectionTitle}>Montant en toutes lettres</Text>
-          <Text style={styles.wordsText}>{amountInWords}</Text>
-        </View>
+        <Text style={styles.words}>
+          Arrêté la présente facture à la somme de :{' '}
+          <Text style={styles.wordsAmount}>{amountInWords}</Text>
+        </Text>
 
         {invoice.notes ? (
-          <View style={styles.notesBox}>
-            <Text style={styles.sectionTitle}>Notes</Text>
-            <Text style={styles.line}>{invoice.notes}</Text>
+          <View style={styles.notesBlock}>
+            <Text style={styles.notesLabel}>NB : </Text>
+            <Text style={styles.notesText}>- {invoice.notes}</Text>
           </View>
         ) : null}
 
+        <Text style={styles.paymentTitle}>Conditions et modalités de paiement</Text>
+        <View style={styles.paymentTable}>
+          <View style={styles.paymentRow}>
+            <Text style={styles.paymentCellLeft}>SECRETARIAT</Text>
+            <Text style={styles.paymentCellRight}>GCFI Telecom</Text>
+          </View>
+          <View style={styles.paymentRowLast}>
+            <Text style={[styles.paymentCellLeft, styles.cellLast]}>{paymentMethod}</Text>
+            <Text style={styles.paymentCellRight}>{paymentDetails}</Text>
+          </View>
+        </View>
+
+        <View style={styles.signature}>
+          <View style={styles.signatureBlock}>
+            <Text style={styles.signaturePlace}>Fait à Bangui, le {shortDate}</Text>
+            <Text style={styles.signatureRole}>Directeur Général</Text>
+
+            <View style={styles.signatureFrame}>
+              <Image src={logoUrl} style={styles.signatureLogo} />
+              <Text style={styles.signatureLabel}>LE DIRECTEUR</Text>
+            </View>
+
+            <Text style={styles.directorName}>{company.directorName}</Text>
+          </View>
+        </View>
+
         <View style={styles.footer} fixed>
-          <Text style={styles.footerThanks}>{company.thanks}</Text>
-          <Text style={styles.footerLegal}>{company.legalMentions}</Text>
-          <Text style={styles.footerLegal}>
-            {company.bankCode} {company.bankName} — {company.bankAccount}
-          </Text>
+          <View style={styles.footerLeft}>
+            <Text style={styles.footerStrong}>{company.name}</Text>
+            <Text style={styles.footerText}>{company.legalMentions}</Text>
+          </View>
+          <View style={styles.footerRight}>
+            <Text style={styles.footerText}>
+              {company.bankCode} {company.bankName} — {company.bankAccount}
+            </Text>
+            <Text style={styles.footerText}>Tél. : {company.phone}</Text>
+            <Text style={styles.footerText}>Email : {company.email}</Text>
+            <Text style={styles.footerText}>
+              N° RCCM : {company.rccm} / NIF : {company.nif}
+            </Text>
+          </View>
         </View>
       </Page>
     </Document>

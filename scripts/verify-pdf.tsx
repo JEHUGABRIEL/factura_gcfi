@@ -1,17 +1,16 @@
 /**
- * Facture de contrôle pour `npm run verify:pdf` (ticket 36).
+ * Facture de contrôle pour `npm run verify:pdf`.
  *
- * Elle ne sert qu'à la vérification : elle exerce tous les blocs du PDF (en-tête
- * société, client complet, conditions de paiement, remise, TVA, notes, montant
- * en toutes lettres, pied de page légal). Les valeurs attendues sont déduites de
- * `src/config/company.ts`, donc injecter les vraies données suffit : rien à
- * mettre à jour ici.
+ * Elle ne sert qu'à la vérification : elle exerce tous les blocs du template
+ * GCFI (en-tête, mention ISO, références, tableau bordé, total, montant en
+ * lettres, NB, conditions de paiement, signatures, pied de page). Les valeurs
+ * attendues sont déduites de `src/config/company.ts`, donc injecter de
+ * nouvelles données suffit : rien à mettre à jour ici.
  */
 import { renderToBuffer } from '@react-pdf/renderer'
 import { company, numberToFrenchWords } from '../src/config/company'
 import type { Invoice } from '../src/db/db'
-import { formatDate } from '../src/lib/format'
-import { statusLabel } from '../src/lib/invoiceStatus'
+import { clientName, formatShortDate } from '../src/lib/document'
 import InvoicePDF from '../src/pdf/InvoicePDF'
 
 /**
@@ -19,37 +18,40 @@ import InvoicePDF from '../src/pdf/InvoicePDF'
  * l'importer sans rendre le PDF dépendant du banc. Si le format change d'un
  * côté, la vérification échoue — c'est le signal attendu.
  */
-const THOUSANDS_SEPARATOR = ' '
-
-function money(value: number): string {
+function amount(value: number): string {
   const rounded = Math.round(value)
   const grouped = Math.abs(rounded)
     .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS_SEPARATOR)
-  return `${rounded < 0 ? '-' : ''}${grouped}${THOUSANDS_SEPARATOR}FCFA`
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+  return `${rounded < 0 ? '-' : ''}${grouped}`
 }
 
 const lines = [
-  { description: 'Prestation de conseil', quantity: 2, unitPrice: 25000, total: 50000 },
-  { description: 'Hébergement mensuel', quantity: 1, unitPrice: 15000, total: 15000 },
-  { description: 'Formation utilisateurs', quantity: 3, unitPrice: 7500, total: 22500 },
+  {
+    description: 'Kit starlink',
+    quantity: 1,
+    unitPrice: 200000,
+    total: 200000,
+  },
+  {
+    description: 'Réabonnement internet du 14/08/26-14/09/2026',
+    quantity: 1,
+    unitPrice: 85000,
+    total: 85000,
+  },
 ]
 
 const subtotal = lines.reduce((sum, line) => sum + line.total, 0)
-const discount = 5000
-const vatRate = 19
-const vatAmount = Math.round((subtotal - discount) * vatRate) / 100
-const total = subtotal - discount + vatAmount
 
 export const controlInvoice: Invoice = {
   id: 'control-0000-4000-8000-000000000001',
-  number: 'N°900/0612/26-GCFI',
+  number: 'N°74/1808/26-GCFI',
   documentType: 'invoice',
   clientType: 'registered',
   clientId: 'control-client',
   clientSnapshot: {
     id: 'control-client',
-    name: 'Société Contrôle SARL',
+    name: 'KONAMNA Michel',
     address: 'Rue des Palmiers, quartier Sica, Bangui',
     phone: '+236 75 44 33 22',
     email: 'compta@controle.example',
@@ -57,18 +59,22 @@ export const controlInvoice: Invoice = {
     createdAt: '2026-11-01T08:00:00.000Z',
     syncStatus: 'synced',
   },
-  date: '2026-12-06',
+  objectLabel: 'Achat kit Starlink et abonnement internet',
+  reference: 'N°0073/D-GCFI/26',
+  date: '2026-08-18',
   dueDate: '2026-12-31',
   lines,
   subtotal,
-  discount,
-  vatRate,
-  vatAmount,
-  total,
+  discount: 0,
+  vatRate: 0,
+  vatAmount: 0,
+  total: subtotal,
   status: 'sent',
   notes: 'Paiement attendu avant la date d’échéance.',
-  createdAt: '2026-12-06T09:00:00.000Z',
-  updatedAt: '2026-12-06T09:00:00.000Z',
+  paymentMethod: 'Par virement bancaire BGFI',
+  paymentDetails: '37151239101-82',
+  createdAt: '2026-08-18T09:00:00.000Z',
+  updatedAt: '2026-08-18T09:00:00.000Z',
   syncStatus: 'synced',
 }
 
@@ -80,57 +86,91 @@ export type ExpectedField = { section: string; label: string; value: string }
 
 /** Chaque fragment doit apparaître dans le texte extrait du PDF. */
 export function expectedFields(): ExpectedField[] {
-  const client = controlInvoice.clientSnapshot
-  const vatLabel = `TVA (${String(Number(vatRate.toFixed(2))).replace('.', ',')} %)`
+  const shortDate = formatShortDate(controlInvoice.date)
 
   return [
     { section: 'En-tête', label: 'Nom de l’entreprise', value: company.name },
     { section: 'En-tête', label: 'Sous-titre', value: company.subtitle },
     { section: 'En-tête', label: 'Mention ISO', value: company.isoMention },
-    { section: 'En-tête', label: 'Adresse', value: company.address },
-    { section: 'En-tête', label: 'Téléphone', value: company.phone },
-    { section: 'En-tête', label: 'Email', value: company.email },
-    { section: 'En-tête', label: 'NIF', value: `NIF : ${company.nif}` },
-    { section: 'En-tête', label: 'RCCM', value: `RCCM : ${company.rccm}` },
 
-    { section: 'Facture', label: 'Titre', value: 'FACTURE' },
-    { section: 'Facture', label: 'Numéro', value: controlInvoice.number },
-    { section: 'Facture', label: 'Date d’émission', value: formatDate(controlInvoice.date) },
-    { section: 'Facture', label: 'Statut', value: statusLabel(controlInvoice.status) },
+    { section: 'Références', label: 'Réf.', value: controlInvoice.reference ?? '' },
+    { section: 'Références', label: 'Date', value: shortDate },
+    { section: 'Références', label: 'Client', value: clientName(controlInvoice) },
+    { section: 'Références', label: 'Objet', value: controlInvoice.objectLabel ?? '' },
 
-    { section: 'Client', label: 'Nom', value: client.name },
-    { section: 'Client', label: 'Adresse', value: client.address ?? '' },
-    { section: 'Client', label: 'Téléphone', value: client.phone ?? '' },
-    { section: 'Client', label: 'Email', value: client.email ?? '' },
-    { section: 'Client', label: 'NIF', value: client.nif ?? '' },
-    { section: 'Client', label: 'Échéance', value: formatDate(controlInvoice.dueDate) },
+    {
+      section: 'Titre',
+      label: 'Encadré',
+      value: `FACTURE : ${controlInvoice.number}`,
+    },
 
-    { section: 'Conditions', label: 'Mode de paiement', value: company.defaultPaymentMethod },
-    { section: 'Conditions', label: 'Détails du paiement', value: company.defaultPaymentDetails },
-    { section: 'Conditions', label: 'Banque', value: company.bankName },
-    { section: 'Conditions', label: 'Compte bancaire', value: company.bankAccount },
-    { section: 'Conditions', label: 'Délai de paiement', value: company.paymentTerms },
-    { section: 'Conditions', label: 'Pénalité de retard', value: company.latePenalty },
-
-    { section: 'Tableau', label: 'Colonnes', value: 'DESCRIPTION QTÉ P.U. TOTAL' },
+    {
+      section: 'Tableau',
+      label: 'Colonnes',
+      value: 'N° DESIGNATION P.U. HT QTE MONTANT TOTAL HT',
+    },
 
     ...lines.flatMap((line, index) => [
       { section: 'Lignes', label: `Description ${index + 1}`, value: line.description },
-      { section: 'Lignes', label: `Prix unitaire ${index + 1}`, value: money(line.unitPrice) },
-      { section: 'Lignes', label: `Total ${index + 1}`, value: money(line.total) },
+      { section: 'Lignes', label: `N° ${index + 1}`, value: String(index + 1) },
+      {
+        section: 'Lignes',
+        label: `P.U. HT ${index + 1}`,
+        value: amount(line.unitPrice),
+      },
+      {
+        section: 'Lignes',
+        label: `Montant ${index + 1}`,
+        value: amount(line.total),
+      },
     ]),
 
-    { section: 'Totaux', label: 'Sous-total', value: money(subtotal) },
-    { section: 'Totaux', label: 'Remise', value: money(discount) },
-    { section: 'Totaux', label: 'Libellé TVA', value: vatLabel },
-    { section: 'Totaux', label: 'Montant TVA', value: money(vatAmount) },
-    { section: 'Totaux', label: 'Total général', value: money(total) },
+    { section: 'Total', label: 'Libellé', value: 'TOTAL HT' },
+    { section: 'Total', label: 'Montant', value: amount(controlInvoice.total) },
 
-    { section: 'Lettres', label: 'Montant en toutes lettres', value: `${numberToFrenchWords(total)} Francs CFA` },
+    {
+      section: 'Lettres',
+      label: 'Phrase',
+      value: 'Arrêté la présente facture à la somme de :',
+    },
+    {
+      section: 'Lettres',
+      label: 'Montant en lettres',
+      value: `${numberToFrenchWords(controlInvoice.total)} Francs CFA`,
+    },
 
-    { section: 'Notes', label: 'Note', value: controlInvoice.notes ?? '' },
+    {
+      section: 'Notes',
+      label: 'Bloc NB',
+      value: `- ${controlInvoice.notes ?? ''}`,
+    },
 
-    { section: 'Pied de page', label: 'Remerciement', value: company.thanks },
+    {
+      section: 'Conditions',
+      label: 'En-tête SECRETARIAT',
+      value: 'SECRETARIAT',
+    },
+    { section: 'Conditions', label: 'Bénéficiaire', value: 'GCFI Telecom' },
+    {
+      section: 'Conditions',
+      label: 'Mode de paiement',
+      value: controlInvoice.paymentMethod ?? '',
+    },
+    {
+      section: 'Conditions',
+      label: 'Détails du paiement',
+      value: controlInvoice.paymentDetails ?? '',
+    },
+
+    {
+      section: 'Signatures',
+      label: 'Lieu et date',
+      value: `Fait à Bangui, le ${shortDate}`,
+    },
+    { section: 'Signatures', label: 'Fonction', value: 'Directeur Général' },
+    { section: 'Signatures', label: 'Cadre', value: 'LE DIRECTEUR' },
+    { section: 'Signatures', label: 'Nom du directeur', value: company.directorName },
+
     {
       section: 'Pied de page',
       label: 'Mentions légales',
@@ -140,6 +180,13 @@ export function expectedFields(): ExpectedField[] {
       section: 'Pied de page',
       label: 'Ligne bancaire',
       value: `${company.bankCode} ${company.bankName} — ${company.bankAccount}`,
+    },
+    { section: 'Pied de page', label: 'Téléphone', value: company.phone },
+    { section: 'Pied de page', label: 'Email', value: company.email },
+    {
+      section: 'Pied de page',
+      label: 'RCCM / NIF',
+      value: `N° RCCM : ${company.rccm} / NIF : ${company.nif}`,
     },
   ]
 }
