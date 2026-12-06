@@ -5,8 +5,15 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import Autocomplete from './Autocomplete'
 import type { AutocompleteOption } from './Autocomplete'
 import ClientFormModal from './ClientFormModal'
+import { company } from '../config/company'
 import { db, uuid } from '../db/db'
-import type { Invoice, InvoiceLine } from '../db/db'
+import type {
+  ClientType,
+  DocumentType,
+  Invoice,
+  InvoiceLine,
+} from '../db/db'
+import { buildClientIdentity, formatShortDate } from '../lib/document'
 import { formatAmount } from '../lib/format'
 import { nextInvoiceNumber } from '../lib/invoices'
 import { computeTotals, toNumber } from '../lib/totals'
@@ -55,10 +62,23 @@ export default function InvoiceForm({ invoice }: Props) {
     return rows.filter((product) => !product.deletedAt)
   }, [])
 
+  const [documentType, setDocumentType] = useState<DocumentType>(
+    invoice?.documentType ?? 'invoice',
+  )
+  const [clientType, setClientType] = useState<ClientType>(
+    invoice?.clientType ?? 'registered',
+  )
   const [clientId, setClientId] = useState(invoice?.clientId ?? '')
+  const [walkinName, setWalkinName] = useState(invoice?.walkinClient?.name ?? '')
+  const [walkinPhone, setWalkinPhone] = useState(
+    invoice?.walkinClient?.phone ?? '',
+  )
+  const [walkinNif, setWalkinNif] = useState(invoice?.walkinClient?.nif ?? '')
   const [isClientFormOpen, setIsClientFormOpen] = useState(false)
   const [date, setDate] = useState(invoice?.date ?? todayISO())
   const [dueDate, setDueDate] = useState(invoice?.dueDate ?? '')
+  const [objectLabel, setObjectLabel] = useState(invoice?.objectLabel ?? '')
+  const [reference, setReference] = useState(invoice?.reference ?? '')
   const [lines, setLines] = useState<LineState[]>(() =>
     invoice && invoice.lines.length > 0
       ? invoice.lines.map((line) => ({
@@ -73,11 +93,18 @@ export default function InvoiceForm({ invoice }: Props) {
   const [discountInput, setDiscountInput] = useState(
     invoice && invoice.discount ? String(invoice.discount) : '',
   )
-  // 0 % par défaut : la TVA reste saisissable quand elle s'applique.
+  // TVA vide par défaut : le document reste 100 % HT tant qu'aucun taux
+  // n'est saisi (plus de 19 % imposé).
   const [vatRateInput, setVatRateInput] = useState(
-    invoice ? String(invoice.vatRate ?? 0) : '0',
+    invoice?.vatRate ? String(invoice.vatRate) : '',
   )
   const [notes, setNotes] = useState(invoice?.notes ?? '')
+  const [paymentMethod, setPaymentMethod] = useState(
+    invoice?.paymentMethod ?? company.defaultPaymentMethod,
+  )
+  const [paymentDetails, setPaymentDetails] = useState(
+    invoice?.paymentDetails ?? company.defaultPaymentDetails,
+  )
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -143,14 +170,24 @@ export default function InvoiceForm({ invoice }: Props) {
     // Un client supprimé (soft-delete) n'est plus proposé dans la liste, mais
     // une facture existante doit rester modifiable : on retombe sur son
     // snapshot, qui a valeur de référence sur le document.
-    const client =
+    const registeredClient =
       selectedClient ??
       (invoice && invoice.clientId === clientId
         ? invoice.clientSnapshot
         : undefined)
 
-    if (!client?.id) {
+    if (clientType === 'registered' && !registeredClient?.id) {
       setError('Sélectionnez un client.')
+      return
+    }
+
+    if (clientType === 'walkin' && !walkinName.trim()) {
+      setError('Renseignez le nom du client de circonstance.')
+      return
+    }
+
+    if (!objectLabel.trim()) {
+      setError('Renseignez l’objet de la facture.')
       return
     }
 
@@ -173,6 +210,16 @@ export default function InvoiceForm({ invoice }: Props) {
     try {
       const now = new Date().toISOString()
 
+      // Le document est figé sur l'identité au moment de l'émission : un
+      // client de circonstance n'a pas de fiche, son snapshot est construit
+      // à partir des champs saisis (voir `buildClientIdentity`).
+      const identity = buildClientIdentity({
+        clientType,
+        walkin: { name: walkinName, phone: walkinPhone, nif: walkinNif },
+        registered: registeredClient,
+        createdAt: invoice?.clientSnapshot.createdAt ?? now,
+      })
+
       const invoiceLines: InvoiceLine[] = totals.computedLines.map((line) => ({
         productId: line.productId || undefined,
         description: line.description.trim(),
@@ -182,8 +229,13 @@ export default function InvoiceForm({ invoice }: Props) {
       }))
 
       const common = {
-        clientId: client.id,
-        clientSnapshot: { ...client },
+        documentType,
+        clientType,
+        clientId: identity.clientId,
+        clientSnapshot: identity.clientSnapshot,
+        walkinClient: identity.walkinClient,
+        objectLabel: objectLabel.trim(),
+        reference: reference.trim() || undefined,
         date,
         dueDate: dueDate || undefined,
         lines: invoiceLines,
@@ -193,6 +245,8 @@ export default function InvoiceForm({ invoice }: Props) {
         vatAmount: totals.vatAmount,
         total: totals.total,
         notes: notes.trim() || undefined,
+        paymentMethod: paymentMethod.trim() || undefined,
+        paymentDetails: paymentDetails.trim() || undefined,
         updatedAt: now,
         syncStatus: 'pending' as const,
       }
@@ -211,10 +265,6 @@ export default function InvoiceForm({ invoice }: Props) {
           id: uuid(),
           // Le numéro suit la date d'émission saisie, pas la date du jour.
           number: await nextInvoiceNumber(date),
-          // Pas encore de sélection à l'écran : une nouvelle pièce est une
-          // facture définitive pour un client du carnet.
-          documentType: 'invoice',
-          clientType: 'registered',
           status: 'draft',
           createdAt: now,
         }
@@ -258,35 +308,28 @@ export default function InvoiceForm({ invoice }: Props) {
 
       <section className="rounded border border-gray-200 bg-brand-white p-4">
         <h2 className="mb-4 text-xs font-semibold uppercase tracking-wide text-brand-black">
-          Client
-        </h2>
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-64 flex-1">
-            <label className="mb-1 block text-sm font-medium text-brand-black">
-              Client *
-            </label>
-            <Autocomplete
-              options={clientOptions}
-              value={clientId}
-              onChange={setClientId}
-              placeholder="Rechercher un client…"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsClientFormOpen(true)}
-            className="rounded border border-brand-red px-4 py-2 text-sm font-semibold text-brand-red hover:bg-brand-red hover:text-white"
-          >
-            Nouveau client
-          </button>
-        </div>
-      </section>
-
-      <section className="rounded border border-gray-200 bg-brand-white p-4">
-        <h2 className="mb-4 text-xs font-semibold uppercase tracking-wide text-brand-black">
-          Dates
+          Document
         </h2>
         <div className="flex flex-wrap gap-4">
+          <div>
+            <label
+              htmlFor="invoice-document-type"
+              className="mb-1 block text-sm font-medium text-brand-black"
+            >
+              Type
+            </label>
+            <select
+              id="invoice-document-type"
+              value={documentType}
+              onChange={(event) =>
+                setDocumentType(event.target.value as DocumentType)
+              }
+              className={inputClass}
+            >
+              <option value="invoice">Facture</option>
+              <option value="proforma">Proforma</option>
+            </select>
+          </div>
           <div>
             <label
               htmlFor="invoice-date"
@@ -302,6 +345,9 @@ export default function InvoiceForm({ invoice }: Props) {
               onChange={(event) => setDate(event.target.value)}
               className={inputClass}
             />
+            <p className="mt-1 text-xs text-gray-500">
+              Sur le document : {formatShortDate(date)}
+            </p>
           </div>
           <div>
             <label
@@ -317,8 +363,138 @@ export default function InvoiceForm({ invoice }: Props) {
               onChange={(event) => setDueDate(event.target.value)}
               className={inputClass}
             />
+            <p className="mt-1 text-xs text-gray-500">
+              {dueDate ? `Sur le document : ${formatShortDate(dueDate)}` : '—'}
+            </p>
+          </div>
+          <div className="min-w-56 flex-1">
+            <label
+              htmlFor="invoice-reference"
+              className="mb-1 block text-sm font-medium text-brand-black"
+            >
+              Réf. <span className="font-normal text-gray-500">(facultatif)</span>
+            </label>
+            <input
+              id="invoice-reference"
+              value={reference}
+              onChange={(event) => setReference(event.target.value)}
+              placeholder="N°0073/D-GCFI/26"
+              className={`${inputClass} w-full`}
+            />
           </div>
         </div>
+
+        <div className="mt-4">
+          <label
+            htmlFor="invoice-object"
+            className="mb-1 block text-sm font-medium text-brand-black"
+          >
+            Objet *
+          </label>
+          <input
+            id="invoice-object"
+            required
+            value={objectLabel}
+            onChange={(event) => setObjectLabel(event.target.value)}
+            placeholder="Achat kit Starlink et abonnement internet"
+            className={`${inputClass} w-full`}
+          />
+        </div>
+      </section>
+
+      <section className="rounded border border-gray-200 bg-brand-white p-4">
+        <h2 className="mb-4 text-xs font-semibold uppercase tracking-wide text-brand-black">
+          Client
+        </h2>
+
+        <div className="mb-4 max-w-56">
+          <label
+            htmlFor="client-type"
+            className="mb-1 block text-sm font-medium text-brand-black"
+          >
+            Type de client
+          </label>
+          <select
+            id="client-type"
+            value={clientType}
+            onChange={(event) => setClientType(event.target.value as ClientType)}
+            className={inputClass}
+          >
+            <option value="registered">Client enregistré</option>
+            <option value="walkin">Client de circonstance</option>
+          </select>
+        </div>
+
+        {clientType === 'registered' ? (
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-64 flex-1">
+              <label className="mb-1 block text-sm font-medium text-brand-black">
+                Client *
+              </label>
+              <Autocomplete
+                options={clientOptions}
+                value={clientId}
+                onChange={setClientId}
+                placeholder="Rechercher un client…"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsClientFormOpen(true)}
+              className="rounded border border-brand-red px-4 py-2 text-sm font-semibold text-brand-red hover:bg-brand-red hover:text-white"
+            >
+              Nouveau client
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-4">
+            <div className="min-w-64 flex-1">
+              <label
+                htmlFor="walkin-name"
+                className="mb-1 block text-sm font-medium text-brand-black"
+              >
+                Nom *
+              </label>
+              <input
+                id="walkin-name"
+                required
+                value={walkinName}
+                onChange={(event) => setWalkinName(event.target.value)}
+                placeholder="KONAMNA Michel"
+                className={`${inputClass} w-full`}
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="walkin-phone"
+                className="mb-1 block text-sm font-medium text-brand-black"
+              >
+                Téléphone
+              </label>
+              <input
+                id="walkin-phone"
+                value={walkinPhone}
+                onChange={(event) => setWalkinPhone(event.target.value)}
+                placeholder="72 72 72 08"
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="walkin-nif"
+                className="mb-1 block text-sm font-medium text-brand-black"
+              >
+                NIF
+              </label>
+              <input
+                id="walkin-nif"
+                value={walkinNif}
+                onChange={(event) => setWalkinNif(event.target.value)}
+                className={inputClass}
+              />
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="rounded border border-gray-200 bg-brand-white p-4">
@@ -420,17 +596,61 @@ export default function InvoiceForm({ invoice }: Props) {
       </section>
 
       <div className="grid gap-6 md:grid-cols-2">
-        <section className="rounded border border-gray-200 bg-brand-white p-4">
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-black">
-            Notes
-          </h2>
-          <textarea
-            rows={8}
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            placeholder="Conditions de paiement, informations complémentaires…"
-            className={`${inputClass} w-full`}
-          />
+        <section className="space-y-4 rounded border border-gray-200 bg-brand-white p-4">
+          <div>
+            <label
+              htmlFor="invoice-notes"
+              className="mb-2 block text-xs font-semibold uppercase tracking-wide text-brand-black"
+            >
+              Notes (NB)
+            </label>
+            <textarea
+              id="invoice-notes"
+              rows={5}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              placeholder="Le respect du mois de la maintenance est très important…"
+              className={`${inputClass} w-full`}
+            />
+          </div>
+
+          <div>
+            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-black">
+              Paiement
+            </h2>
+            <div className="flex flex-wrap gap-3">
+              <div className="min-w-56 flex-1">
+                <label
+                  htmlFor="invoice-payment-method"
+                  className="mb-1 block text-sm font-medium text-brand-black"
+                >
+                  Moyen de paiement
+                </label>
+                <input
+                  id="invoice-payment-method"
+                  value={paymentMethod}
+                  onChange={(event) => setPaymentMethod(event.target.value)}
+                  placeholder="Par orange money"
+                  className={`${inputClass} w-full`}
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="invoice-payment-details"
+                  className="mb-1 block text-sm font-medium text-brand-black"
+                >
+                  Détails
+                </label>
+                <input
+                  id="invoice-payment-details"
+                  value={paymentDetails}
+                  onChange={(event) => setPaymentDetails(event.target.value)}
+                  placeholder="72727208"
+                  className={inputClass}
+                />
+              </div>
+            </div>
+          </div>
         </section>
 
         <section className="rounded border border-gray-200 bg-brand-white p-4">
@@ -458,12 +678,19 @@ export default function InvoiceForm({ invoice }: Props) {
             </div>
 
             <div className="flex items-center justify-between gap-4">
-              <dt>TVA (%)</dt>
+              <dt>
+                TVA (%)
+                <span className="ml-1 text-xs font-normal text-gray-500">
+                  vide = 0
+                </span>
+              </dt>
               <dd>
                 <input
+                  id="invoice-vat-rate"
                   type="number"
                   min="0"
                   step="any"
+                  placeholder="0"
                   value={vatRateInput}
                   onChange={(event) => setVatRateInput(event.target.value)}
                   className={`${inputClass} w-20 text-right`}

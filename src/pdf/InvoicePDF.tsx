@@ -1,7 +1,12 @@
 import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import { company, numberToFrenchWords } from '../config/company'
 import type { Invoice, InvoiceLine } from '../db/db'
-import { clientName, documentLabel, formatShortDate } from '../lib/document'
+import {
+  clientName,
+  documentLabel,
+  formatShortDate,
+  taxSummary,
+} from '../lib/document'
 
 type Props = {
   invoice: Invoice
@@ -30,6 +35,11 @@ function amount(value: number): string {
     .toString()
     .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
   return `${rounded < 0 ? '-' : ''}${grouped}`
+}
+
+/** Taux lisible : 19 → « 19 », 19.5 → « 19,5 ». */
+function rateLabel(rate: number): string {
+  return String(Number(rate.toFixed(2))).replace('.', ',')
 }
 
 const styles = StyleSheet.create({
@@ -179,6 +189,11 @@ const styles = StyleSheet.create({
 
   totalRow: {
     flexDirection: 'row',
+  },
+  totalRowBordered: {
+    flexDirection: 'row',
+    borderTopWidth: BORDER,
+    borderTopColor: RULE,
   },
   totalLabelCell: {
     width: COL.number + COL.designation + COL.price + COL.quantity,
@@ -355,6 +370,7 @@ export default function InvoicePDF({ invoice }: Props) {
   const label = documentLabel(invoice)
   const client = clientName(invoice)
   const shortDate = formatShortDate(invoice.date)
+  const tax = taxSummary(invoice)
   const paymentMethod = invoice.paymentMethod || company.defaultPaymentMethod
   const paymentDetails = invoice.paymentDetails || company.defaultPaymentDetails
   const amountInWords = `${numberToFrenchWords(Math.round(invoice.total))} Francs CFA`
@@ -457,9 +473,34 @@ export default function InvoicePDF({ invoice }: Props) {
                 <Text style={styles.totalLabel}>TOTAL HT</Text>
               </View>
               <View style={styles.totalValueCell}>
-                <Text style={styles.totalValue}>{amount(invoice.total)}</Text>
+                <Text style={styles.totalValue}>{amount(tax.taxable)}</Text>
               </View>
             </View>
+
+            {/* Un document taxé ne doit jamais être présenté comme du HT :
+                la TVA et le TTC n'apparaissent que si un taux est saisi. */}
+            {tax.showsVat ? (
+              <>
+                <View style={styles.totalRowBordered}>
+                  <View style={styles.totalLabelCell}>
+                    <Text style={styles.totalLabel}>
+                      TVA ({rateLabel(tax.vatRate)} %)
+                    </Text>
+                  </View>
+                  <View style={styles.totalValueCell}>
+                    <Text style={styles.totalValue}>{amount(tax.vatAmount)}</Text>
+                  </View>
+                </View>
+                <View style={styles.totalRowBordered}>
+                  <View style={styles.totalLabelCell}>
+                    <Text style={styles.totalLabel}>TOTAL TTC</Text>
+                  </View>
+                  <View style={styles.totalValueCell}>
+                    <Text style={styles.totalValue}>{amount(tax.total)}</Text>
+                  </View>
+                </View>
+              </>
+            ) : null}
           </View>
         </View>
 

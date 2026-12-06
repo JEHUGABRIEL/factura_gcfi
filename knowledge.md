@@ -156,8 +156,11 @@ total         = round2(taxable + vatAmount)
 (`invoices.vat_rate`) et le PDF : ne pas migrer en fraction sans accord, les
 factures existantes portent la convention pourcentage.
 
-TVA par défaut : 0 % depuis le ticket 37 (modèle GCFI, la secrétaire saisit
-le taux quand il s'applique) ; `vatRate` est optionnel et relu `?? 0`. Statuts : `draft` (Brouillon), `sent` (Envoyée),
+TVA : champ **vide par défaut** dans le formulaire (donc 0 %) ; la secrétaire
+saisit un taux quand il s'applique. `vatRate` est optionnel et relu `?? 0`.
+Dès qu'il est non nul, le PDF ajoute `TVA (x %)` et `TOTAL TTC` sous le
+`TOTAL HT` (voir `taxSummary` dans `src/lib/document.ts`) ; à 0 %, le document
+reste 100 % HT comme les modèles GCFI. Statuts : `draft` (Brouillon), `sent` (Envoyée),
 `paid` (Payée), `partial` (Partielle), `cancelled` (Annulée) ; le CA du Dashboard
 ne compte que `paid` sur le mois courant, les impayés que `sent` et `partial`.
 Les libellés sont dans `invoiceStatus.ts` — l'UI dit « Envoyée », pas « Émise ».

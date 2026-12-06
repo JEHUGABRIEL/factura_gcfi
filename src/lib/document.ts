@@ -1,4 +1,4 @@
-import type { Invoice } from '../db/db'
+import type { Client, ClientType, Invoice, WalkinClient } from '../db/db'
 
 /**
  * Règles d'affichage des documents GCFI — logique pure, sans IndexedDB ni
@@ -17,6 +17,48 @@ export function clientName(invoice: Invoice): string {
   return invoice.clientSnapshot.name
 }
 
+/** Champs saisis pour un client de circonstance. */
+export type WalkinFields = { name: string; phone: string; nif: string }
+
+/**
+ * Identité imprimée sur le document, selon le type de client.
+ * Un client de circonstance n'a pas de fiche : son snapshot est construit à
+ * partir des champs saisis et `clientId` reste vide (sinon la facture
+ * pointerait vers un client inexistant après synchronisation).
+ */
+export function buildClientIdentity(input: {
+  clientType: ClientType
+  walkin: WalkinFields
+  registered?: Client
+  createdAt: string
+}): { clientId?: string; clientSnapshot: Client; walkinClient?: WalkinClient } {
+  if (input.clientType === 'walkin') {
+    const walkin: WalkinClient = {
+      name: input.walkin.name.trim(),
+      phone: input.walkin.phone.trim() || undefined,
+      nif: input.walkin.nif.trim() || undefined,
+    }
+
+    return {
+      clientId: undefined,
+      walkinClient: walkin,
+      clientSnapshot: {
+        name: walkin.name,
+        phone: walkin.phone,
+        nif: walkin.nif,
+        createdAt: input.createdAt,
+        syncStatus: 'pending',
+      },
+    }
+  }
+
+  const registered = input.registered as Client
+  return {
+    clientId: registered.id,
+    clientSnapshot: { ...registered },
+  }
+}
+
 /** Date au format JJ/MM/AA des modèles GCFI (2026-08-18 → 18/08/26). */
 export function formatShortDate(value: string | undefined): string {
   if (!value) return '—'
@@ -28,4 +70,33 @@ export function formatShortDate(value: string | undefined): string {
 /** Titre de l'encadré : « FACTURE » ou « PROFORMA ». */
 export function documentLabel(invoice: Invoice): 'FACTURE' | 'PROFORMA' {
   return invoice.documentType === 'proforma' ? 'PROFORMA' : 'FACTURE'
+}
+
+export type TaxSummary = {
+  /** Montant hors taxes : sous-total moins remise. */
+  taxable: number
+  vatRate: number
+  vatAmount: number
+  /** Montant dû : HT + TVA. */
+  total: number
+  /** Le document doit afficher les lignes de TVA et le total TTC. */
+  showsVat: boolean
+}
+
+/**
+ * Le template GCFI est 100 % HT par défaut. Dès qu'un taux ou un montant de
+ * TVA existe, le PDF doit faire apparaître la TVA : sinon un document taxé
+ * serait présenté comme hors taxes.
+ */
+export function taxSummary(invoice: Invoice): TaxSummary {
+  const vatRate = invoice.vatRate ?? 0
+  const vatAmount = invoice.vatAmount ?? 0
+
+  return {
+    taxable: invoice.subtotal - invoice.discount,
+    vatRate,
+    vatAmount,
+    total: invoice.total,
+    showsVat: vatRate > 0 || vatAmount > 0,
+  }
 }

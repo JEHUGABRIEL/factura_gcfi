@@ -126,7 +126,11 @@ export function expectedFields(): ExpectedField[] {
     ]),
 
     { section: 'Total', label: 'Libellé', value: 'TOTAL HT' },
-    { section: 'Total', label: 'Montant', value: amount(controlInvoice.total) },
+    {
+      section: 'Total',
+      label: 'Montant HT',
+      value: amount(controlInvoice.subtotal - controlInvoice.discount),
+    },
 
     {
       section: 'Lettres',
