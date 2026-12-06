@@ -6,6 +6,7 @@ import {
   clientName,
   documentLabel,
   formatShortDate,
+  pdfFileName,
   taxSummary,
 } from './document.ts'
 
@@ -86,6 +87,10 @@ test('identité client de circonstance : snapshot construit, sans clientId', () 
   })
   // Le nom saisi est celui qu'imprime le document.
   assert.equal(clientName(facture({ clientType: 'walkin', ...identite })), 'KONAMNA Michel')
+})
+
+test('nom du fichier PDF : les barres obliques deviennent des tirets', () => {
+  assert.equal(pdfFileName('N°74/1808/26-GCFI'), 'N°74-1808-26-GCFI.pdf')
 })
 
 test('date JJ/MM/AA', () => {

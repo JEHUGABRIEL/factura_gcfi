@@ -255,7 +255,9 @@ export default function Dashboard() {
                   key={invoice.id}
                   className="border-t border-gray-100 text-brand-black"
                 >
-                  <td className="px-4 py-2 font-medium">{invoice.number}</td>
+                  <td className="whitespace-nowrap px-4 py-2 font-medium">
+                    {invoice.number}
+                  </td>
                   <td className="px-4 py-2">{invoice.clientSnapshot.name}</td>
                   <td className="whitespace-nowrap px-4 py-2">
                     {formatDate(invoice.date)}

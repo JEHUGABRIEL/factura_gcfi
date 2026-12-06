@@ -4,6 +4,7 @@ import { pdf } from '@react-pdf/renderer'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
 import InvoicePDF from '../pdf/InvoicePDF'
+import { pdfFileName } from '../lib/document'
 import { formatAmount, formatDate } from '../lib/format'
 import {
   INVOICE_STATUSES,
@@ -69,7 +70,7 @@ export default function InvoiceDetail() {
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = `${invoice.number}.pdf`
+      link.download = pdfFileName(invoice.number)
       document.body.appendChild(link)
       link.click()
       link.remove()
@@ -104,7 +105,7 @@ export default function InvoiceDetail() {
         // Fenêtre bloquée : on propose le téléchargement à la place.
         const link = document.createElement('a')
         link.href = url
-        link.download = `${invoice.number}.pdf`
+        link.download = pdfFileName(invoice.number)
         document.body.appendChild(link)
         link.click()
         link.remove()

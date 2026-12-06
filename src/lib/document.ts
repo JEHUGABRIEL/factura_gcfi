@@ -67,6 +67,15 @@ export function formatShortDate(value: string | undefined): string {
   return `${day}/${month}/${year.slice(2)}`
 }
 
+/**
+ * Nom du fichier PDF téléchargé. Le numéro GCFI contient des barres obliques
+ * (`N°74/1808/26-GCFI`) interdites dans un nom de fichier : sans ce
+ * remplacement, le navigateur les transforme en « _ ».
+ */
+export function pdfFileName(number: string): string {
+  return `${number.replace(/\//g, '-')}.pdf`
+}
+
 /** Titre de l'encadré : « FACTURE » ou « PROFORMA ». */
 export function documentLabel(invoice: Invoice): 'FACTURE' | 'PROFORMA' {
   return invoice.documentType === 'proforma' ? 'PROFORMA' : 'FACTURE'

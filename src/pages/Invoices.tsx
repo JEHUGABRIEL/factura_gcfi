@@ -179,7 +179,9 @@ export default function Invoices() {
                 key={invoice.id}
                 className="border-t border-gray-100 text-brand-black"
               >
-                <td className="px-4 py-3 font-medium">{invoice.number}</td>
+                <td className="whitespace-nowrap px-4 py-3 font-medium">
+                  {invoice.number}
+                </td>
                 <td className="whitespace-nowrap px-4 py-3">
                   {formatDate(invoice.date)}
                 </td>
