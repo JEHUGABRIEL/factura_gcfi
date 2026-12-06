@@ -12,12 +12,31 @@ const BRAND_RED = '#C8102E'
 const BRAND_BLACK = '#0A0A0A'
 const BRAND_GRAY = '#F5F5F5'
 
-/** Montant formaté avec des espaces simples (pas d'espace fine insécable en PDF). */
+/**
+ * Séparateur de milliers des montants PDF.
+ * L'espace fine insécable U+202F utilisée à l'écran n'est pas représentable :
+ * react-pdf normalise U+202F et U+00A0 en espace simple avant la mise en page,
+ * quelle que soit la police (vérifié avec Inter embarquée : même résultat).
+ * On garde donc une espace simple, et le montant est rendu dans un seul <Text>
+ * pour qu'il ne puisse pas être coupé.
+ */
+const THOUSANDS_SEPARATOR = ' '
+
+/**
+ * Montant PDF : groupes de trois chiffres, sans décimale ni virgule, suffixe FCFA.
+ * Exemple : 12 500 FCFA.
+ */
 function money(value: number): string {
-  const rounded = Math.round(value * 100) / 100
-  const [integer, decimals] = rounded.toString().split('.')
-  const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
-  return `${grouped}${decimals ? `,${decimals}` : ''} FCFA`
+  const rounded = Math.round(value)
+  const grouped = Math.abs(rounded)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS_SEPARATOR)
+  return `${rounded < 0 ? '-' : ''}${grouped}${THOUSANDS_SEPARATOR}FCFA`
+}
+
+/** Taux de TVA lisible : 19 -> « 19 », 19.5 -> « 19,5 ». */
+function rateLabel(rate: number): string {
+  return String(Number(rate.toFixed(2))).replace('.', ',')
 }
 
 const styles = StyleSheet.create({
@@ -130,8 +149,10 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 8,
     fontWeight: 'bold',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    // Pas de `textTransform` ni de `letterSpacing` ici : react-pdf dessine
+    // alors chaque glyphe séparément, ce qui produit des en-têtes relus en
+    // double par certains lecteurs (« DESCRIPTIONDESCRIPTION »). Les
+    // libellés sont écrits en majuscules directement dans le JSX.
   },
   tableRow: {
     flexDirection: 'row',
@@ -160,40 +181,69 @@ const styles = StyleSheet.create({
     width: '18%',
     textAlign: 'right',
   },
-  totalsContainer: {
+  totalsRow: {
     marginTop: 14,
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    alignItems: 'flex-start',
+  },
+  // Colonne de gauche volontairement vide : le bloc totaux reste isolé du tableau.
+  totalsSpacer: {
+    flexGrow: 1,
   },
   totalsBox: {
-    width: '48%',
+    width: '40%',
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     borderWidth: 1,
     borderColor: '#E5E5E5',
-    padding: 10,
+    backgroundColor: '#FFFFFF',
   },
   totalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 4,
+    alignItems: 'center',
+    marginBottom: 5,
+  },
+  totalLabel: {
     fontSize: 9,
+    color: '#444444',
+  },
+  totalValue: {
+    fontSize: 9,
+    fontWeight: 'bold',
+    color: BRAND_BLACK,
+  },
+  discountValue: {
+    fontSize: 9,
+    fontWeight: 'bold',
+    color: BRAND_RED,
+  },
+  totalsSeparator: {
+    marginTop: 4,
+    marginBottom: 6,
+    borderTopWidth: 1,
+    borderTopColor: BRAND_BLACK,
   },
   grandTotalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 6,
-    paddingTop: 6,
-    borderTopWidth: 1,
-    borderTopColor: BRAND_RED,
+    alignItems: 'center',
+    backgroundColor: '#FBE9EC',
+    paddingVertical: 7,
+    paddingHorizontal: 8,
   },
   grandTotalLabel: {
-    fontSize: 11,
+    fontSize: 9,
     fontWeight: 'bold',
     color: BRAND_BLACK,
   },
   grandTotalValue: {
-    fontSize: 14,
+    // 13 pt : assez gros pour dominer le bloc, assez compact pour ne jamais
+    // coller au libellé sur les montants à sept chiffres (1 000 000 FCFA).
+    fontSize: 13,
     fontWeight: 'bold',
     color: BRAND_RED,
+    flexShrink: 0,
   },
   wordsBox: {
     marginTop: 12,
@@ -295,11 +345,11 @@ export default function InvoicePDF({ invoice }: Props) {
         <View style={styles.table}>
           <View style={styles.tableHeader}>
             <Text style={[styles.cellDescription, styles.headerCell]}>
-              Description
+              DESCRIPTION
             </Text>
-            <Text style={[styles.cellQty, styles.headerCell]}>Qté</Text>
+            <Text style={[styles.cellQty, styles.headerCell]}>QTÉ</Text>
             <Text style={[styles.cellPrice, styles.headerCell]}>P.U.</Text>
-            <Text style={[styles.cellTotal, styles.headerCell]}>Total</Text>
+            <Text style={[styles.cellTotal, styles.headerCell]}>TOTAL</Text>
           </View>
 
           {invoice.lines.map((line, index) => (
@@ -320,22 +370,35 @@ export default function InvoicePDF({ invoice }: Props) {
           ))}
         </View>
 
-        <View style={styles.totalsContainer}>
+        {/* Bloc totaux indépendant, placé après le tableau des lignes. */}
+        <View style={styles.totalsRow}>
+          <View style={styles.totalsSpacer} />
           <View style={styles.totalsBox}>
             <View style={styles.totalRow}>
-              <Text>Sous-total</Text>
-              <Text>{money(invoice.subtotal)}</Text>
+              <Text style={styles.totalLabel}>Sous-total</Text>
+              <Text style={styles.totalValue}>{money(invoice.subtotal)}</Text>
             </View>
+
             <View style={styles.totalRow}>
-              <Text>Remise</Text>
-              <Text>{money(invoice.discount)}</Text>
+              <Text style={styles.totalLabel}>Remise</Text>
+              {invoice.discount > 0 ? (
+                <Text style={styles.discountValue}>- {money(invoice.discount)}</Text>
+              ) : (
+                <Text style={styles.totalValue}>—</Text>
+              )}
             </View>
+
             <View style={styles.totalRow}>
-              <Text>TVA ({invoice.vatRate} %)</Text>
-              <Text>{money(invoice.vatAmount)}</Text>
+              <Text style={styles.totalLabel}>
+                TVA ({rateLabel(invoice.vatRate)} %)
+              </Text>
+              <Text style={styles.totalValue}>{money(invoice.vatAmount)}</Text>
             </View>
+
+            <View style={styles.totalsSeparator} />
+
             <View style={styles.grandTotalRow}>
-              <Text style={styles.grandTotalLabel}>Total général</Text>
+              <Text style={styles.grandTotalLabel}>TOTAL GÉNÉRAL</Text>
               <Text style={styles.grandTotalValue}>{money(invoice.total)}</Text>
             </View>
           </View>
