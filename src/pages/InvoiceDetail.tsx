@@ -60,7 +60,7 @@ export default function InvoiceDetail() {
   }
 
   async function handleDownloadPdf() {
-    if (!invoice) return
+    if (!invoice || invoice.status === 'draft') return
 
     setError(null)
     setIsGeneratingPdf(true)
@@ -84,7 +84,7 @@ export default function InvoiceDetail() {
   }
 
   async function handlePrintPdf() {
-    if (!invoice) return
+    if (!invoice || invoice.status === 'draft') return
 
     setError(null)
     setIsGeneratingPdf(true)
@@ -123,6 +123,8 @@ export default function InvoiceDetail() {
   }
 
   const client = invoice.clientSnapshot
+  // Un brouillon n'est pas une facture émise : on n'en génère ni PDF ni impression.
+  const isDraft = invoice.status === 'draft'
 
   return (
     <div className="space-y-6">
@@ -155,7 +157,7 @@ export default function InvoiceDetail() {
           <button
             type="button"
             onClick={() => void handleDownloadPdf()}
-            disabled={isGeneratingPdf}
+            disabled={isGeneratingPdf || isDraft}
             className="rounded border border-brand-black px-4 py-2 text-sm font-semibold text-brand-black hover:bg-brand-gray disabled:opacity-60"
           >
             {isGeneratingPdf ? 'Génération…' : 'Télécharger PDF'}
@@ -163,13 +165,19 @@ export default function InvoiceDetail() {
           <button
             type="button"
             onClick={() => void handlePrintPdf()}
-            disabled={isGeneratingPdf}
+            disabled={isGeneratingPdf || isDraft}
             className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
           >
             Imprimer
           </button>
         </div>
       </div>
+
+      {isDraft && (
+        <p className="text-sm text-gray-500">
+          Passez la facture en « Envoyée » pour générer le PDF.
+        </p>
+      )}
 
       {error && <p className="text-sm text-brand-red">{error}</p>}
 
