@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
     fontSize: 56,
     fontFamily: 'Times-Roman',
     fontWeight: 'bold',
-    letterSpacing: 4,
+    letterSpacing: 0,
   },
   wmC: {
     color: '#E8A0A8',
@@ -90,13 +90,13 @@ const styles = StyleSheet.create({
   wmFI: {
     color: '#A0A0A0',
   },
-  watermarkTelecom: {
-    fontSize: 56,
-    fontFamily: 'Times-Roman',
-    fontWeight: 'bold',
-    color: '#D8D8D8',
-    letterSpacing: 4,
-  },
+    watermarkTelecom: {
+     fontSize: 56,
+     fontFamily: 'Times-Roman',
+     fontWeight: 'bold',
+     color: '#D8D8D8',
+     letterSpacing: 0,
+   },
 
   header: {
     flexDirection: 'row',
@@ -115,7 +115,7 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontFamily: 'Times-Roman',
     fontWeight: 'bold',
-    letterSpacing: 1.5,
+    letterSpacing: 0.5,
   },
   cnBlack: {
     color: BRAND_BLACK,
