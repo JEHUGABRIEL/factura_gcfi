@@ -64,10 +64,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  watermarkText: {
-    fontSize: 64,
-    color: '#EDEDED',
+  watermarkContent: {
+    alignItems: 'center',
     transform: 'rotate(-45deg)',
+  },
+  watermarkLogo: {
+    width: 130,
+    height: 130,
+    objectFit: 'contain',
+    opacity: 0.04,
+  },
+  watermarkTextRed: {
+    fontSize: 56,
+    fontFamily: 'Times-Roman',
+    fontWeight: 'bold',
+    color: '#F5D5D8',
+    letterSpacing: 4,
+  },
+  watermarkTextGrey: {
+    fontSize: 56,
+    fontFamily: 'Times-Roman',
+    fontWeight: 'bold',
+    color: '#F0F0F0',
+    letterSpacing: 4,
   },
 
   header: {
@@ -84,8 +103,11 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
   companyName: {
-    fontSize: 19,
+    fontSize: 22,
+    fontFamily: 'Times-Roman',
     fontWeight: 'bold',
+    color: BRAND_RED,
+    letterSpacing: 1.5,
   },
   companySubtitle: {
     fontSize: 11,
@@ -409,7 +431,11 @@ export default function InvoicePDF({ invoice }: Props) {
       <Page size="A4" style={styles.page}>
         {/* `fixed` : le filigrane est repris sur chaque page du document. */}
         <View style={styles.watermarkLayer} fixed>
-          <Text style={styles.watermarkText}>GCFI Telecom</Text>
+          <View style={styles.watermarkContent}>
+            <Image src={logoUrl} style={styles.watermarkLogo} />
+            <Text style={styles.watermarkTextRed}>GCFI</Text>
+            <Text style={styles.watermarkTextGrey}>Telecom</Text>
+          </View>
         </View>
 
         <View style={styles.header}>
