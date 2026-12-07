@@ -74,18 +74,23 @@ const styles = StyleSheet.create({
     objectFit: 'contain',
     opacity: 0.04,
   },
-  watermarkTextRed: {
+  watermarkGCFI: {
     fontSize: 56,
     fontFamily: 'Times-Roman',
     fontWeight: 'bold',
-    color: '#F5D5D8',
     letterSpacing: 4,
   },
-  watermarkTextGrey: {
+  wmC: {
+    color: '#E8A0A8',
+  },
+  wmFI: {
+    color: '#A0A0A0',
+  },
+  watermarkTelecom: {
     fontSize: 56,
     fontFamily: 'Times-Roman',
     fontWeight: 'bold',
-    color: '#F0F0F0',
+    color: '#D8D8D8',
     letterSpacing: 4,
   },
 
@@ -106,8 +111,13 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontFamily: 'Times-Roman',
     fontWeight: 'bold',
-    color: BRAND_RED,
     letterSpacing: 1.5,
+  },
+  cnBlack: {
+    color: BRAND_BLACK,
+  },
+  cnRed: {
+    color: BRAND_RED,
   },
   companySubtitle: {
     fontSize: 11,
@@ -433,15 +443,21 @@ export default function InvoicePDF({ invoice }: Props) {
         <View style={styles.watermarkLayer} fixed>
           <View style={styles.watermarkContent}>
             <Image src={logoUrl} style={styles.watermarkLogo} />
-            <Text style={styles.watermarkTextRed}>GCFI</Text>
-            <Text style={styles.watermarkTextGrey}>Telecom</Text>
+            <Text style={styles.watermarkGCFI}>
+              <Text style={styles.wmC}>C</Text>
+              <Text style={styles.wmFI}>FI</Text>
+              <Text style={styles.watermarkTelecom}> Telecom</Text>
+            </Text>
           </View>
         </View>
 
         <View style={styles.header}>
           <Image src={logoUrl} style={styles.logo} />
           <View style={styles.headerText}>
-            <Text style={styles.companyName}>{company.name}</Text>
+            <Text style={styles.companyName}>
+              <Text style={styles.cnBlack}>{company.name.split(' ')[0]} </Text>
+              <Text style={styles.cnRed}>{company.name.split(' ').slice(1).join(' ')}</Text>
+            </Text>
             <Text style={styles.companySubtitle}>{company.subtitle}</Text>
           </View>
         </View>
