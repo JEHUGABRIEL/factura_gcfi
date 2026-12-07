@@ -72,6 +72,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
+  watermarkTextCol: {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
   watermarkLogo: {
     width: 130,
     height: 130,
@@ -91,7 +96,7 @@ const styles = StyleSheet.create({
     color: '#A0A0A0',
   },
     watermarkTelecom: {
-     fontSize: 56,
+     fontSize: 28,
      fontFamily: 'Times-Roman',
      fontWeight: 'bold',
      color: '#D8D8D8',
@@ -448,12 +453,14 @@ export default function InvoicePDF({ invoice }: Props) {
           <View style={styles.watermarkContent}>
             <View style={styles.watermarkRow}>
               <Image src={logoUrl} style={styles.watermarkLogo} />
-              <Text style={styles.watermarkGCFI}>
-                <Text style={styles.wmC}>C</Text>
-                <Text style={styles.wmFI}>FI</Text>
-              </Text>
+              <View style={styles.watermarkTextCol}>
+                <Text style={styles.watermarkGCFI}>
+                  <Text style={styles.wmC}>C</Text>
+                  <Text style={styles.wmFI}>FI</Text>
+                </Text>
+                <Text style={styles.watermarkTelecom}>Telecom</Text>
+              </View>
             </View>
-            <Text style={styles.watermarkTelecom}>Telecom</Text>
           </View>
         </View>
 
