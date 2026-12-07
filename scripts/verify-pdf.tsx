@@ -93,9 +93,11 @@ export function expectedFields(): ExpectedField[] {
     { section: 'En-tête', label: 'Sous-titre', value: company.subtitle },
     { section: 'En-tête', label: 'Mention ISO', value: company.isoMention },
 
+    { section: 'Références', label: 'Libellé Réf.', value: 'Réf. :' },
     { section: 'Références', label: 'Réf.', value: controlInvoice.reference ?? '' },
     { section: 'Références', label: 'Date', value: shortDate },
     { section: 'Références', label: 'Client', value: clientName(controlInvoice) },
+    { section: 'Références', label: 'Libellé Objet', value: 'Objet:' },
     { section: 'Références', label: 'Objet', value: controlInvoice.objectLabel ?? '' },
 
     {
@@ -143,12 +145,18 @@ export function expectedFields(): ExpectedField[] {
       value: `${numberToFrenchWords(controlInvoice.total)} Francs CFA`,
     },
 
+    { section: 'Notes', label: 'Libellé NB', value: 'NB :' },
     {
       section: 'Notes',
       label: 'Bloc NB',
       value: `- ${controlInvoice.notes ?? ''}`,
     },
 
+    {
+      section: 'Conditions',
+      label: 'Titre du bloc',
+      value: 'Conditions et modalités de paiement',
+    },
     {
       section: 'Conditions',
       label: 'En-tête SECRETARIAT',
@@ -174,6 +182,7 @@ export function expectedFields(): ExpectedField[] {
     { section: 'Signatures', label: 'Fonction', value: 'Directeur Général' },
     { section: 'Signatures', label: 'Cadre', value: 'LE DIRECTEUR' },
     { section: 'Signatures', label: 'Nom du directeur', value: company.directorName },
+    { section: 'Clôture', label: 'Merci de votre confiance', value: company.thanks },
 
     {
       section: 'Pied de page',

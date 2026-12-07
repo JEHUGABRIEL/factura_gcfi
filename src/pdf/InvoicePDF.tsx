@@ -328,6 +328,13 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     textAlign: 'right',
   },
+  /** « Merci de votre confiance », centré au-dessus du pied de page. */
+  thanks: {
+    marginTop: 16,
+    fontSize: 8,
+    fontWeight: 'bold',
+    textAlign: 'center',
+  },
 
   footer: {
     position: 'absolute',
@@ -382,7 +389,10 @@ export default function InvoicePDF({ invoice }: Props) {
         <Text style={[styles.cell, styles.cellNumber]}>{index + 1}</Text>
         <Text style={[styles.cell, styles.cellDesignation]}>{line.description}</Text>
         <Text style={[styles.cell, styles.cellPrice]}>{amount(line.unitPrice)}</Text>
-        <Text style={[styles.cell, styles.cellQuantity]}>{line.quantity}</Text>
+        {/* Les modèles GCFI impriment la quantité sur deux chiffres (01). */}
+        <Text style={[styles.cell, styles.cellQuantity]}>
+          {String(line.quantity).padStart(2, '0')}
+        </Text>
         <Text style={[styles.cell, styles.cellLast, styles.cellTotal]}>
           {amount(line.total)}
         </Text>
@@ -541,6 +551,8 @@ export default function InvoicePDF({ invoice }: Props) {
             <Text style={styles.directorName}>{company.directorName}</Text>
           </View>
         </View>
+
+        <Text style={styles.thanks}>{company.thanks}</Text>
 
         <View style={styles.footer} fixed>
           <View style={styles.footerLeft}>
