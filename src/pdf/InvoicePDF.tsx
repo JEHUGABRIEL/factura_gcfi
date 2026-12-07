@@ -68,6 +68,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     transform: 'rotate(-45deg)',
   },
+  watermarkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   watermarkLogo: {
     width: 130,
     height: 130,
@@ -442,12 +446,14 @@ export default function InvoicePDF({ invoice }: Props) {
         {/* `fixed` : le filigrane est repris sur chaque page du document. */}
         <View style={styles.watermarkLayer} fixed>
           <View style={styles.watermarkContent}>
-            <Image src={logoUrl} style={styles.watermarkLogo} />
-            <Text style={styles.watermarkGCFI}>
-              <Text style={styles.wmC}>C</Text>
-              <Text style={styles.wmFI}>FI</Text>
-              <Text style={styles.watermarkTelecom}> Telecom</Text>
-            </Text>
+            <View style={styles.watermarkRow}>
+              <Image src={logoUrl} style={styles.watermarkLogo} />
+              <Text style={styles.watermarkGCFI}>
+                <Text style={styles.wmC}>C</Text>
+                <Text style={styles.wmFI}>FI</Text>
+              </Text>
+            </View>
+            <Text style={styles.watermarkTelecom}>Telecom</Text>
           </View>
         </View>
 
