@@ -543,10 +543,6 @@ export default function InvoicePDF({ invoice }: Props) {
             <Text style={styles.signaturePlace}>Fait à Bangui, le {shortDate}</Text>
             <Text style={styles.signatureRole}>Directeur Général</Text>
 
-            <View style={styles.signatureFrame}>
-              <Image src={logoUrl} style={styles.signatureLogo} />
-              <Text style={styles.signatureLabel}>LE DIRECTEUR</Text>
-            </View>
 
             <Text style={styles.directorName}>{company.directorName}</Text>
           </View>

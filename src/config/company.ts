@@ -31,6 +31,15 @@ export const company = {
   bankCode: '33160045351',
   directorName: 'Saint-Christian Adriaque GAVEAUX',
   defaultPaymentMethod: 'Par orange money',
+  /** Types de paiement proposés à la secrétaire dans le formulaire. */
+  paymentMethods: [
+    'Par orange money',
+    'Par mobile money',
+    'Par virement bancaire',
+    'En espèces',
+    'Par chèque',
+    'Autre',
+  ],
   defaultPaymentDetails: '72727208',
   paymentTerms: 'À réception de facture',
   latePenalty: '1 % par mois de retard',

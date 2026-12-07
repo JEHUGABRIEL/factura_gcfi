@@ -180,7 +180,6 @@ export function expectedFields(): ExpectedField[] {
       value: `Fait à Bangui, le ${shortDate}`,
     },
     { section: 'Signatures', label: 'Fonction', value: 'Directeur Général' },
-    { section: 'Signatures', label: 'Cadre', value: 'LE DIRECTEUR' },
     { section: 'Signatures', label: 'Nom du directeur', value: company.directorName },
     { section: 'Clôture', label: 'Merci de votre confiance', value: company.thanks },
 

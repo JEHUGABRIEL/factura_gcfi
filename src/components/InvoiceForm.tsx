@@ -626,13 +626,24 @@ export default function InvoiceForm({ invoice }: Props) {
                 >
                   Moyen de paiement
                 </label>
-                <input
+                <select
                   id="invoice-payment-method"
                   value={paymentMethod}
                   onChange={(event) => setPaymentMethod(event.target.value)}
-                  placeholder="Par orange money"
                   className={`${inputClass} w-full`}
-                />
+                >
+                  {Array.from(
+                    new Set(
+                      [...company.paymentMethods, paymentMethod].filter(
+                        (method) => method && method.trim(),
+                      ),
+                    ),
+                  ).map((method) => (
+                    <option key={method} value={method}>
+                      {method}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label
