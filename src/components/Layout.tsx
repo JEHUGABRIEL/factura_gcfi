@@ -24,6 +24,7 @@ export default function Layout() {
 
   const [isSyncing, setIsSyncing] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
 
   const pendingCount = useLiveQuery(async () => {
     const [clients, products, invoices] = await Promise.all([
@@ -137,7 +138,7 @@ export default function Layout() {
 
           <button
             type="button"
-            onClick={() => void signOut()}
+            onClick={() => setShowLogoutConfirm(true)}
             className="w-full rounded px-3 py-2 text-left text-sm font-medium text-white hover:bg-brand-red"
           >
             Déconnexion
@@ -157,6 +158,43 @@ export default function Layout() {
           }`}
         >
           {toast.message}
+        </div>
+      )}
+
+      {showLogoutConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="logout-title"
+        >
+          <div className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl">
+            <h2 id="logout-title" className="text-lg font-bold text-brand-black">
+              Déconnexion
+            </h2>
+            <p className="mt-2 text-sm text-gray-600">
+              Voulez-vous vraiment vous déconnecter ?
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowLogoutConfirm(false)}
+                className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLogoutConfirm(false)
+                  void signOut()
+                }}
+                className="rounded bg-brand-red px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+              >
+                Déconnecter
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

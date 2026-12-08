@@ -29,4 +29,7 @@ dev-dist
 *.sw?
 
 .vercel
+# Dossiers locaux de travail (non versionnés)
+.agents/
+Images/
 # `.env*` a été retiré : .env.example doit rester versionné.

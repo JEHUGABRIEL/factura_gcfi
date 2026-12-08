@@ -7,6 +7,7 @@ import InvoiceDetail from './pages/InvoiceDetail'
 import InvoiceEdit from './pages/InvoiceEdit'
 import InvoiceNew from './pages/InvoiceNew'
 import Invoices from './pages/Invoices'
+import Loading from './pages/Loading'
 import Login from './pages/Login'
 import Products from './pages/Products'
 import { syncPending } from './lib/sync'
@@ -36,9 +37,7 @@ function App() {
   return (
     <BrowserRouter>
       {loading ? (
-        <div className="flex h-full items-center justify-center bg-brand-gray text-brand-black">
-          Chargement…
-        </div>
+        <Loading />
       ) : (
         <Routes>
           <Route path="/login" element={<Login />} />

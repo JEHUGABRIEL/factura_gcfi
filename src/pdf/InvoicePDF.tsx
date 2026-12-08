@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
     opacity: 0.04,
   },
   watermarkGCFI: {
-    fontSize: 56,
+    fontSize: 72,
     fontFamily: 'Times-Roman',
     fontWeight: 'bold',
     letterSpacing: 0,
@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
     color: '#A0A0A0',
   },
     watermarkTelecom: {
-     fontSize: 28,
+     fontSize: 36,
      fontFamily: 'Times-Roman',
      fontWeight: 'bold',
      color: '#D8D8D8',
@@ -114,13 +114,13 @@ const styles = StyleSheet.create({
   },
   headerText: {
     flex: 1,
-    marginLeft: 12,
+    marginLeft: 4,
   },
   companyName: {
     fontSize: 22,
     fontFamily: 'Times-Roman',
     fontWeight: 'bold',
-    letterSpacing: 0.5,
+    letterSpacing: 0,
   },
   cnBlack: {
     color: BRAND_BLACK,
@@ -135,8 +135,13 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
 
+  headerRule: {
+    marginTop: 6,
+    borderBottomWidth: 2,
+    borderBottomColor: BRAND_RED,
+  },
   isoBar: {
-    marginTop: 8,
+    marginTop: 4,
     backgroundColor: BRAND_BLACK,
     paddingVertical: 2.5,
     paddingHorizontal: 6,
@@ -382,9 +387,14 @@ const styles = StyleSheet.create({
     bottom: 16,
     left: 30,
     right: 30,
-    flexDirection: 'row',
     borderWidth: BORDER,
     borderColor: RULE,
+  },
+  footerInner: {
+    flexDirection: 'row',
+    borderWidth: 3,
+    borderColor: BRAND_RED,
+    margin: 6,
   },
   footerLeft: {
     flex: 1,
@@ -412,6 +422,10 @@ const styles = StyleSheet.create({
 export default function InvoicePDF({ invoice }: Props) {
   const logoUrl = new URL(
     `${import.meta.env.BASE_URL}logo.svg`,
+    window.location.href,
+  ).href
+  const logoGrayUrl = new URL(
+    `${import.meta.env.BASE_URL}logo-gray.svg`,
     window.location.href,
   ).href
 
@@ -452,7 +466,7 @@ export default function InvoicePDF({ invoice }: Props) {
         <View style={styles.watermarkLayer} fixed>
           <View style={styles.watermarkContent}>
             <View style={styles.watermarkRow}>
-              <Image src={logoUrl} style={styles.watermarkLogo} />
+                             <Image src={logoGrayUrl} style={styles.watermarkLogo} />
               <View style={styles.watermarkTextCol}>
                 <Text style={styles.watermarkGCFI}>
                   <Text style={styles.wmC}>C</Text>
@@ -475,6 +489,7 @@ export default function InvoicePDF({ invoice }: Props) {
           </View>
         </View>
 
+        <View style={styles.headerRule} />
         <View style={styles.isoBar}>
           <Text style={styles.isoText}>{company.isoMention}</Text>
         </View>
@@ -606,7 +621,8 @@ export default function InvoicePDF({ invoice }: Props) {
         <Text style={styles.thanks}>{company.thanks}</Text>
 
         <View style={styles.footer} fixed>
-          <View style={styles.footerLeft}>
+          <View style={styles.footerInner}>
+            <View style={styles.footerLeft}>
             <Text style={styles.footerStrong}>{company.name}</Text>
             <Text style={styles.footerText}>{company.legalMentions}</Text>
           </View>
@@ -619,6 +635,7 @@ export default function InvoicePDF({ invoice }: Props) {
             <Text style={styles.footerText}>
               N° RCCM : {company.rccm} / NIF : {company.nif}
             </Text>
+          </View>
           </View>
         </View>
       </Page>
