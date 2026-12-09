@@ -9,8 +9,9 @@ pratique (`Math.round` pour les montants en lettres).
 
 React 19 + TypeScript + Vite 8, Tailwind 3, Dexie 4 (IndexedDB),
 `dexie-react-hooks` (`useLiveQuery`), Zustand (auth), React Router 7,
-`@react-pdf/renderer` 4 (PDF), Supabase (`@supabase/supabase-js`),
-`vite-plugin-pwa` (manifest + service worker), `sharp` (génération d'icônes).
+`@react-pdf/renderer` 4 (PDF), Supabase (`@supabase/supabase-js`, Edge
+Functions Deno), `lucide-react` (icônes), `vite-plugin-pwa` (manifest + service
+worker), `sharp` (génération d'icônes).
 
 ## Commandes
 
@@ -22,6 +23,8 @@ npx tsc -b --pretty false   # vérification de types seule
 npm run lint
 npm test          # tests unitaires (node:test, TypeScript exécuté nativement)
 npm run icons     # régénère public/pwa-192.png et pwa-512.png depuis logo.svg
+npm run verify:pdf  # rend la facture de contrôle dans .verify/ (-- --strict :
+                    # échoue aussi sur les valeurs provisoires de company.ts)
 npm run preview   # http://localhost:4173
 ```
 
@@ -34,10 +37,28 @@ La vérification d'ensemble reste `npm run build` puis recette manuelle navigate
 
 - `src/db/db.ts` — `FacturaDB` (Dexie, base `factura-rca`), types `Client`,
   `Product`, `Invoice`, `InvoiceLine`, helper `uuid()`.
-- `src/pages/` — `Login`, `Dashboard`, `Clients`, `Products`, `Invoices`,
-  `InvoiceDetail`, `InvoiceNew` / `InvoiceEdit` (tous deux via `InvoiceForm`).
-- `src/components/` — `Layout` (nav + bouton « Synchroniser maintenant »),
-  `InvoiceForm`, `ClientFormModal`, `Autocomplete`.
+- `src/pages/` — `Login`, `ResetPassword`, `Dashboard`, `Clients`,
+  `ClientDetail` (`/clients/:id`), `Products`, `Invoices` (liste, sélection
+  multiple et exports), `InvoiceDetail`,
+  `InvoiceNew` / `InvoiceEdit` (tous deux via `InvoiceForm`), `ActivityLog`
+  (`/activity`, admins), `Users` (`/users`, superadmin).
+- `src/components/` — `Layout` (nav filtrée par rôle, synchronisation, toasts),
+  `InvoiceForm`, `ClientFormModal`, `Autocomplete`, `InvoiceHistory`,
+  `DuplicateInvoiceModal`.
+- `src/lib/roles.ts` — rôles (`secretary`, `admin`, `superadmin`), libellés,
+  garde-fou « dernier superadmin actif » (`canChangeUserRole`,
+  `canToggleUserDisabled`, testés).
+- `src/lib/permissions.ts` — règles métier pures (édition/suppression/
+  conversion/journal/export/administration) selon le rôle.
+- `src/lib/users.ts` — lecture des profils + Edge Functions `create-user` /
+  `manage-user` (`service_role`), envoi du lien de réinitialisation.
+- `src/lib/toast.ts` — `showToast` / `subscribeToToasts` (événement
+  `factura:toast` rendu par `Layout`).
+- `src/lib/history.ts` / `historyDisplay.ts` — journal des factures et
+  mutualisation des libellés de champs.
+- `src/lib/client.ts` — `clientMetrics` (CA cumulé, impayés) de la fiche client.
+- `src/lib/bulkExport.ts` — noms de fichiers `GCFI-factures-AAAA-MM-JJ.pdf|csv`
+  et sérialisation CSV (`;`, BOM UTF-8, échappement des guillemets).
 - `src/lib/sync.ts` — `syncPending()` (push des `pending` puis pull), mappers
   row ⇄ entité, colonnes `deleted_at`.
 - `src/lib/backup.ts` — `createBackup` / `downloadBackup` / `restoreBackup`
@@ -50,11 +71,16 @@ La vérification d'ensemble reste `npm run build` puis recette manuelle navigate
 - `src/lib/format.ts` — `formatAmount()` (`12 500 FCFA`, `fr-FR`) et
   `formatDate()` (`JJ/MM/AAAA`) pour l'UI ; le PDF a son propre formatage.
 - `src/lib/invoiceStatus.ts` — statuts, libellés et classes de pastille.
-- `src/pdf/InvoicePDF.tsx` — document A4, logo, montant en toutes lettres.
+- `src/pdf/InvoicePDF.tsx` — `InvoicePage` (une page A4, logo, montant en
+  toutes lettres) + `InvoicePDF` (Document autonome d'une facture).
+- `src/pdf/InvoicesPDF.tsx` — `Document` multi-pages (une `InvoicePage` par
+  facture) pour l'export/impression groupé.
+- `supabase/functions/` — Edge Functions Deno `create-user`, `manage-user`
+  (service_role) et `_shared` ; exclues d'ESLint (config navigateur).
 - `src/config/company.ts` — infos entreprise + `numberToFrenchWords()`.
 - `src/lib/testSession.ts` / `src/store/auth.ts` — session de test locale.
-- `supabase-schema.sql` — tables, policy `invoices_authenticated_all`,
-  GRANT `authenticated`, `deleted_at`.
+- `supabase-schema.sql` — tables, profiles/rôles, policies RLS par commande,
+  GRANT `authenticated`, `deleted_at`, RPC `reset_demo_database`.
 - `vercel.json` — build Vite, `outputDirectory: dist`, rewrite SPA
   `/(.*) → /index.html` (indispensable pour React Router en production).
 - `scripts/generate-icons.js` — `sharp` : `logo.svg` → `pwa-192.png`,
@@ -89,9 +115,15 @@ La vérification d'ensemble reste `npm run build` puis recette manuelle navigate
   contacts à droite.
 - Montant en lettres : suffixe **`Francs CFA`** avec une majuscule, montant en
   rouge ; les montants chiffrés n'ont pas de suffixe.
-- Le template GCFI ne comporte **ni TVA ni remise** : `TOTAL HT` imprime
-  `invoice.total`. Tant que le taux de TVA est à 0 % (défaut), HT = dû ; saisir
-  un taux non nul rendrait le libellé « HT » faux — à trancher si besoin.
+- Totaux (`taxSummary`, `src/lib/document.ts`) : sans remise ni TVA, une seule
+  ligne `TOTAL HT` (= `taxable`). Dès qu'une remise ou une TVA existe, le
+  détail s'imprime : `Sous-total`, `Remise`, `TVA (x %)`, puis `TOTAL TTC` si
+  TVA, sinon `TOTAL GÉNÉRAL`. Le montant en lettres suit toujours le **total
+  final** (`tax.total`), jamais le HT.
+- Export groupé : `InvoicePage` (une page A4) est réutilisé par
+  `InvoicesPDF.tsx`, qui rend un `Document` de N pages ; ne jamais imbriquer un
+  second `Document` dans un `Document`. L'impression groupée ouvre un onglet
+  (`window.open` avant tout `await`) et charge le blob PDF.
 - **Brouillons** : `InvoiceDetail` désactive PDF et Impression quand
   `status === 'draft'` (message « Passez la facture en « Envoyée »… ») ;
   garde aussi les handlers. Pour tester un PDF sur un brouillon, changer
@@ -107,6 +139,10 @@ La vérification d'ensemble reste `npm run build` puis recette manuelle navigate
 
 - Types : `npx tsc -b --pretty false`. Build complet : `npm run build`.
 - Logique : `npm test` (sans framework, `node:test`).
+- PDF : `npm run verify:pdf` (39 champs vérifiés, `--strict` sans valeurs
+  provisoires). `verify-pdf.mjs` importe `verify-pdf.tsx` via Vite SSR : ne
+  jamais importer `./verify-pdf` depuis du code applicatif, Vite résoudrait le
+  `.mjs` et exécuterait le script au chargement.
 - Recette visuelle : `npm run preview -- --port 4173 --strictPort` puis Chrome,
   ou Playwright en outillage jetable (`playwright-core` + `pdfjs-dist`) dans un
   dossier temporaire supprimé après usage.
@@ -124,7 +160,8 @@ La vérification d'ensemble reste `npm run build` puis recette manuelle navigate
 
 ## Modèle de données
 
-Trois tables seulement : `clients`, `products`, `invoices`.
+Tables métier : `clients`, `products`, `invoices`; plus `invoice_history`
+(journal) et `profiles` (rôles et comptes).
 
 - Chaque enregistrement porte `syncStatus: 'pending' | 'synced'` ; toute
   écriture locale doit le remettre à `'pending'`.
@@ -135,9 +172,11 @@ Trois tables seulement : `clients`, `products`, `invoices`.
   un client ne modifie pas les factures déjà émises (exigence comptable).
   `InvoiceForm` retombe sur ce snapshot si le client n'est plus dans la liste et
   l'ajoute aux options d'autocomplétion pour que le champ reste renseigné.
-- Le pull (`pullRemoteData`) ignore une ligne `deleted_at` non nul et conserve le
-  `deletedAt` local s'il est plus récent : **la suppression ne se propage pas
-  encore entre appareils** (limite connue).
+- Le pull (`pullRemoteData`) reporte désormais une suppression distante sur la
+  ligne locale via `remoteDeletionPatch` (`syncMerge.ts`, testé) : elle se
+  propage entre appareils, et un `deletedAt` local plus récent n'est jamais
+  écrasé. L'historique (`invoice_history`) est poussé mais **pas encore tiré**
+  du serveur : `pullRemoteData` ne lit que clients, produits et factures.
 
 ## Règles de calcul
 
@@ -158,9 +197,10 @@ factures existantes portent la convention pourcentage.
 
 TVA : champ **vide par défaut** dans le formulaire (donc 0 %) ; la secrétaire
 saisit un taux quand il s'applique. `vatRate` est optionnel et relu `?? 0`.
-Dès qu'il est non nul, le PDF ajoute `TVA (x %)` et `TOTAL TTC` sous le
-`TOTAL HT` (voir `taxSummary` dans `src/lib/document.ts`) ; à 0 %, le document
-reste 100 % HT comme les modèles GCFI. Statuts : `draft` (Brouillon), `sent` (Envoyée),
+Une remise et/ou une TVA non nulle déclenche le détail (`Sous-total`,
+`Remise`, `TVA (x %)`) puis `TOTAL TTC` (TVA) ou `TOTAL GÉNÉRAL` (remise
+seule) — voir `taxSummary` dans `src/lib/document.ts`. Sans ajustement, le
+document reste 100 % HT comme les modèles GCFI. Statuts : `draft` (Brouillon), `sent` (Envoyée),
 `paid` (Payée), `partial` (Partielle), `cancelled` (Annulée), `converted`
 (Convertie — proforma transformée en facture).
 
@@ -207,6 +247,62 @@ Calculs financiers (montants, taux) : ne jamais modifier sans accord explicite.
 - Après toute modification du schéma, **réexécuter `supabase-schema.sql`** dans
   le SQL Editor, sinon le push échoue en `PGRST204` (colonne inconnue).
 
+### Rôles et gestion des utilisateurs (tickets 55/56)
+
+- La table `public.profiles` est alimentée par le trigger
+  `on_auth_user_created` et par le backfill du schéma. Rôles : `secretary`,
+  `admin`, `superadmin`. `disabled` (booléen) bloque l'accès sans supprimer le
+  compte ; l'Edge Function bannit aussi le compte Auth.
+- `src/store/auth.ts` : `setSession()` charge le profil après `getSession()` et à
+  chaque `onAuthStateChange` (relecture unique après 400 ms si le trigger n'a
+  pas encore commité). Expose `userProfile` (`{ id, email, fullName, role,
+  disabled }`), `hasRole(...roles)` (refuse un profil désactivé),
+  `refreshProfile()`. Si `profiles` est illisible (RLS/tables absentes), repli
+  sur `secretary` pour ne pas bloquer l'app.
+- Les écritures de profils passent par `create-user` et `manage-user`
+  (`service_role`). Le client ne peut que lire son propre profil, ou tous les
+  profils s'il est superadmin actif. La policy utilise `public.is_superadmin()`
+  en `security definer` : **ne jamais remplacer par un `exists` direct sur
+  `profiles`**, cela provoque une récursion RLS.
+- La règle « dernier superadmin » est vérifiée côté client (`roles.ts`) et dans
+  `manage-user` : impossible de rétrograder ou désactiver le dernier superadmin
+  actif.
+- Bootstrap du premier superadmin : créer le compte dans Auth, puis exécuter
+  `update public.profiles set role = 'superadmin' where email = '...';`.
+- Déploiement des fonctions (CLI Supabase, une fois par changement) :
+
+  ```bash
+  npx supabase link --project-ref <ref-du-projet>
+  npx supabase functions deploy create-user
+  npx supabase functions deploy manage-user
+  ```
+
+- Réinitialisation : le superadmin envoie l'email via
+  `resetPasswordForEmail` ; le lien ouvre `/reset-password`. Ajouter
+  `http://localhost:5173/reset-password` (et l'URL de production) dans
+  Authentication → URL Configuration → Redirect URLs.
+- Un compte désactivé est déconnecté au prochain chargement de l'app ; le ban
+  Auth empêche aussi le renouvellement de session.
+
+### Permissions métier (ticket 57)
+
+- `src/lib/permissions.ts` centralise les règles : création ouverte à tous,
+  édition d'une facture réservée aux admins (secrétaire : brouillon seulement),
+  suppression/conversion/journal/administration réservés selon le rôle.
+- UI : la secrétaire ne voit pas `Supprimer`, ne peut pas modifier une facture
+  émise (lien grisé et formulaire bloqué) et reçoit le message « Facture émise
+  — contactez un administrateur pour toute correction. ». Les liens
+  `Utilisateurs`, `Journal d'activité` et le bouton de réinitialisation sont
+  masqués selon le rôle.
+- Toute action refusée affiche le toast « Action non autorisée » via
+  `src/lib/toast.ts` ; `Layout` écoute les événements et les rend.
+- RLS Supabase : `invoices_update_by_role` empêche la secrétaire de modifier
+  une facture hors `draft`/`sent` ou de la supprimer en douce (le `WITH CHECK`
+  impose `deleted_at is null`). Les `DELETE` physiques sont réservés aux admins.
+- La réinitialisation passe par la RPC `reset_demo_database` (`security
+  definer`) qui vérifie `is_superadmin()` : le bouton masqué n'est pas la seule
+  protection.
+
 ## Pièges
 
 - **`useLiveQuery` doit recevoir un querier `async`/`await`.** Passer
@@ -220,9 +316,10 @@ Calculs financiers (montants, taux) : ne jamais modifier sans accord explicite.
   `pending`, sinon la ligne distante survive et revient au pull. Elle ne cible
   que `syncStatus !== 'pending'`.
 - Réinitialisation de démonstration (`resetDemoDatabase`, `src/lib/reset.ts`) :
-  DELETE distants **avant** le `clear()` Dexie — si Supabase échoue (session
-  expirée, hors ligne), rien n'est effacé localement, sinon le pull suivant
-  ramènerait les anciennes lignes. Sans clés Supabase, seul le local est vidé.
+  la RPC distante `reset_demo_database` (superadmin) est appelée **avant** le
+  `clear()` Dexie — si elle échoue (session expirée, hors ligne, rôle refusé),
+  rien n'est effacé localement, sinon le pull suivant ramènerait les anciennes
+  lignes. Sans clés Supabase, seul le local est vidé.
 - Impression PDF : `window.open('', '_blank')` **avant** tout `await`
   (après un `await`, Chrome bloque le popup ; l'option `noopener` renverrait
   `null`). On injecte ensuite l'URL du blob dans l'onglet.

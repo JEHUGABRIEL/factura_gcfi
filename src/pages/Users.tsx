@@ -1,0 +1,690 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import CopyIcon from '../components/CopyIcon'
+import { formatDate } from '../lib/format'
+import {
+  canChangeUserRole,
+  canToggleUserDisabled,
+  ROLE_BADGE_CLASS,
+  ROLE_LABELS,
+  ROLE_OPTIONS,
+} from '../lib/roles'
+import type { ManagedUser, UserRole } from '../lib/roles'
+import {
+  createManagedUser,
+  fetchManagedUsers,
+  sendPasswordReset,
+  setManagedUserDisabled,
+  updateManagedUserRole,
+} from '../lib/users'
+import { isValidEmail } from '../lib/userProfiles'
+import { useAuthStore } from '../store/auth'
+
+const fieldClass =
+  'w-full rounded border border-gray-300 bg-brand-white px-3 py-2 text-sm text-brand-black outline-none focus:border-brand-red'
+
+type Notice = {
+  type: 'success' | 'error'
+  message: string
+}
+
+type CreateForm = {
+  email: string
+  fullName: string
+  role: UserRole
+}
+
+type Credentials = {
+  email: string
+  temporaryPassword: string
+}
+
+const emptyCreateForm: CreateForm = {
+  email: '',
+  fullName: '',
+  role: 'secretary',
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback
+}
+
+export default function Users() {
+  const currentProfile = useAuthStore((state) => state.userProfile)
+  const refreshProfile = useAuthStore((state) => state.refreshProfile)
+  const signOut = useAuthStore((state) => state.signOut)
+
+  const [users, setUsers] = useState<ManagedUser[] | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [refreshToken, setRefreshToken] = useState(0)
+  const [search, setSearch] = useState('')
+  const [notice, setNotice] = useState<Notice | null>(null)
+
+  const [isCreateOpen, setIsCreateOpen] = useState(false)
+  const [createForm, setCreateForm] = useState<CreateForm>(emptyCreateForm)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [credentials, setCredentials] = useState<Credentials | null>(null)
+
+  const [editingUser, setEditingUser] = useState<ManagedUser | null>(null)
+  const [selectedRole, setSelectedRole] = useState<UserRole>('secretary')
+  const [roleError, setRoleError] = useState<string | null>(null)
+  const [savingRole, setSavingRole] = useState(false)
+
+  const [busyUserId, setBusyUserId] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+
+    fetchManagedUsers()
+      .then((rows) => {
+        if (!cancelled) {
+          setUsers(rows)
+          setLoadError(null)
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setLoadError(
+            errorMessage(err, 'Impossible de charger les utilisateurs.'),
+          )
+          setUsers((current) => current ?? [])
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [refreshToken])
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(null), 5000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+
+  function refresh() {
+    setLoading(true)
+    setLoadError(null)
+    setRefreshToken((value) => value + 1)
+  }
+
+  function openCreate() {
+    setCreateForm(emptyCreateForm)
+    setCreateError(null)
+    setIsCreateOpen(true)
+  }
+
+  function closeCreate() {
+    if (creating) return
+    setIsCreateOpen(false)
+    setCreateError(null)
+  }
+
+  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    const email = createForm.email.trim()
+    const fullName = createForm.fullName.trim()
+
+    if (!isValidEmail(email)) {
+      setCreateError('Saisissez une adresse email valide.')
+      return
+    }
+    if (!fullName) {
+      setCreateError('Le nom complet est requis.')
+      return
+    }
+
+    setCreating(true)
+    setCreateError(null)
+    try {
+      const created = await createManagedUser({
+        email,
+        fullName,
+        role: createForm.role,
+      })
+      setIsCreateOpen(false)
+      setCredentials(created)
+      setNotice({
+        type: 'success',
+        message: `Utilisateur ${created.email} créé.`,
+      })
+      refresh()
+    } catch (err) {
+      setCreateError(errorMessage(err, 'Création impossible.'))
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  function openRole(user: ManagedUser) {
+    setEditingUser(user)
+    setSelectedRole(user.role)
+    setRoleError(null)
+  }
+
+  function closeRole() {
+    if (savingRole) return
+    setEditingUser(null)
+    setRoleError(null)
+  }
+
+  async function handleRole(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!editingUser) return
+
+    if (!canChangeUserRole(editingUser, selectedRole, users ?? [])) {
+      setRoleError('Impossible de rétrograder le dernier superadmin actif.')
+      return
+    }
+
+    setSavingRole(true)
+    setRoleError(null)
+    try {
+      await updateManagedUserRole(editingUser.id, selectedRole)
+      const isCurrentUser = editingUser.id === currentProfile?.id
+      setEditingUser(null)
+      setNotice({ type: 'success', message: 'Rôle mis à jour.' })
+      refresh()
+      if (isCurrentUser) await refreshProfile()
+    } catch (err) {
+      setRoleError(errorMessage(err, 'Modification du rôle impossible.'))
+    } finally {
+      setSavingRole(false)
+    }
+  }
+
+  async function handleToggleDisabled(user: ManagedUser) {
+    const nextDisabled = !user.disabled
+
+    if (!canToggleUserDisabled(user, nextDisabled, users ?? [])) {
+      setNotice({
+        type: 'error',
+        message: 'Impossible de désactiver le dernier superadmin actif.',
+      })
+      return
+    }
+
+    if (
+      nextDisabled &&
+      !window.confirm(
+        `Désactiver le compte de ${user.fullName || user.email} ? L'utilisateur ne pourra plus se connecter.`,
+      )
+    ) {
+      return
+    }
+
+    setBusyUserId(user.id)
+    try {
+      await setManagedUserDisabled(user.id, nextDisabled)
+      setNotice({
+        type: 'success',
+        message: nextDisabled ? 'Compte désactivé.' : 'Compte réactivé.',
+      })
+      if (user.id === currentProfile?.id) {
+        await signOut()
+        return
+      }
+      refresh()
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        message: errorMessage(err, 'Modification du compte impossible.'),
+      })
+    } finally {
+      setBusyUserId(null)
+    }
+  }
+
+  async function handleResetPassword(user: ManagedUser) {
+    if (!user.email) {
+      setNotice({
+        type: 'error',
+        message: "Cet utilisateur n'a pas d'adresse email.",
+      })
+      return
+    }
+
+    setBusyUserId(user.id)
+    try {
+      await sendPasswordReset(user.email)
+      setNotice({
+        type: 'success',
+        message: `Un email de réinitialisation a été envoyé à ${user.email}.`,
+      })
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        message: errorMessage(
+          err,
+          "Envoi de l'email de réinitialisation impossible.",
+        ),
+      })
+    } finally {
+      setBusyUserId(null)
+    }
+  }
+
+  async function copyValue(value: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(value)
+      setNotice({ type: 'success', message: `${label} copié.` })
+    } catch {
+      setNotice({
+        type: 'error',
+        message: 'Copie impossible. Sélectionnez le texte manuellement.',
+      })
+    }
+  }
+
+  const term = search.trim().toLowerCase()
+  const visibleUsers = (users ?? []).filter(
+    (user) =>
+      !term ||
+      user.email.toLowerCase().includes(term) ||
+      user.fullName.toLowerCase().includes(term),
+  )
+
+  return (
+    <div>
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-brand-black">Utilisateurs</h1>
+          <p className="mt-1 text-sm text-gray-500">
+            Gérez les accès, les rôles et les mots de passe de votre équipe.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={openCreate}
+          className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+        >
+          Ajouter un utilisateur
+        </button>
+      </div>
+
+      <input
+        type="search"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        placeholder="Rechercher par nom ou email"
+        className={`${fieldClass} mb-4 max-w-sm`}
+      />
+
+      {notice && (
+        <div
+          role={notice.type === 'error' ? 'alert' : 'status'}
+          className={`fixed right-4 top-4 z-[60] max-w-sm rounded px-4 py-3 text-sm font-semibold text-white shadow-lg ${
+            notice.type === 'success' ? 'bg-green-600' : 'bg-brand-red'
+          }`}
+        >
+          {notice.message}
+        </div>
+      )}
+
+      {loadError && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-brand-red">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={refresh}
+            className="font-semibold underline underline-offset-2"
+          >
+            Réessayer
+          </button>
+        </div>
+      )}
+
+      <div className="overflow-x-auto rounded border border-gray-200 bg-brand-white">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-brand-gray text-xs uppercase tracking-wide text-brand-black">
+            <tr>
+              <th className="px-4 py-3 font-semibold">Email</th>
+              <th className="px-4 py-3 font-semibold">Nom complet</th>
+              <th className="px-4 py-3 font-semibold">Rôle</th>
+              <th className="px-4 py-3 font-semibold">Créé le</th>
+              <th className="px-4 py-3 font-semibold">Statut</th>
+              <th className="px-4 py-3 text-right font-semibold">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading && users === null && (
+              <tr>
+                <td colSpan={6} className="px-4 py-6 text-center text-gray-500">
+                  Chargement…
+                </td>
+              </tr>
+            )}
+
+            {!loading && !loadError && visibleUsers.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-6 text-center text-gray-500">
+                  {users && users.length > 0
+                    ? 'Aucun utilisateur ne correspond à la recherche.'
+                    : 'Aucun utilisateur pour le moment.'}
+                </td>
+              </tr>
+            )}
+
+            {visibleUsers.map((user) => (
+              <tr
+                key={user.id}
+                className="border-t border-gray-100 text-brand-black"
+              >
+                <td className="px-4 py-3 font-medium">
+                  {user.email || '—'}
+                </td>
+                <td className="px-4 py-3">{user.fullName}</td>
+                <td className="whitespace-nowrap px-4 py-3">
+                  <span
+                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${ROLE_BADGE_CLASS[user.role]}`}
+                  >
+                    {ROLE_LABELS[user.role]}
+                  </span>
+                </td>
+                <td className="whitespace-nowrap px-4 py-3">
+                  {formatDate(user.createdAt)}
+                </td>
+                <td className="whitespace-nowrap px-4 py-3">
+                  <span
+                    className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${
+                      user.disabled
+                        ? 'bg-red-100 text-brand-red'
+                        : 'bg-green-100 text-green-800'
+                    }`}
+                  >
+                    {user.disabled ? 'Désactivé' : 'Actif'}
+                  </span>
+                </td>
+                <td className="px-4 py-3">
+                  <div className="flex flex-wrap justify-end gap-x-4 gap-y-2">
+                    <button
+                      type="button"
+                      onClick={() => openRole(user)}
+                      className="font-medium text-brand-black hover:underline"
+                    >
+                      Modifier le rôle
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleDisabled(user)}
+                      disabled={busyUserId === user.id}
+                      className={`font-medium hover:underline disabled:opacity-50 ${
+                        user.disabled ? 'text-green-700' : 'text-brand-red'
+                      }`}
+                    >
+                      {user.disabled ? 'Réactiver' : 'Désactiver'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleResetPassword(user)}
+                      disabled={busyUserId === user.id}
+                      className="font-medium text-gray-600 hover:underline disabled:opacity-50"
+                    >
+                      Réinitialiser le mot de passe
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {isCreateOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-user-title"
+        >
+          <form
+            onSubmit={handleCreate}
+            className="w-full max-w-md rounded-lg bg-brand-white p-6 shadow-xl"
+          >
+            <h2
+              id="create-user-title"
+              className="text-lg font-bold text-brand-black"
+            >
+              Ajouter un utilisateur
+            </h2>
+            <p className="mt-1 text-sm text-gray-500">
+              Un mot de passe temporaire sera généré et affiché une seule fois.
+            </p>
+
+            <label
+              htmlFor="new-user-email"
+              className="mb-1 mt-5 block text-sm font-medium text-brand-black"
+            >
+              Email *
+            </label>
+            <input
+              id="new-user-email"
+              type="email"
+              autoComplete="email"
+              required
+              value={createForm.email}
+              onChange={(event) =>
+                setCreateForm({ ...createForm, email: event.target.value })
+              }
+              className={`${fieldClass} mb-4`}
+            />
+
+            <label
+              htmlFor="new-user-name"
+              className="mb-1 block text-sm font-medium text-brand-black"
+            >
+              Nom complet *
+            </label>
+            <input
+              id="new-user-name"
+              required
+              value={createForm.fullName}
+              onChange={(event) =>
+                setCreateForm({ ...createForm, fullName: event.target.value })
+              }
+              className={`${fieldClass} mb-4`}
+            />
+
+            <label
+              htmlFor="new-user-role"
+              className="mb-1 block text-sm font-medium text-brand-black"
+            >
+              Rôle
+            </label>
+            <select
+              id="new-user-role"
+              value={createForm.role}
+              onChange={(event) =>
+                setCreateForm({
+                  ...createForm,
+                  role: event.target.value as UserRole,
+                })
+              }
+              className={fieldClass}
+            >
+              {ROLE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+
+            {createError && (
+              <p className="mt-4 text-sm text-brand-red">{createError}</p>
+            )}
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={closeCreate}
+                disabled={creating}
+                className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={creating}
+                className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+              >
+                {creating ? 'Création…' : 'Créer le compte'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {editingUser && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-role-title"
+        >
+          <form
+            onSubmit={handleRole}
+            className="w-full max-w-md rounded-lg bg-brand-white p-6 shadow-xl"
+          >
+            <h2 id="edit-role-title" className="text-lg font-bold text-brand-black">
+              Modifier le rôle
+            </h2>
+            <p className="mt-1 text-sm text-gray-500">
+              {editingUser.fullName} · {editingUser.email || '—'}
+            </p>
+
+            <label
+              htmlFor="edit-user-role"
+              className="mb-1 mt-5 block text-sm font-medium text-brand-black"
+            >
+              Rôle
+            </label>
+            <select
+              id="edit-user-role"
+              value={selectedRole}
+              onChange={(event) =>
+                setSelectedRole(event.target.value as UserRole)
+              }
+              className={fieldClass}
+            >
+              {ROLE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+
+            <p className="mt-3 text-xs text-gray-500">
+              Le dernier superadmin actif ne peut être ni rétrogradé ni
+              désactivé.
+            </p>
+
+            {roleError && (
+              <p className="mt-4 text-sm text-brand-red">{roleError}</p>
+            )}
+
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={closeRole}
+                disabled={savingRole}
+                className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={savingRole}
+                className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+              >
+                {savingRole ? 'Enregistrement…' : 'Enregistrer'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {credentials && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="credentials-title"
+        >
+          <div className="w-full max-w-md rounded-lg bg-brand-white p-6 shadow-xl">
+            <h2
+              id="credentials-title"
+              className="text-lg font-bold text-brand-black"
+            >
+              Compte créé
+            </h2>
+            <p className="mt-1 text-sm text-gray-500">
+              Transmettez ces identifiants à l&apos;utilisateur par un canal
+              sûr. Le mot de passe ne sera plus affiché ensuite.
+            </p>
+
+            <div className="mt-5 space-y-4">
+              <div>
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                  Email
+                </p>
+                <div className="flex items-center justify-between gap-3 rounded bg-brand-gray px-3 py-2">
+                  <code className="break-all text-sm text-brand-black">
+                    {credentials.email}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => void copyValue(credentials.email, "L'email")}
+                    aria-label="Copier l'email"
+                    className="shrink-0 rounded p-1 text-brand-black hover:bg-white"
+                  >
+                    <CopyIcon />
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                  Mot de passe temporaire
+                </p>
+                <div className="flex items-center justify-between gap-3 rounded bg-brand-gray px-3 py-2">
+                  <code className="break-all text-sm text-brand-black">
+                    {credentials.temporaryPassword}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void copyValue(
+                        credentials.temporaryPassword,
+                        'Le mot de passe',
+                      )
+                    }
+                    aria-label="Copier le mot de passe temporaire"
+                    className="shrink-0 rounded p-1 text-brand-black hover:bg-white"
+                  >
+                    <CopyIcon />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-6 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setCredentials(null)}
+                className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+              >
+                J&apos;ai noté les identifiants
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

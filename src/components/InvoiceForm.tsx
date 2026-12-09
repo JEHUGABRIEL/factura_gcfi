@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -13,10 +13,19 @@ import type {
   Invoice,
   InvoiceLine,
 } from '../db/db'
-import { buildClientIdentity, formatShortDate } from '../lib/document'
+import {
+  buildClientIdentity,
+  diffInvoice,
+  formatShortDate,
+} from '../lib/document'
 import { formatAmount } from '../lib/format'
+import { logInvoiceAction } from '../lib/history'
+import { canCreateInvoice, canEditInvoice } from '../lib/permissions'
 import { nextInvoiceNumber } from '../lib/invoices'
+import { FALLBACK_ROLE } from '../lib/roles'
+import { showToast } from '../lib/toast'
 import { computeTotals, toNumber } from '../lib/totals'
+import { useAuthStore } from '../store/auth'
 
 type LineState = {
   key: string
@@ -52,6 +61,15 @@ function newLine(): LineState {
 
 export default function InvoiceForm({ invoice }: Props) {
   const navigate = useNavigate()
+  const userProfile = useAuthStore((state) => state.userProfile)
+  const role = userProfile?.disabled ? null : (userProfile?.role ?? FALLBACK_ROLE)
+  const allowed = invoice ? canEditInvoice(invoice, role) : canCreateInvoice()
+
+  useEffect(() => {
+    if (!allowed) {
+      showToast({ type: 'error', message: 'Action non autorisée' })
+    }
+  }, [allowed])
 
   const clients = useLiveQuery(async () => {
     const rows = await db.clients.orderBy('name').toArray()
@@ -166,6 +184,11 @@ export default function InvoiceForm({ invoice }: Props) {
     event.preventDefault()
     setError(null)
 
+    if (!allowed) {
+      showToast({ type: 'error', message: 'Action non autorisée' })
+      return
+    }
+
     const selectedClient = clients?.find((item) => item.id === clientId)
     // Un client supprimé (soft-delete) n'est plus proposé dans la liste, mais
     // une facture existante doit rester modifiable : on retombe sur son
@@ -258,6 +281,10 @@ export default function InvoiceForm({ invoice }: Props) {
           status: invoice.status,
         }
         await db.invoices.put(updated)
+        const changes = diffInvoice(invoice, updated)
+        if (Object.keys(changes).length > 0) {
+          await logInvoiceAction(invoice.id, 'updated', changes)
+        }
         navigate(`/invoices/${invoice.id}`)
       } else {
         const created: Invoice = {
@@ -269,6 +296,7 @@ export default function InvoiceForm({ invoice }: Props) {
           createdAt: now,
         }
         await db.invoices.put(created)
+        if (created.id) await logInvoiceAction(created.id, 'created')
         navigate('/invoices')
       }
     } catch (err) {
@@ -276,6 +304,27 @@ export default function InvoiceForm({ invoice }: Props) {
     } finally {
       setSaving(false)
     }
+  }
+
+  if (!allowed) {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm text-brand-red">Action non autorisée.</p>
+        <p className="text-sm text-gray-500">
+          Cette facture est émise : seule une administratrice ou un
+          administrateur peut la corriger.
+        </p>
+        <button
+          type="button"
+          onClick={() =>
+            navigate(invoice?.id ? `/invoices/${invoice.id}` : '/invoices')
+          }
+          className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+        >
+          Retour à la facture
+        </button>
+      </div>
+    )
   }
 
   return (

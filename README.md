@@ -48,16 +48,38 @@ policies RLS de `supabase-schema.sql`.
 ## Structure de `src/`
 
 - `main.tsx`, `App.tsx` — point d'entrée et routes (react-router).
-- `pages/` — `Login`, `Dashboard`, `Clients`, `Products`, `Invoices`,
-  `InvoiceDetail`, `InvoiceNew`, `InvoiceEdit`.
+- `pages/` — `Login`, `ResetPassword`, `Dashboard`, `Clients`, `ClientDetail`,
+  `Products`, `Invoices`, `InvoiceDetail`, `InvoiceNew`, `InvoiceEdit`,
+  `ActivityLog`, `Users`.
 - `components/` — `Layout` (navigation + bouton de synchronisation),
   `InvoiceForm`, `ClientFormModal`, `Autocomplete`.
 - `db/` — base Dexie (IndexedDB) et types `Client`, `Product`, `Invoice`.
-- `lib/` — synchronisation Supabase (`sync.ts`), totaux, statuts de facture,
-  formats, sauvegarde/restauration JSON.
+- `lib/` — synchronisation Supabase (`sync.ts`), rôles (`roles.ts`),
+  permissions métier (`permissions.ts`), gestion des utilisateurs (`users.ts`),
+  totaux, statuts de facture, formats, sauvegarde/restauration JSON.
 - `pdf/` — document A4 `@react-pdf/renderer`.
 - `config/` — informations de l'entreprise et montant en toutes lettres.
 - `store/`, `hooks/` — session (`zustand`) et état de synchronisation.
+
+## Gestion des utilisateurs (superadmin)
+
+La page `/users` est réservée au rôle `superadmin` (table `profiles`). Les
+opérations sensibles passent par deux Edge Functions déployées avec la CLI
+Supabase :
+
+```bash
+npx supabase link --project-ref <ref-du-projet>
+npx supabase functions deploy create-user
+npx supabase functions deploy manage-user
+```
+
+Le schéma `supabase-schema.sql` doit être réexécuté avant la première
+utilisation : il contient les policies RLS par rôle et la RPC
+`reset_demo_database` (superadmin). Pour le premier superadmin, créer le compte
+dans Supabase Auth puis exécuter
+`update public.profiles set role = 'superadmin' where email = '...';`.
+Le lien de réinitialisation ouvre `/reset-password` : ajouter cette URL dans
+Authentication → URL Configuration → Redirect URLs.
 
 ## Notes projet
 

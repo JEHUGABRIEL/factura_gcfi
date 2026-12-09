@@ -1,6 +1,8 @@
 import { create } from 'zustand'
-import type { Session } from '@supabase/supabase-js'
+import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
+import { FALLBACK_ROLE, parseRole } from '../lib/roles'
+import type { UserProfile, UserRole } from '../lib/roles'
 import {
   clearStoredTestSession,
   createTestSession,
@@ -11,16 +13,104 @@ import {
   TEST_USER_EMAIL,
 } from '../lib/testSession'
 
+export type { UserProfile, UserRole } from '../lib/roles'
+
+const FALLBACK_EMAIL = 'test@factura-rca.local'
+const FALLBACK_FULL_NAME = 'Utilisateur de test'
+
+function profileFromUser(user: User): UserProfile {
+  const fullName =
+    (user.user_metadata?.full_name as string | undefined) ||
+    user.email?.split('@')[0] ||
+    FALLBACK_FULL_NAME
+
+  return {
+    id: user.id,
+    email: user.email ?? FALLBACK_EMAIL,
+    fullName,
+    role: FALLBACK_ROLE,
+    disabled: false,
+  }
+}
+
+function profileFromRow(
+  row: {
+    id?: string
+    email?: string | null
+    full_name?: string | null
+    role?: string | null
+    disabled?: boolean | null
+  } | null,
+  user: User,
+): UserProfile {
+  if (!row) return profileFromUser(user)
+
+  return {
+    id: row.id ?? user.id,
+    email: row.email ?? user.email ?? FALLBACK_EMAIL,
+    fullName:
+      row.full_name ||
+      user.user_metadata?.full_name ||
+      user.email?.split('@')[0] ||
+      FALLBACK_FULL_NAME,
+    role: parseRole(row.role),
+    disabled: row.disabled === true,
+  }
+}
+
+type ProfileRow = {
+  id?: string
+  email?: string | null
+  full_name?: string | null
+  role?: string | null
+  disabled?: boolean | null
+}
+
+/**
+ * Lit le profil de `user` dans `public.profiles`. Retourne null si la table ou
+ * les politiques RLS ne sont pas disponibles : l'app doit rester utilisable,
+ * avec un rôle par défaut conservateur. Jamais de doublon : on ne crée pas de
+ * ligne ici, c'est le trigger `on_auth_user_created` qui le fait à l'inscription.
+ */
+async function fetchUserProfile(user: User): Promise<ProfileRow | null> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, email, full_name, role, disabled')
+    .eq('id', user.id)
+    .maybeSingle()
+
+  if (!error && data) return data as ProfileRow
+
+  // Inscription récente : le trigger n'a pas encore commité la ligne.
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  const retry = await supabase
+    .from('profiles')
+    .select('id, email, full_name, role, disabled')
+    .eq('id', user.id)
+    .maybeSingle()
+
+  if (!retry.error) return (retry.data as ProfileRow | null) ?? null
+
+  return null
+}
+
 type AuthState = {
   session: Session | null
+  userProfile: UserProfile | null
+  profileLoading: boolean
   loading: boolean
   init: () => () => void
+  setSession: (session: Session | null) => Promise<void>
+  refreshProfile: () => Promise<void>
   signIn: (email: string, password: string) => Promise<void>
   signOut: () => Promise<void>
+  hasRole: (...roles: UserRole[]) => boolean
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
   session: null,
+  userProfile: null,
+  profileLoading: false,
   loading: true,
 
   init: () => {
@@ -28,6 +118,8 @@ export const useAuthStore = create<AuthState>((set) => ({
       // Mode test : pas de backend, la session vient de signIn().
       set({
         session: hasStoredTestSession() ? createTestSession() : null,
+        userProfile: null,
+        profileLoading: false,
         loading: false,
       })
       return () => {}
@@ -37,15 +129,64 @@ export const useAuthStore = create<AuthState>((set) => ({
 
     supabase.auth
       .getSession()
-      .then(({ data }) => set({ session: data.session, loading: false }))
-      .catch(() => set({ loading: false }))
+      .then(({ data }) => useAuthStore.getState().setSession(data.session))
+      .catch(() => useAuthStore.getState().setSession(null))
 
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
-      set({ session, loading: false })
+      void useAuthStore.getState().setSession(session)
     })
 
     // Permet à l'appelant (useEffect) de se désabonner au démontage.
     return () => data.subscription.unsubscribe()
+  },
+
+  setSession: async (session) => {
+    if (!session) {
+      set({
+        session: null,
+        userProfile: null,
+        profileLoading: false,
+        loading: false,
+      })
+      return
+    }
+
+    set({ session, loading: false, profileLoading: true })
+
+    try {
+      const row = await fetchUserProfile(session.user)
+      const profile = profileFromRow(row, session.user)
+
+      if (profile.disabled) {
+        try {
+          await supabase.auth.signOut()
+        } catch {
+          // Le compte doit rester inaccessible même si le réseau échoue.
+        }
+        set({
+          session: null,
+          userProfile: null,
+          profileLoading: false,
+          loading: false,
+        })
+        return
+      }
+
+      set({ userProfile: profile, profileLoading: false })
+    } catch {
+      set({
+        userProfile: profileFromRow(null, session.user),
+        profileLoading: false,
+      })
+    }
+  },
+
+  refreshProfile: async () => {
+    if (isTestSessionEnabled) return
+
+    const { session } = useAuthStore.getState()
+    if (!session) return
+    await useAuthStore.getState().setSession(session)
   },
 
   signIn: async (email, password) => {
@@ -75,9 +216,19 @@ export const useAuthStore = create<AuthState>((set) => ({
   signOut: async () => {
     if (isTestSessionEnabled) {
       clearStoredTestSession()
-      set({ session: null })
+      set({ session: null, userProfile: null })
       return
     }
     await supabase.auth.signOut()
+    set({ session: null, userProfile: null, profileLoading: false })
+  },
+
+  hasRole: (...roles: UserRole[]): boolean => {
+    const { userProfile } = useAuthStore.getState()
+    return (
+      userProfile !== null &&
+      !userProfile.disabled &&
+      roles.includes(userProfile.role)
+    )
   },
 }))

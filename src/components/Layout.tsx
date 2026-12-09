@@ -1,38 +1,65 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import type { ComponentType } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { Menu, X } from 'lucide-react'
+import HistoryIcon from './HistoryIcon'
 import { db } from '../db/db'
 import { useSyncStatus } from '../hooks/useSyncStatus'
+import { canManageUsers, canViewActivityLog } from '../lib/permissions'
+import { ROLE_BADGE_CLASS, ROLE_LABELS } from '../lib/roles'
 import { syncPending } from '../lib/sync'
+import { subscribeToToasts } from '../lib/toast'
+import type { AppToast } from '../lib/toast'
 import { useAuthStore } from '../store/auth'
 
-const navigation: { to: string; label: string; end?: boolean }[] = [
+const baseNavigation: {
+  to: string
+  label: string
+  end?: boolean
+  icon?: ComponentType<{ className?: string }>
+}[] = [
   { to: '/', label: 'Tableau de bord', end: true },
   { to: '/invoices', label: 'Factures' },
   { to: '/clients', label: 'Clients' },
   { to: '/products', label: 'Produits' },
+  {
+    to: '/activity',
+    label: "Journal d'activité",
+    icon: HistoryIcon,
+  },
 ]
-
-type Toast = {
-  type: 'success' | 'error'
-  message: string
-}
 
 export default function Layout() {
   const signOut = useAuthStore((state) => state.signOut)
+  const userProfile = useAuthStore((state) => state.userProfile)
   const online = useSyncStatus()
+  const location = useLocation()
+  const role = userProfile && !userProfile.disabled ? userProfile.role : null
+
+  const navigation = baseNavigation.filter(
+    (item) => item.to !== '/activity' || canViewActivityLog(role),
+  )
+  if (canManageUsers(role)) {
+    navigation.push({ to: '/users', label: 'Utilisateurs' })
+  }
 
   const [isSyncing, setIsSyncing] = useState(false)
-  const [toast, setToast] = useState<Toast | null>(null)
+  const [toast, setToast] = useState<AppToast | null>(null)
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false)
+  // Le tiroir mobile est mémorisé pour la route où il a été ouvert : un
+  // changement de pathname le referme sans setState dans un effet.
+  const [openPath, setOpenPath] = useState<string | null>(null)
+  const sidebarOpen = openPath === location.pathname
 
   const pendingCount = useLiveQuery(async () => {
-    const [clients, products, invoices] = await Promise.all([
+    const [clients, products, invoices, history] = await Promise.all([
       db.clients.where('syncStatus').equals('pending').count(),
       db.products.where('syncStatus').equals('pending').count(),
       db.invoices.where('syncStatus').equals('pending').count(),
+      db.invoice_history.where('syncStatus').equals('pending').count(),
     ])
-    return clients + products + invoices
+    return clients + products + invoices + history
   }, [])
 
   useEffect(() => {
@@ -40,6 +67,9 @@ export default function Layout() {
     const timer = window.setTimeout(() => setToast(null), 4000)
     return () => window.clearTimeout(timer)
   }, [toast])
+
+  useEffect(() => subscribeToToasts(setToast), [])
+
 
   async function handleSync() {
     setIsSyncing(true)
@@ -82,11 +112,44 @@ export default function Layout() {
 
   return (
     <div className="flex h-full">
-      <aside className="flex w-64 shrink-0 flex-col bg-brand-black text-white">
-        <div className="px-6 py-6">
+      <button
+        type="button"
+        onClick={() => setOpenPath(location.pathname)}
+        aria-label="Ouvrir le menu"
+        aria-controls="app-sidebar"
+        aria-expanded={sidebarOpen}
+        className="fixed left-4 top-4 z-30 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-brand-black text-white shadow-lg lg:hidden"
+      >
+        <Menu aria-hidden="true" className="h-5 w-5" />
+      </button>
+
+      {sidebarOpen && (
+        <button
+          type="button"
+          aria-label="Fermer le menu"
+          onClick={() => setOpenPath(null)}
+          className="fixed inset-0 z-40 cursor-default bg-black/50 lg:hidden"
+        />
+      )}
+
+      <aside
+        id="app-sidebar"
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col overflow-y-auto bg-brand-black text-white transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0 ${
+          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="flex items-center justify-between px-6 py-6">
           <span className="text-lg font-bold tracking-wide text-brand-red">
             FACTURA RCA
           </span>
+          <button
+            type="button"
+            onClick={() => setOpenPath(null)}
+            aria-label="Fermer le menu"
+            className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white lg:hidden"
+          >
+            <X aria-hidden="true" className="h-5 w-5" />
+          </button>
         </div>
 
         <nav className="flex flex-col gap-1 px-2">
@@ -95,20 +158,40 @@ export default function Layout() {
               key={item.to}
               to={item.to}
               end={item.end}
+              onClick={() => setOpenPath(null)}
               className={({ isActive }) =>
-                `rounded px-4 py-2 text-sm font-medium transition-colors ${
+                `flex items-center gap-2 rounded px-4 py-2 text-sm font-medium transition-colors ${
                   isActive
                     ? 'bg-brand-red text-white'
                     : 'text-white hover:bg-white/10'
                 }`
               }
             >
+              {item.icon && <item.icon className="h-4 w-4 shrink-0" />}
               {item.label}
             </NavLink>
           ))}
         </nav>
 
         <div className="mt-auto border-t border-white/10 p-3">
+          {userProfile && (
+            <div className="mb-3 px-1">
+              <p className="truncate text-sm font-medium text-white">
+                {userProfile.fullName}
+              </p>
+              <div className="mt-1 flex items-center gap-2">
+                <p className="min-w-0 flex-1 truncate text-xs text-white/60">
+                  {userProfile.email}
+                </p>
+                <span
+                  className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${ROLE_BADGE_CLASS[userProfile.role]}`}
+                >
+                  {ROLE_LABELS[userProfile.role]}
+                </span>
+              </div>
+            </div>
+          )}
+
           <div className="mb-3 flex items-center gap-2 px-1 text-xs font-medium">
             <span
               aria-hidden="true"
@@ -146,14 +229,14 @@ export default function Layout() {
         </div>
       </aside>
 
-      <main className="flex-1 overflow-auto p-6">
+      <main className="flex-1 overflow-auto bg-[#FAFAFA] p-4 pt-20 sm:p-6 sm:pt-20 lg:p-8">
         <Outlet />
       </main>
 
       {toast && (
         <div
           role="status"
-          className={`fixed right-4 top-4 z-50 rounded px-4 py-3 text-sm font-semibold text-white shadow-lg ${
+          className={`fixed right-4 top-4 z-[60] rounded px-4 py-3 text-sm font-semibold text-white shadow-lg ${
             toast.type === 'success' ? 'bg-green-600' : 'bg-brand-red'
           }`}
         >

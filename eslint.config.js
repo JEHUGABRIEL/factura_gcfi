@@ -7,8 +7,10 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
   // `dev-dist` et `.agents` sont des artefacts générés (service worker de dev,
-  // stubs d'outillage), pas du code applicatif.
-  globalIgnores(['dist', 'dev-dist', '.agents']),
+  // stubs d'outillage), pas du code applicatif. Les Edge Functions sont du
+  // Deno (global `Deno`, imports `npm:`) : elles ne suivent pas la config
+  // navigateur/Node du reste du projet.
+  globalIgnores(['dist', 'dev-dist', '.agents', 'supabase/functions']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
