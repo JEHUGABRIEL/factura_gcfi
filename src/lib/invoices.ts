@@ -1,6 +1,11 @@
 import { db, uuid } from '../db/db'
 import type { Invoice } from '../db/db'
-import { buildConvertedInvoice } from './document'
+import {
+  buildConvertedInvoice,
+  buildDuplicateInvoice,
+} from './document'
+import type { DuplicateInvoiceOptions } from './document'
+import { logInvoiceAction } from './history'
 import { buildInvoiceNumber, nextSequenceFrom } from './invoiceNumber'
 
 /**
@@ -34,6 +39,33 @@ export async function nextInvoiceNumber(date: string): Promise<string> {
 }
 
 /**
+ * Crée un brouillon à partir d'un document existant. Le compteur GCFI avance
+ * et la date du numéro est celle choisie dans la modale de duplication.
+ */
+export async function duplicateInvoice(
+  invoice: Invoice,
+  options: DuplicateInvoiceOptions,
+): Promise<string> {
+  const now = new Date().toISOString()
+  const id = uuid()
+  const draft = buildDuplicateInvoice({
+    invoice,
+    id,
+    number: await nextInvoiceNumber(options.date),
+    now,
+    options,
+  })
+
+  await db.invoices.put(draft)
+  await logInvoiceAction(
+    id,
+    'duplicated',
+    invoice.id ? { fromInvoiceId: invoice.id } : undefined,
+  )
+  return id
+}
+
+/**
  * Convertit une proforma en facture définitive : nouveau document numéroté
  * (le compteur global avance), proforma d'origine marquée « Convertie ».
  * Les deux écritures sont faites dans une seule transaction : jamais de
@@ -63,6 +95,10 @@ export async function convertProforma(proforma: Invoice): Promise<string> {
       updatedAt: now,
       syncStatus: 'pending',
     })
+  })
+
+  await logInvoiceAction(proformaId, 'converted', {
+    toInvoiceId: facture.id,
   })
 
   return facture.id as string

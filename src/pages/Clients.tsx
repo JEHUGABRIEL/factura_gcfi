@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import ClientFormModal from '../components/ClientFormModal'
 import { db } from '../db/db'
@@ -114,7 +115,14 @@ export default function Clients() {
                 key={client.id}
                 className="border-t border-gray-100 text-brand-black"
               >
-                <td className="px-4 py-3 font-medium">{client.name}</td>
+                <td className="px-4 py-3 font-medium">
+                  <Link
+                    to={`/clients/${client.id}`}
+                    className="hover:text-brand-red hover:underline"
+                  >
+                    {client.name}
+                  </Link>
+                </td>
                 <td className="px-4 py-3">{client.phone ?? '—'}</td>
                 <td className="px-4 py-3">{client.email ?? '—'}</td>
                 <td className="px-4 py-3 text-right">

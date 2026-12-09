@@ -48,6 +48,27 @@ export interface InvoiceLine {
   total: number
 }
 
+export type InvoiceHistoryAction =
+  | 'created'
+  | 'updated'
+  | 'status_changed'
+  | 'converted'
+  | 'duplicated'
+  | 'deleted'
+
+export interface InvoiceHistory {
+  /** Clé auto-incrémentée locale. */
+  id?: number
+  invoiceId: string
+  action: InvoiceHistoryAction
+  timestamp: string
+  userId?: string
+  userEmail?: string
+  /** `{ champ: { before, after } }` ou une référence (`toInvoiceId`…). */
+  changes?: Record<string, unknown>
+  syncStatus: SyncStatus
+}
+
 export interface Invoice {
   id?: string
   /** Numéro GCFI : `N°<compteur>/<JJMM>/<AA>-GCFI`. */
@@ -90,6 +111,7 @@ export class FacturaDB extends Dexie {
   declare clients: Table<Client, string>
   declare products: Table<Product, string>
   declare invoices: Table<Invoice, string>
+  declare invoice_history: Table<InvoiceHistory, number>
 
   constructor() {
     super('factura-rca')
@@ -131,6 +153,16 @@ export class FacturaDB extends Dexie {
             invoice.clientId ??= invoice.clientSnapshot?.id
           }),
       )
+
+    // v4 : journal des actions sur les factures. `++id` est auto-incrémenté
+    // localement ; les entrées en attente sont poussées vers Supabase.
+    this.version(4).stores({
+      clients: 'id, name, phone, createdAt, syncStatus, deletedAt',
+      products: 'id, name, createdAt, syncStatus, deletedAt',
+      invoices:
+        'id, number, clientId, documentType, date, status, createdAt, syncStatus, deletedAt',
+      invoice_history: '++id, invoiceId, timestamp, syncStatus',
+    })
   }
 }
 

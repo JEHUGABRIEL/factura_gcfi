@@ -4,13 +4,10 @@ import { supabase } from './supabase'
 /**
  * Réinitialisation de la base de démonstration.
  *
- * Les tables distantes sont vidées AVANT le local : si le DELETE échoue
- * (session expirée, hors ligne), le local reste intact au lieu de voir les
- * anciennes lignes revenir au prochain pull.
+ * Les tables distantes sont vidées AVANT le local : si la RPC échoue (session
+ * expirée, hors ligne, rôle non autorisé), le local reste intact au lieu de
+ * voir les anciennes lignes revenir au prochain pull.
  */
-
-/** Ordre de suppression : factures d'abord, puis produits et clients. */
-const REMOTE_TABLES = ['invoices', 'products', 'clients'] as const
 
 export type ResetOutcome = {
   ok: boolean
@@ -28,8 +25,8 @@ function supabaseConfigured(): boolean {
 }
 
 /**
- * Vide les tables locales et distantes. Utilise la session Supabase courante :
- * la RLS n'accorde le DELETE qu'aux utilisateurs authentifiés.
+ * Vide les tables locales et distantes. La RPC `reset_demo_database` vérifie
+ * côté serveur que l'appelant est un superadmin actif.
  */
 export async function resetDemoDatabase(): Promise<ResetOutcome> {
   const local = { invoices: 0, clients: 0, products: 0 }
@@ -46,16 +43,13 @@ export async function resetDemoDatabase(): Promise<ResetOutcome> {
       }
     }
 
-    for (const table of REMOTE_TABLES) {
-      // PostgREST exige un filtre ; aucun identifiant n'est vide.
-      const { error } = await supabase.from(table).delete().neq('id', '')
-      if (error) {
-        return {
-          ok: false,
-          local,
-          remoteCleared: false,
-          message: `Suppression distante impossible (${table}) : ${error.message}. Aucune donnée locale n’a été effacée.`,
-        }
+    const { error } = await supabase.rpc('reset_demo_database')
+    if (error) {
+      return {
+        ok: false,
+        local,
+        remoteCleared: false,
+        message: `Réinitialisation distante impossible : ${error.message}. Aucune donnée locale n’a été effacée.`,
       }
     }
   }
@@ -65,6 +59,7 @@ export async function resetDemoDatabase(): Promise<ResetOutcome> {
     db.invoices,
     db.clients,
     db.products,
+    db.invoice_history,
     async () => {
       local.invoices = await db.invoices.count()
       local.clients = await db.clients.count()
@@ -73,6 +68,7 @@ export async function resetDemoDatabase(): Promise<ResetOutcome> {
       await db.invoices.clear()
       await db.clients.clear()
       await db.products.clear()
+      await db.invoice_history.clear()
     },
   )
 

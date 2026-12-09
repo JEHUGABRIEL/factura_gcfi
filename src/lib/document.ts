@@ -1,4 +1,10 @@
-import type { Client, ClientType, Invoice, WalkinClient } from '../db/db'
+import type {
+  Client,
+  ClientType,
+  DocumentType,
+  Invoice,
+  WalkinClient,
+} from '../db/db'
 
 /**
  * Règles d'affichage des documents GCFI — logique pure, sans IndexedDB ni
@@ -93,6 +99,106 @@ export function buildConvertedInvoice(input: {
     number,
     documentType: 'invoice',
     status: 'draft',
+    createdAt: now,
+    updatedAt: now,
+    syncStatus: 'pending',
+  }
+}
+
+export type InvoiceChange = { before: unknown; after: unknown }
+export type InvoiceChanges = Record<string, InvoiceChange>
+
+/** Champs métier comparés lors d'une édition (hors statut et horodatages). */
+const TRACKED_INVOICE_FIELDS = [
+  'number',
+  'documentType',
+  'clientType',
+  'clientId',
+  'clientSnapshot',
+  'walkinClient',
+  'objectLabel',
+  'reference',
+  'date',
+  'dueDate',
+  'lines',
+  'subtotal',
+  'discount',
+  'vatRate',
+  'vatAmount',
+  'total',
+  'notes',
+  'paymentMethod',
+  'paymentDetails',
+] as const satisfies readonly (keyof Invoice)[]
+
+function sameValue(before: unknown, after: unknown): boolean {
+  if (before === after) return true
+  return JSON.stringify(before) === JSON.stringify(after)
+}
+
+/**
+ * Compare deux versions d'une facture et ne retient que les champs modifiés.
+ * Le statut est journalisé séparément (`status_changed`).
+ */
+export function diffInvoice(
+  before: Invoice,
+  after: Invoice,
+): InvoiceChanges {
+  const changes: InvoiceChanges = {}
+
+  for (const field of TRACKED_INVOICE_FIELDS) {
+    if (!sameValue(before[field], after[field])) {
+      changes[field] = { before: before[field], after: after[field] }
+    }
+  }
+
+  return changes
+}
+
+export type DuplicateInvoiceOptions = {
+  documentType: DocumentType
+  date: string
+  keepNotes: boolean
+}
+
+/**
+ * Brouillon issu de la duplication d'un document existant.
+ *
+ * La construction est explicite : les champs techniques de l'original
+ * (`convertedFrom`, `convertedTo`, `deletedAt`, statut payé…) ne sont jamais
+ * recopiés. Seules les données commerciales et le client sont repris.
+ */
+export function buildDuplicateInvoice(input: {
+  invoice: Invoice
+  id: string
+  number: string
+  now: string
+  options: DuplicateInvoiceOptions
+}): Invoice {
+  const { invoice, id, number, now, options } = input
+
+  return {
+    id,
+    number,
+    documentType: options.documentType,
+    clientType: invoice.clientType,
+    clientId: invoice.clientId,
+    clientSnapshot: { ...invoice.clientSnapshot },
+    walkinClient: invoice.walkinClient ? { ...invoice.walkinClient } : undefined,
+    objectLabel: invoice.objectLabel,
+    reference: invoice.reference,
+    date: options.date,
+    dueDate: invoice.dueDate,
+    lines: invoice.lines.map((line) => ({ ...line })),
+    subtotal: invoice.subtotal,
+    discount: invoice.discount,
+    vatRate: invoice.vatRate,
+    vatAmount: invoice.vatAmount,
+    total: invoice.total,
+    status: 'draft',
+    notes: options.keepNotes ? invoice.notes : undefined,
+    paymentMethod: invoice.paymentMethod,
+    paymentDetails: invoice.paymentDetails,
     createdAt: now,
     updatedAt: now,
     syncStatus: 'pending',

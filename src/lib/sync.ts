@@ -5,6 +5,7 @@ import type {
   ClientType,
   DocumentType,
   Invoice,
+  InvoiceHistory,
   InvoiceLine,
   Product,
   SyncStatus,
@@ -134,6 +135,19 @@ function invoicePayload(invoice: Invoice) {
   }
 }
 
+function invoiceHistoryPayload(entry: InvoiceHistory) {
+  return {
+    id: entry.id,
+    invoice_id: entry.invoiceId,
+    action: entry.action,
+    timestamp: entry.timestamp,
+    user_id: entry.userId ?? null,
+    user_email: entry.userEmail ?? null,
+    changes: entry.changes ?? null,
+    sync_status: 'synced',
+  }
+}
+
 function clientFromRow(row: ClientRow): Client {
   return {
     id: row.id,
@@ -192,8 +206,11 @@ function invoiceFromRow(row: InvoiceRow): Invoice {
   }
 }
 
-async function pushPending<T extends { id?: string; syncStatus: SyncStatus }>(
-  localTable: Table<T, string>,
+async function pushPending<
+  TKey extends string | number,
+  T extends { id?: TKey; syncStatus: SyncStatus },
+>(
+  localTable: Table<T, TKey>,
   remoteTable: string,
   toPayload: (item: T) => Record<string, unknown>,
 ): Promise<Counts> {
@@ -206,7 +223,7 @@ async function pushPending<T extends { id?: string; syncStatus: SyncStatus }>(
   let failed = 0
 
   for (const item of pending) {
-    if (!item.id) {
+    if (item.id === undefined) {
       failed += 1
       continue
     }
@@ -333,9 +350,16 @@ export async function syncPending(): Promise<SyncOutcome> {
   const clients = await pushPending(db.clients, 'clients', clientPayload)
   const products = await pushPending(db.products, 'products', productPayload)
   const invoices = await pushPending(db.invoices, 'invoices', invoicePayload)
+  const history = await pushPending(
+    db.invoice_history,
+    'invoice_history',
+    invoiceHistoryPayload,
+  )
 
-  const synced = clients.synced + products.synced + invoices.synced
-  const failed = clients.failed + products.failed + invoices.failed
+  const synced =
+    clients.synced + products.synced + invoices.synced + history.synced
+  const failed =
+    clients.failed + products.failed + invoices.failed + history.failed
 
   let pulled: number
   try {

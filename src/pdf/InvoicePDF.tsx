@@ -419,7 +419,7 @@ const styles = StyleSheet.create({
   },
 })
 
-export default function InvoicePDF({ invoice }: Props) {
+export function InvoicePage({ invoice }: Props) {
   const logoUrl = new URL(
     `${import.meta.env.BASE_URL}logo.svg`,
     window.location.href,
@@ -435,7 +435,12 @@ export default function InvoicePDF({ invoice }: Props) {
   const tax = taxSummary(invoice)
   const paymentMethod = invoice.paymentMethod || company.defaultPaymentMethod
   const paymentDetails = invoice.paymentDetails || company.defaultPaymentDetails
-  const amountInWords = `${numberToFrenchWords(Math.round(invoice.total))} Francs CFA`
+  // Le montant en lettres suit toujours le total final (TTC si TVA), jamais
+  // le sous-total hors taxes.
+  const amountInWords = `${numberToFrenchWords(Math.round(tax.total))} Francs CFA`
+  const hasAdjustments = invoice.discount > 0 || tax.showsVat
+  const vatLabel =
+    tax.vatRate > 0 ? `TVA (${rateLabel(tax.vatRate)} %)` : 'TVA'
   const lastLineIndex = invoice.lines.length - 1
 
   function renderLine(line: InvoiceLine, index: number) {
@@ -456,12 +461,7 @@ export default function InvoicePDF({ invoice }: Props) {
   }
 
   return (
-    <Document
-      title={`${label} ${invoice.number}`}
-      author={company.name}
-      subject={`${label} ${invoice.number}`}
-    >
-      <Page size="A4" style={styles.page}>
+    <Page size="A4" style={styles.page}>
         {/* `fixed` : le filigrane est repris sur chaque page du document. */}
         <View style={styles.watermarkLayer} fixed>
           <View style={styles.watermarkContent}>
@@ -548,39 +548,65 @@ export default function InvoicePDF({ invoice }: Props) {
               ? renderLine(invoice.lines[lastLineIndex], lastLineIndex)
               : null}
 
-            <View style={styles.totalRow}>
-              <View style={styles.totalLabelCell}>
-                <Text style={styles.totalLabel}>TOTAL HT</Text>
+            {/* Sans TVA ni remise, le modèle GCFI reste un total HT unique.
+                Dès qu'une remise ou une TVA existe, le détail est imprimé
+                pour ne jamais présenter un montant net comme un total HT. */}
+            {!hasAdjustments ? (
+              <View style={styles.totalRow}>
+                <View style={styles.totalLabelCell}>
+                  <Text style={styles.totalLabel}>TOTAL HT</Text>
+                </View>
+                <View style={styles.totalValueCell}>
+                  <Text style={styles.totalValue}>{amount(tax.taxable)}</Text>
+                </View>
               </View>
-              <View style={styles.totalValueCell}>
-                <Text style={styles.totalValue}>{amount(tax.taxable)}</Text>
-              </View>
-            </View>
-
-            {/* Un document taxé ne doit jamais être présenté comme du HT :
-                la TVA et le TTC n'apparaissent que si un taux est saisi. */}
-            {tax.showsVat ? (
+            ) : (
               <>
+                <View style={styles.totalRow}>
+                  <View style={styles.totalLabelCell}>
+                    <Text style={styles.totalLabel}>Sous-total</Text>
+                  </View>
+                  <View style={styles.totalValueCell}>
+                    <Text style={styles.totalValue}>{amount(invoice.subtotal)}</Text>
+                  </View>
+                </View>
+
+                {invoice.discount > 0 ? (
+                  <View style={styles.totalRowBordered}>
+                    <View style={styles.totalLabelCell}>
+                      <Text style={styles.totalLabel}>Remise</Text>
+                    </View>
+                    <View style={styles.totalValueCell}>
+                      <Text style={styles.totalValue}>
+                        - {amount(invoice.discount)}
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
+
+                {tax.showsVat ? (
+                  <View style={styles.totalRowBordered}>
+                    <View style={styles.totalLabelCell}>
+                      <Text style={styles.totalLabel}>{vatLabel}</Text>
+                    </View>
+                    <View style={styles.totalValueCell}>
+                      <Text style={styles.totalValue}>{amount(tax.vatAmount)}</Text>
+                    </View>
+                  </View>
+                ) : null}
+
                 <View style={styles.totalRowBordered}>
                   <View style={styles.totalLabelCell}>
                     <Text style={styles.totalLabel}>
-                      TVA ({rateLabel(tax.vatRate)} %)
+                      {tax.showsVat ? 'TOTAL TTC' : 'TOTAL GÉNÉRAL'}
                     </Text>
-                  </View>
-                  <View style={styles.totalValueCell}>
-                    <Text style={styles.totalValue}>{amount(tax.vatAmount)}</Text>
-                  </View>
-                </View>
-                <View style={styles.totalRowBordered}>
-                  <View style={styles.totalLabelCell}>
-                    <Text style={styles.totalLabel}>TOTAL TTC</Text>
                   </View>
                   <View style={styles.totalValueCell}>
                     <Text style={styles.totalValue}>{amount(tax.total)}</Text>
                   </View>
                 </View>
               </>
-            ) : null}
+            )}
           </View>
         </View>
 
@@ -638,7 +664,21 @@ export default function InvoicePDF({ invoice }: Props) {
           </View>
           </View>
         </View>
-      </Page>
+    </Page>
+  )
+}
+
+/** Document autonome d'une facture (téléchargement ou impression unitaire). */
+export default function InvoicePDF({ invoice }: Props) {
+  const label = documentLabel(invoice)
+
+  return (
+    <Document
+      title={`${label} ${invoice.number}`}
+      author={company.name}
+      subject={`${label} ${invoice.number}`}
+    >
+      <InvoicePage invoice={invoice} />
     </Document>
   )
 }

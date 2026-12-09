@@ -2,9 +2,13 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { pdf } from '@react-pdf/renderer'
 import { useLiveQuery } from 'dexie-react-hooks'
+import CopyIcon from '../components/CopyIcon'
+import DuplicateInvoiceModal from '../components/DuplicateInvoiceModal'
+import InvoiceHistory from '../components/InvoiceHistory'
 import { db } from '../db/db'
 import InvoicePDF from '../pdf/InvoicePDF'
 import { pdfFileName } from '../lib/document'
+import { logInvoiceAction } from '../lib/history'
 import { convertProforma } from '../lib/invoices'
 import { formatAmount, formatDate } from '../lib/format'
 import {
@@ -13,13 +17,26 @@ import {
   statusLabel,
 } from '../lib/invoiceStatus'
 import type { InvoiceStatusValue } from '../lib/invoiceStatus'
+import {
+  canChangeStatus,
+  canConvertProforma,
+  canDeleteInvoice,
+  canEditInvoice,
+} from '../lib/permissions'
+import { FALLBACK_ROLE } from '../lib/roles'
+import { showToast } from '../lib/toast'
+import { useAuthStore } from '../store/auth'
 
 export default function InvoiceDetail() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const userProfile = useAuthStore((state) => state.userProfile)
+  const role = userProfile?.disabled ? null : (userProfile?.role ?? FALLBACK_ROLE)
   const [error, setError] = useState<string | null>(null)
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false)
   const [isConverting, setIsConverting] = useState(false)
+  const [showDuplicate, setShowDuplicate] = useState(false)
+  const [activeTab, setActiveTab] = useState<'preview' | 'history'>('preview')
 
   const invoice = useLiveQuery(async () => {
     if (!id) return null
@@ -46,14 +63,25 @@ export default function InvoiceDetail() {
   }
 
   async function handleStatusChange(status: InvoiceStatusValue) {
-    if (!invoice?.id) return
+    if (!invoice?.id || status === invoice.status) return
+    if (
+      !canChangeStatus(invoice, role) ||
+      (status === 'converted' && !canConvertProforma(role))
+    ) {
+      showToast({ type: 'error', message: 'Action non autorisée' })
+      return
+    }
 
+    const before = invoice.status
     setError(null)
     try {
       await db.invoices.update(invoice.id, {
         status,
         updatedAt: new Date().toISOString(),
         syncStatus: 'pending',
+      })
+      await logInvoiceAction(invoice.id, 'status_changed', {
+        status: { before, after: status },
       })
     } catch (err) {
       setError(
@@ -127,6 +155,10 @@ export default function InvoiceDetail() {
 
   async function handleConvert() {
     if (!invoice?.id) return
+    if (!canConvertProforma(role)) {
+      showToast({ type: 'error', message: 'Action non autorisée' })
+      return
+    }
     if (
       !window.confirm(
         `Convertir la proforma ${invoice.number} en facture définitive ?\n\nLa proforma sera marquée « Convertie ».`,
@@ -147,12 +179,40 @@ export default function InvoiceDetail() {
     }
   }
 
+  async function handleDelete() {
+    if (!invoice?.id) return
+    if (!canDeleteInvoice(role)) {
+      showToast({ type: 'error', message: 'Action non autorisée' })
+      return
+    }
+    if (!window.confirm(`Supprimer la facture ${invoice.number} ?`)) return
+
+    setError(null)
+    try {
+      await logInvoiceAction(invoice.id, 'deleted')
+      await db.invoices.update(invoice.id, {
+        deletedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        syncStatus: 'pending',
+      })
+      navigate('/invoices')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Suppression impossible.')
+    }
+  }
+
   const client = invoice.clientSnapshot
   // Un brouillon n'est pas une facture émise : on n'en génère ni PDF ni impression.
   const isDraft = invoice.status === 'draft'
   // Une proforma ne se convertit qu'une fois ; une facture ne se convertit pas.
   const canConvert =
-    invoice.documentType === 'proforma' && invoice.status !== 'converted'
+    invoice.documentType === 'proforma' &&
+    invoice.status !== 'converted' &&
+    canConvertProforma(role)
+  const mayEdit = canEditInvoice(invoice, role)
+  const mayChangeStatus = canChangeStatus(invoice, role)
+  const mayDelete = canDeleteInvoice(role)
+  const showEditNotice = role === 'secretary' && !isDraft
 
   return (
     <div className="space-y-6">
@@ -180,12 +240,31 @@ export default function InvoiceDetail() {
         </div>
 
         <div className="flex flex-wrap gap-3">
+          {mayEdit && (
+            <button
+              type="button"
+              onClick={() => navigate(`/invoices/${invoice.id}/edit`)}
+              className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+            >
+              Modifier
+            </button>
+          )}
+          {mayDelete && (
+            <button
+              type="button"
+              onClick={() => void handleDelete()}
+              className="rounded border border-brand-red px-4 py-2 text-sm font-medium text-brand-red hover:bg-brand-red hover:text-white"
+            >
+              Supprimer
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => navigate(`/invoices/${invoice.id}/edit`)}
-            className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+            onClick={() => setShowDuplicate(true)}
+            className="inline-flex items-center gap-2 rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
           >
-            Modifier
+            <CopyIcon />
+            Dupliquer
           </button>
           {canConvert && (
             <button
@@ -224,8 +303,42 @@ export default function InvoiceDetail() {
         </p>
       )}
 
+      {showEditNotice && (
+        <p className="rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Facture émise — contactez un administrateur pour toute correction.
+        </p>
+      )}
+
       {error && <p className="text-sm text-brand-red">{error}</p>}
 
+      <div className="flex gap-1 border-b border-gray-200">
+        <button
+          type="button"
+          onClick={() => setActiveTab('preview')}
+          aria-pressed={activeTab === 'preview'}
+          className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
+            activeTab === 'preview'
+              ? 'border-brand-red text-brand-black'
+              : 'border-transparent text-gray-500 hover:text-brand-black'
+          }`}
+        >
+          Aperçu
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('history')}
+          aria-pressed={activeTab === 'history'}
+          className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${
+            activeTab === 'history'
+              ? 'border-brand-red text-brand-black'
+              : 'border-transparent text-gray-500 hover:text-brand-black'
+          }`}
+        >
+          Historique
+        </button>
+      </div>
+
+      <div className={activeTab === 'preview' ? 'space-y-6' : 'hidden'}>
       <div className="grid gap-6 md:grid-cols-2">
         <section className="rounded border border-gray-200 bg-brand-white p-4">
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-brand-black">
@@ -285,26 +398,40 @@ export default function InvoiceDetail() {
             </div>
           </dl>
 
-          <label
-            htmlFor="invoice-status"
-            className="mt-4 block text-sm font-medium text-brand-black"
-          >
-            Statut
-          </label>
-          <select
-            id="invoice-status"
-            value={invoice.status}
-            onChange={(event) =>
-              void handleStatusChange(event.target.value as InvoiceStatusValue)
-            }
-            className="mt-1 rounded border border-gray-300 bg-brand-white px-3 py-2 text-sm text-brand-black outline-none focus:border-brand-red"
-          >
-            {INVOICE_STATUSES.map((status) => (
-              <option key={status.value} value={status.value}>
-                {status.label}
-              </option>
-            ))}
-          </select>
+          {mayChangeStatus ? (
+            <>
+              <label
+                htmlFor="invoice-status"
+                className="mt-4 block text-sm font-medium text-brand-black"
+              >
+                Statut
+              </label>
+              <select
+                id="invoice-status"
+                value={invoice.status}
+                onChange={(event) =>
+                  void handleStatusChange(
+                    event.target.value as InvoiceStatusValue,
+                  )
+                }
+                className="mt-1 rounded border border-gray-300 bg-brand-white px-3 py-2 text-sm text-brand-black outline-none focus:border-brand-red"
+              >
+                {INVOICE_STATUSES.filter(
+                  (status) =>
+                    status.value !== 'converted' ||
+                    canConvertProforma(role),
+                ).map((status) => (
+                  <option key={status.value} value={status.value}>
+                    {status.label}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : (
+            <p className="mt-4 text-sm text-gray-500">
+              Statut verrouillé pour votre rôle.
+            </p>
+          )}
         </section>
       </div>
 
@@ -373,6 +500,22 @@ export default function InvoiceDetail() {
           </dl>
         </section>
       </div>
+      </div>
+
+      {activeTab === 'history' && (
+        <InvoiceHistory invoiceId={invoice.id ?? ''} />
+      )}
+
+      {showDuplicate && (
+        <DuplicateInvoiceModal
+          invoice={invoice}
+          onClose={() => setShowDuplicate(false)}
+          onDuplicated={(newId) => {
+            setShowDuplicate(false)
+            navigate(`/invoices/${newId}/edit`)
+          }}
+        />
+      )}
     </div>
   )
 }
