@@ -8,6 +8,8 @@ import {
   Clock,
   Download,
   FileText,
+  Plus,
+  RefreshCw,
   TrendingUp,
   TriangleAlert,
   Upload,
@@ -23,6 +25,7 @@ import {
 } from 'recharts'
 import { db } from '../db/db'
 import type { Invoice, SyncStatus } from '../db/db'
+import { syncPending } from '../lib/sync'
 import { createBackup, downloadBackup, restoreBackup } from '../lib/backup'
 import {
   dashboardMetrics,
@@ -43,6 +46,7 @@ import { resetDemoDatabase } from '../lib/reset'
 import { FALLBACK_ROLE, ROLE_LABELS } from '../lib/roles'
 import { showToast } from '../lib/toast'
 import { useAuthStore } from '../store/auth'
+import { useSyncStatus } from '../hooks/useSyncStatus'
 
 type Message = {
   type: 'success' | 'error'
@@ -91,7 +95,9 @@ export default function Dashboard() {
   const role = userProfile?.disabled ? null : (userProfile?.role ?? FALLBACK_ROLE)
   const mayExport = canExportData(role)
   const mayReset = canResetDatabase(role)
+  const online = useSyncStatus()
   const [message, setMessage] = useState<Message | null>(null)
+  const [syncing, setSyncing] = useState(false)
 
   const data = useLiveQuery(async () => {
     const invoices = await db.invoices.toArray()
@@ -268,6 +274,36 @@ export default function Dashboard() {
     return <p className="text-sm text-gray-500">Chargement…</p>
   }
 
+  async function handleSync() {
+    if (!online) {
+      showToast({ type: 'error', message: 'Hors ligne : impossible de synchroniser.' })
+      return
+    }
+    if (syncing) return
+    setSyncing(true)
+    try {
+      const outcome = await syncPending()
+      if (!outcome.ok) {
+        showToast({ type: 'error', message: outcome.message ?? 'Synchronisation impossible.' })
+        return
+      }
+      const details: string[] = []
+      if (outcome.synced > 0) details.push(`${outcome.synced} envoyé(s)`)
+      if (outcome.pulled > 0) details.push(`${outcome.pulled} récupéré(s)`)
+      showToast({
+        type: 'success',
+        message:
+          details.length === 0
+            ? 'Rien à synchroniser.'
+            : `${details.join(', ')}.`,
+      })
+    } catch (err) {
+      showToast({ type: 'error', message: err instanceof Error ? err.message : 'Synchronisation impossible.' })
+    } finally {
+      setSyncing(false)
+    }
+  }
+
   const firstName = userProfile?.fullName.trim().split(/\s+/)[0]
   const greetingName =
     firstName || (role ? ROLE_LABELS[role] : 'Utilisateur')
@@ -339,6 +375,66 @@ export default function Dashboard() {
           </Link>
         </div>
       )}
+
+      <section className="rounded-xl bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+            Actions rapides
+          </span>
+          <Link
+            to="/invoices/new"
+            aria-label="Nouvelle facture"
+            title="Nouvelle facture"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
+          >
+            <Plus aria-hidden="true" className="h-4 w-4" />
+          </Link>
+          <Link
+            to="/invoices"
+            aria-label="Voir toutes les factures"
+            title="Voir toutes les factures"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
+          >
+            <FileText aria-hidden="true" className="h-4 w-4" />
+          </Link>
+          <button
+            type="button"
+            onClick={() => void handleSync()}
+            disabled={syncing || !online}
+            aria-label={syncing ? 'Synchronisation en cours' : 'Synchroniser'}
+            title={syncing ? 'Synchronisation en cours' : 'Synchroniser'}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <RefreshCw
+              aria-hidden="true"
+              className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`}
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleExport()}
+            disabled={!mayExport}
+            aria-label="Exporter les données"
+            title="Exporter les données"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Download aria-hidden="true" className="h-4 w-4" />
+          </button>
+          <label
+            aria-label="Importer"
+            title="Importer"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg cursor-pointer text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
+          >
+            <Upload aria-hidden="true" className="h-4 w-4" />
+            <input
+              type="file"
+              accept="application/json,.json"
+              onChange={(event) => void handleImport(event)}
+              className="hidden"
+            />
+          </label>
+        </div>
+      </section>
 
       <section className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => {
