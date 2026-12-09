@@ -33,3 +33,5 @@ dev-dist
 .agents/
 Images/
 # `.env*` a été retiré : .env.example doit rester versionné.
+# État local du CLI Supabase (jamais versionné)
+supabase/.temp/

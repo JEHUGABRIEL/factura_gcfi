@@ -172,11 +172,23 @@ Tables métier : `clients`, `products`, `invoices`; plus `invoice_history`
   un client ne modifie pas les factures déjà émises (exigence comptable).
   `InvoiceForm` retombe sur ce snapshot si le client n'est plus dans la liste et
   l'ajoute aux options d'autocomplétion pour que le champ reste renseigné.
-- Le pull (`pullRemoteData`) reporte désormais une suppression distante sur la
-  ligne locale via `remoteDeletionPatch` (`syncMerge.ts`, testé) : elle se
+- Le pull (`pullRemoteData`) reporte désormais une suppression distante sur
+  la ligne locale via `remoteDeletionPatch` (`syncMerge.ts`, testé) : elle se
   propage entre appareils, et un `deletedAt` local plus récent n'est jamais
-  écrasé. L'historique (`invoice_history`) est poussé mais **pas encore tiré**
-  du serveur : `pullRemoteData` ne lit que clients, produits et factures.
+  écrasé.
+- **Journal (`invoice_history`, ticket 62)** : poussé *et* tiré. La clé locale
+  reste un `++id` Dexie, mais chaque entrée porte un `remoteId` (uuid généré
+  hors ligne) envoyé dans `entry_id` : c'est la cible de l'upsert
+  (`{ onConflict: 'entry_id' }`) et la clé de déduplication du pull
+  (`historyPullCandidates` dans `syncMerge.ts`, testé). Un renvoi du même
+  journal met donc à jour la ligne au lieu d'en créer une seconde. Le pull lit
+  toute la table (elle n'a ni `updated_at` ni suppression douce) et insère par
+  `bulkAdd`, jamais `bulkPut` : la clé primaire entière est locale. Une entrée
+  locale `pending` n'est jamais écrasée par sa jumelle distante ; les journaux
+  poussés avant l'introduction d'`entry_id` sont reconnus par leur clé
+  naturelle (facture + action + horodatage normalisé) et ne sont pas dupliqués.
+  La policy de lecture réserve le journal aux administrateurs : un compte
+  secrétaire reçoit zéro ligne au pull.
 
 ## Règles de calcul
 
@@ -242,6 +254,12 @@ Calculs financiers (montants, taux) : ne jamais modifier sans accord explicite.
 - **Mode test** : `import.meta.env.DEV` + clés vides ⇒ connexion locale avec
   `test@factura-rca.local` / `test1234`, session en `sessionStorage`.
   Dès que les clés sont renseignées, l'auth Supabase reprend la main.
+- La table `invoice_history` distante a une clé primaire `bigint identity`
+  locale au serveur ; l'ancien push y écrivait un `id` explicite, ce qui laisse
+  la séquence en retard et fait échouer toute nouvelle insertion en
+  `duplicate key (id)=(1)`. Le schéma resynchronise la séquence avec
+  `setval(pg_get_serial_sequence('public.invoice_history','id'), max(id) + 1,
+  false)` : à rejouer si une base a reçu des `id` explicites.
 - Sans clés, `syncPending()` retourne `ok: false` avec
   « Supabase n’est pas configuré. » : le compteur de `pending` ne descend pas.
 - Après toute modification du schéma, **réexécuter `supabase-schema.sql`** dans

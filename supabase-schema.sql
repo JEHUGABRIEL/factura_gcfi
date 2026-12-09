@@ -71,6 +71,26 @@ create table if not exists public.invoice_history (
 create index if not exists invoice_history_invoice_id_idx on public.invoice_history (invoice_id);
 create index if not exists invoice_history_timestamp_idx on public.invoice_history (timestamp);
 
+-- Identité globale d'une entrée de journal (ticket 62). La clé primaire locale
+-- est un entier auto-incrémenté : deux appareils produiraient les mêmes
+-- numéros. `entry_id` est un uuid généré hors ligne par l'application ; il sert
+-- de cible d'upsert et de clé de déduplication lors du pull.
+alter table public.invoice_history add column if not exists entry_id uuid;
+update public.invoice_history set entry_id = gen_random_uuid() where entry_id is null;
+alter table public.invoice_history alter column entry_id set default gen_random_uuid();
+alter table public.invoice_history alter column entry_id set not null;
+create unique index if not exists invoice_history_entry_id_key on public.invoice_history (entry_id);
+
+-- L'ancien push envoyait un `id` explicite : la séquence d'identité est restée
+-- en retard et les insertions suivantes échouent en « duplicate key (id)=(1) ».
+-- `setval(..., max(id) + 1, false)` remet la séquence juste après la dernière
+-- ligne, sur une base neuve comme sur une base déjà utilisée.
+select setval(
+  pg_get_serial_sequence('public.invoice_history', 'id'),
+  coalesce((select max(id) from public.invoice_history), 0) + 1,
+  false
+);
+
 alter table public.invoice_history enable row level security;
 
 -- Les policies dépendent des rôles de `profiles` et sont créées en fin de

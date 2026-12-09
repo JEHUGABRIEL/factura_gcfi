@@ -12,7 +12,8 @@ import type {
   WalkinClient,
 } from '../db/db'
 import { supabase } from './supabase'
-import { remoteDeletionPatch } from './syncMerge'
+import { historyPullCandidates, remoteDeletionPatch } from './syncMerge'
+import type { RemoteHistoryRow } from './syncMerge'
 
 export type SyncOutcome = {
   ok: boolean
@@ -137,7 +138,9 @@ function invoicePayload(invoice: Invoice) {
 
 function invoiceHistoryPayload(entry: InvoiceHistory) {
   return {
-    id: entry.id,
+    // Pas de `id` : la clé primaire distante reste un bigint local au serveur.
+    // `entry_id` est l'identité partagée, générée hors ligne.
+    entry_id: entry.remoteId,
     invoice_id: entry.invoiceId,
     action: entry.action,
     timestamp: entry.timestamp,
@@ -213,6 +216,7 @@ async function pushPending<
   localTable: Table<T, TKey>,
   remoteTable: string,
   toPayload: (item: T) => Record<string, unknown>,
+  options?: { onConflict?: string },
 ): Promise<Counts> {
   const pending = await localTable
     .where('syncStatus')
@@ -229,7 +233,9 @@ async function pushPending<
     }
 
     try {
-      const { error } = await supabase.from(remoteTable).upsert(toPayload(item))
+      const { error } = await supabase
+        .from(remoteTable)
+        .upsert(toPayload(item), options)
       if (error) {
         failed += 1
         continue
@@ -257,6 +263,12 @@ async function pushPending<
  * suppression est reportée sur la ligne locale équivalente (voir
  * `remoteDeletionPatch`), ce qui évite qu'une facture supprimée sur un appareil
  * réapparaisse sur un autre. Une ligne locale déjà supprimée n'est pas écrasée.
+ *
+ * Le journal (`invoice_history`) n'a ni `updated_at` ni suppression douce : il
+ * est lu en entier puis fusionné par `historyPullCandidates`, qui écarte les
+ * entrées déjà connues (`entry_id`) et celles poussées avant l'introduction de
+ * cet identifiant. La policy de lecture le réserve aux administrateurs : un
+ * compte secrétaire reçoit simplement zéro ligne.
  */
 async function pullRemoteData(): Promise<number> {
   let pulled = 0
@@ -316,6 +328,19 @@ async function pullRemoteData(): Promise<number> {
     pulled += 1
   }
 
+  const history = await supabase.from('invoice_history').select('*')
+  if (history.error) throw history.error
+  const candidates = historyPullCandidates(
+    await db.invoice_history.toArray(),
+    (history.data ?? []) as RemoteHistoryRow[],
+  )
+  if (candidates.length > 0) {
+    // `bulkAdd` et non `bulkPut` : la clé primaire locale est auto-incrémentée,
+    // elle ne doit pas être imposée par la ligne distante.
+    await db.invoice_history.bulkAdd(candidates)
+    pulled += candidates.length
+  }
+
   return pulled
 }
 
@@ -350,10 +375,13 @@ export async function syncPending(): Promise<SyncOutcome> {
   const clients = await pushPending(db.clients, 'clients', clientPayload)
   const products = await pushPending(db.products, 'products', productPayload)
   const invoices = await pushPending(db.invoices, 'invoices', invoicePayload)
+  // `entry_id` est la seule clé stable : un renvoi du même journal met à jour
+  // la ligne existante au lieu d'en créer une seconde.
   const history = await pushPending(
     db.invoice_history,
     'invoice_history',
     invoiceHistoryPayload,
+    { onConflict: 'entry_id' },
   )
 
   const synced =

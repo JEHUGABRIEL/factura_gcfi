@@ -1,4 +1,4 @@
-import { db } from '../db/db'
+import { db, uuid } from '../db/db'
 import type { InvoiceHistory, InvoiceHistoryAction } from '../db/db'
 import { useAuthStore } from '../store/auth'
 
@@ -16,6 +16,9 @@ export async function logInvoiceAction(
 ): Promise<void> {
   const session = useAuthStore.getState().session
   const entry: InvoiceHistory = {
+    // Identité connue avant le push : le journal peut être renvoyé au serveur
+    // autant de fois que nécessaire sans créer de doublon.
+    remoteId: uuid(),
     invoiceId,
     action,
     timestamp: new Date().toISOString(),

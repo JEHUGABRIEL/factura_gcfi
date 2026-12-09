@@ -57,8 +57,14 @@ export type InvoiceHistoryAction =
   | 'deleted'
 
 export interface InvoiceHistory {
-  /** Clé auto-incrémentée locale. */
+  /** Clé auto-incrémentée locale (jamais transmise au serveur). */
   id?: number
+  /**
+   * Identité globale de l'entrée (uuid généré hors ligne), seule clé
+   * partagée entre appareils : c'est elle qui est poussée dans `entry_id` et
+   * qui déduplique les entrées au pull.
+   */
+  remoteId: string
   invoiceId: string
   action: InvoiceHistoryAction
   timestamp: string
@@ -163,6 +169,28 @@ export class FacturaDB extends Dexie {
         'id, number, clientId, documentType, date, status, createdAt, syncStatus, deletedAt',
       invoice_history: '++id, invoiceId, timestamp, syncStatus',
     })
+
+    // v5 : journal partagé entre appareils. `remoteId` (uuid) identifie
+    // l'entrée sur le serveur : sans lui, deux appareils écraseraient les
+    // journaux l'un de l'autre. Les entrées existantes reçoivent un uuid ;
+    // celles déjà poussées sont reconnues au pull par leur clé naturelle
+    // (facture + action + horodatage) et ne sont donc pas dupliquées.
+    this.version(5)
+      .stores({
+        clients: 'id, name, phone, createdAt, syncStatus, deletedAt',
+        products: 'id, name, createdAt, syncStatus, deletedAt',
+        invoices:
+          'id, number, clientId, documentType, date, status, createdAt, syncStatus, deletedAt',
+        invoice_history: '++id, &remoteId, invoiceId, timestamp, syncStatus',
+      })
+      .upgrade((tx) =>
+        tx
+          .table<InvoiceHistory>('invoice_history')
+          .toCollection()
+          .modify((entry) => {
+            if (!entry.remoteId) entry.remoteId = uuid()
+          }),
+      )
   }
 }
 
