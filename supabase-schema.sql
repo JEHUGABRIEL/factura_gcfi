@@ -180,6 +180,14 @@ $$;
 
 alter table public.profiles enable row level security;
 
+-- Policies d'une première version du schéma (ticket 55) : la policy
+-- « Superadmin tout modifier » interroge `profiles` dans son propre `using`,
+-- ce qui déclenche « infinite recursion detected in policy for relation
+-- profiles ». Les supprimer rend le script rejouable sur une base ayant déjà
+-- reçu cet extrait.
+drop policy if exists "Lecture propre profil" on public.profiles;
+drop policy if exists "Superadmin tout modifier" on public.profiles;
+
 -- `security definer` est indispensable : une policy sur `profiles` qui lit
 -- directement `profiles` provoquerait une récursion RLS. La fonction lit la
 -- table avec les droits de son propriétaire et contourne donc ce piège.
