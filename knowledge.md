@@ -302,6 +302,32 @@ Calculs financiers (montants, taux) : ne jamais modifier sans accord explicite.
 - Un compte désactivé est déconnecté au prochain chargement de l'app ; le ban
   Auth empêche aussi le renouvellement de session.
 
+### Audit d'exposition (ticket 64)
+
+- RLS activée sur les cinq tables ; toutes les policies portent une expression
+  métier (`is_active_staff`, `is_admin`, `is_superadmin`, `id = auth.uid()`),
+  aucune n'est en `true`. `profiles` n'accorde que `SELECT` au rôle
+  `authenticated` : les écritures passent obligatoirement par les Edge Functions
+  en `service_role`.
+- Supabase donne par défaut `TRUNCATE`, `TRIGGER`, `REFERENCES` aux rôles `anon`
+  et `authenticated` sur chaque nouvelle table, et `TRUNCATE` **contourne la
+  RLS**. Le schéma révoque tout `anon` et ces trois droits à `authenticated`.
+  À rejouer si le projet reçoit un jour `alter default privileges`.
+- La clé `service_role` n'est ni dans `dist/` ni dans le dépôt : seule la clé
+  publishable est inlinée par Vite. Piège de grep : la chaîne `sb_secret_`
+  apparaît dans `supabase-js` (détection de préfixe de clé), ce n'est pas un
+  secret.
+- Aucun bucket Storage n'est créé : rien à contrôler côté fichiers.
+- Tests IDOR rejouables (session secrétaire temporaire) : facture payée ou
+  convertie non modifiable (0 ligne affectée), suppression physique sans effet
+  (`204` mais facture intacte), profils limités à son propre enregistrement,
+  auto-promotion et modification du superadmin refusées (`403`), journal
+  illisible (0 ligne), appel anonyme `401`, jeton d'un compte désactivé sans
+  effet.
+- `reset_demo_database` est réservée par `is_superadmin()` dans son corps même
+  (pas seulement par le bouton masqué) : ne jamais l'appeler en test avec un
+  rôle non superadmin.
+
 ### Permissions métier (ticket 57)
 
 - `src/lib/permissions.ts` centralise les règles : création ouverte à tous,

@@ -137,6 +137,15 @@ grant select, insert, update, delete on public.clients to authenticated;
 grant select, insert, update, delete on public.products to authenticated;
 grant select, insert, update, delete on public.invoices to authenticated;
 
+-- Moindre privilège (audit ticket 64). Supabase accorde par défaut des droits
+-- larges aux rôles `anon` et `authenticated` sur les nouvelles tables :
+-- `TRUNCATE` contourne la RLS, et `anon` n'a aucune policy (elles visent toutes
+-- `authenticated`). Aucun de ces droits n'est utilisé par l'application.
+revoke all on public.clients, public.products, public.invoices, public.invoice_history from anon;
+revoke truncate, trigger, references on
+  public.clients, public.products, public.invoices, public.invoice_history, public.profiles
+  from anon, authenticated;
+
 -- ============================================================================
 -- Profils utilisateurs et rôles (tickets 55 et 56)
 -- ============================================================================
