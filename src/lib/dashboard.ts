@@ -38,6 +38,112 @@ export type DashboardMetrics = {
   totalInvoices: number
 }
 
+export type MonthlyRevenue = {
+  /** Clé stable AAAA-MM. */
+  key: string
+  /** Libellé court pour l'axe : Jan, Fév, Mar… */
+  label: string
+  /** Libellé complet pour les infobulles : Janvier 2026… */
+  fullLabel: string
+  /** Encaissements du mois (factures payées). */
+  revenue: number
+}
+
+const SHORT_MONTHS = [
+  'Jan',
+  'Fév',
+  'Mar',
+  'Avr',
+  'Mai',
+  'Juin',
+  'Juil',
+  'Août',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Déc',
+]
+
+const LONG_MONTHS = [
+  'Janvier',
+  'Février',
+  'Mars',
+  'Avril',
+  'Mai',
+  'Juin',
+  'Juillet',
+  'Août',
+  'Septembre',
+  'Octobre',
+  'Novembre',
+  'Décembre',
+]
+
+function monthKey(year: number, monthIndex: number): string {
+  return `${year}-${String(monthIndex + 1).padStart(2, '0')}`
+}
+
+function localDateKey(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+/** Six derniers mois d'encaissements, du plus ancien au mois en cours. */
+export function revenueByMonth(
+  invoices: Invoice[],
+  now: Date,
+  months = 6,
+): MonthlyRevenue[] {
+  const revenueByKey = new Map<string, number>()
+
+  for (const invoice of invoices) {
+    if (invoice.deletedAt || !isInvoiceDocument(invoice)) continue
+    if (invoice.status !== 'paid') continue
+
+    const key = invoice.date.slice(0, 7)
+    revenueByKey.set(key, (revenueByKey.get(key) ?? 0) + invoice.total)
+  }
+
+  const series: MonthlyRevenue[] = []
+
+  for (let offset = months - 1; offset >= 0; offset -= 1) {
+    const date = new Date(now.getFullYear(), now.getMonth() - offset, 1)
+    const key = monthKey(date.getFullYear(), date.getMonth())
+
+    series.push({
+      key,
+      label: SHORT_MONTHS[date.getMonth()],
+      fullLabel: `${LONG_MONTHS[date.getMonth()]} ${date.getFullYear()}`,
+      revenue: revenueByKey.get(key) ?? 0,
+    })
+  }
+
+  return series
+}
+
+/**
+ * Factures envoyées ou partielles dont l'échéance (ou, à défaut, la date
+ * d'émission) remonte à plus de `days` jours.
+ */
+export function overdueInvoiceCount(
+  invoices: Invoice[],
+  now: Date,
+  days = 30,
+): number {
+  const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  cutoff.setDate(cutoff.getDate() - days)
+  const cutoffKey = localDateKey(cutoff)
+
+  return invoices.filter((invoice) => {
+    if (invoice.deletedAt || !isInvoiceDocument(invoice)) return false
+    if (invoice.status !== 'sent' && invoice.status !== 'partial') return false
+
+    const due = (invoice.dueDate ?? invoice.date).slice(0, 10)
+    return due < cutoffKey
+  }).length
+}
+
 export function dashboardMetrics(
   invoices: Invoice[],
   now: Date,

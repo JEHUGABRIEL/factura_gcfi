@@ -2,23 +2,62 @@ import { useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
+import {
+  AlertCircle,
+  ArrowRight,
+  Clock,
+  Download,
+  FileText,
+  TrendingUp,
+  TriangleAlert,
+  Upload,
+} from 'lucide-react'
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import { db } from '../db/db'
-import type { SyncStatus } from '../db/db'
+import type { Invoice, SyncStatus } from '../db/db'
 import { createBackup, downloadBackup, restoreBackup } from '../lib/backup'
-import { dashboardMetrics } from '../lib/dashboard'
-import { formatAmount, formatDate } from '../lib/format'
-import { STATUS_BADGE_CLASS, statusLabel } from '../lib/invoiceStatus'
+import {
+  dashboardMetrics,
+  overdueInvoiceCount,
+  revenueByMonth,
+} from '../lib/dashboard'
+import {
+  formatAmount,
+  formatCompactAmount,
+  formatDate,
+} from '../lib/format'
+import { statusLabel } from '../lib/invoiceStatus'
+import {
+  canExportData,
+  canResetDatabase,
+} from '../lib/permissions'
 import { resetDemoDatabase } from '../lib/reset'
+import { FALLBACK_ROLE, ROLE_LABELS } from '../lib/roles'
+import { showToast } from '../lib/toast'
+import { useAuthStore } from '../store/auth'
 
 type Message = {
   type: 'success' | 'error'
   text: string
 }
 
-/**
- * Sépare les suppressions déjà poussées vers Supabase (purgeables) de
- * celles encore en attente (à synchroniser d'abord).
- */
+const DASHBOARD_STATUS_BADGE_CLASS: Record<Invoice['status'], string> = {
+  draft: 'bg-gray-100 text-gray-700',
+  sent: 'bg-orange-100 text-orange-700',
+  paid: 'bg-green-100 text-green-700',
+  partial: 'bg-amber-100 text-amber-800',
+  cancelled: 'bg-red-100 text-brand-red',
+  converted: 'bg-gray-200 text-gray-700',
+}
+
 function splitDeletable(rows: { id?: string; syncStatus: SyncStatus }[]) {
   const ready: string[] = []
   let pending = 0
@@ -32,19 +71,32 @@ function splitDeletable(rows: { id?: string; syncStatus: SyncStatus }[]) {
   return { ready, pending }
 }
 
+function capitalize(value: string): string {
+  return value.charAt(0).toLocaleUpperCase('fr-FR') + value.slice(1)
+}
+
+function todayLabel(): string {
+  return capitalize(
+    new Date().toLocaleDateString('fr-FR', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    }),
+  )
+}
+
 export default function Dashboard() {
+  const userProfile = useAuthStore((state) => state.userProfile)
+  const role = userProfile?.disabled ? null : (userProfile?.role ?? FALLBACK_ROLE)
+  const mayExport = canExportData(role)
+  const mayReset = canResetDatabase(role)
   const [message, setMessage] = useState<Message | null>(null)
 
   const data = useLiveQuery(async () => {
-    const [invoices, clients] = await Promise.all([
-      db.invoices.toArray(),
-      db.clients.toArray(),
-    ])
+    const invoices = await db.invoices.toArray()
+    const now = new Date()
 
-    const clientsCount = clients.filter((client) => !client.deletedAt).length
-
-    // Ce tableau de bord parle de factures : les proformas sont des devis,
-    // elles n'ont pas leur place dans les montants (voir dashboardMetrics).
     const latest = invoices
       .filter(
         (invoice) => !invoice.deletedAt && invoice.documentType !== 'proforma',
@@ -53,13 +105,19 @@ export default function Dashboard() {
       .slice(0, 5)
 
     return {
-      ...dashboardMetrics(invoices, new Date()),
-      clientsCount,
+      ...dashboardMetrics(invoices, now),
+      revenueSeries: revenueByMonth(invoices, now),
+      overdueCount: overdueInvoiceCount(invoices, now),
       latest,
     }
   }, [])
 
   async function handleExport() {
+    if (!mayExport) {
+      showToast({ type: 'error', message: 'Action non autorisée' })
+      return
+    }
+
     setMessage(null)
     try {
       downloadBackup(await createBackup())
@@ -77,6 +135,11 @@ export default function Dashboard() {
     event.target.value = ''
     if (!file) return
 
+    if (!mayExport) {
+      showToast({ type: 'error', message: 'Action non autorisée' })
+      return
+    }
+
     setMessage(null)
     try {
       const counts = await restoreBackup(await file.text())
@@ -93,6 +156,11 @@ export default function Dashboard() {
   }
 
   async function handlePurge() {
+    if (!mayExport) {
+      showToast({ type: 'error', message: 'Action non autorisée' })
+      return
+    }
+
     setMessage(null)
     try {
       const [clientRows, productRows, invoiceRows] = await Promise.all([
@@ -154,6 +222,11 @@ export default function Dashboard() {
   async function handleReset() {
     setMessage(null)
 
+    if (!mayReset) {
+      showToast({ type: 'error', message: 'Action non autorisée' })
+      return
+    }
+
     if (
       !window.confirm(
         'Réinitialiser la base de démonstration ? Toutes les factures, proformas, clients et produits seront effacés de cet appareil ET de Supabase. Cette action est irréversible.',
@@ -195,87 +268,200 @@ export default function Dashboard() {
     return <p className="text-sm text-gray-500">Chargement…</p>
   }
 
+  const firstName = userProfile?.fullName.trim().split(/\s+/)[0]
+  const greetingName =
+    firstName || (role ? ROLE_LABELS[role] : 'Utilisateur')
+
   const cards = [
     {
-      label: 'CA du mois (factures payées)',
+      label: 'CA du mois',
       value: formatAmount(data.revenue),
-      border: 'border-l-green-600',
-    },
-    {
-      label: 'Impayés (factures envoyées + partielles)',
-      value: formatAmount(data.unpaid),
-      border: 'border-l-amber-500',
-    },
-    {
-      label: 'Factures en cours (non payées)',
-      value: String(data.openInvoices),
       border: 'border-l-brand-red',
+      icon: TrendingUp,
+      iconClass: 'bg-red-50 text-brand-red',
+    },
+    {
+      label: 'Impayés',
+      value: formatAmount(data.unpaid),
+      border: 'border-l-orange-500',
+      icon: AlertCircle,
+      iconClass: 'bg-orange-50 text-orange-600',
+    },
+    {
+      label: 'Factures en cours',
+      value: String(data.openInvoices),
+      border: 'border-l-brand-black',
+      icon: FileText,
+      iconClass: 'bg-gray-100 text-brand-black',
     },
     {
       label: 'Proformas en attente',
       value: String(data.pendingProformas),
-      border: 'border-l-brand-black',
-    },
-    {
-      label: 'Clients',
-      value: String(data.clientsCount),
-      border: 'border-l-brand-black',
+      border: 'border-l-gray-600',
+      icon: Clock,
+      iconClass: 'bg-gray-100 text-gray-600',
     },
   ]
 
   return (
-    <div>
-      <h1 className="mb-6 text-2xl font-bold text-brand-black">
-        Tableau de bord
-      </h1>
+    <div className="flex flex-col gap-6">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-brand-black">
+            Tableau de bord
+          </h1>
+          <p className="mt-1 text-gray-500">Bienvenue, {greetingName}</p>
+        </div>
+        <p className="text-sm text-gray-400 sm:pt-2">{todayLabel()}</p>
+      </header>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {cards.map((card) => (
-          <div
-            key={card.label}
-            className={`rounded border border-l-4 border-gray-200 bg-brand-white p-4 ${card.border}`}
-          >
-            <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-              {card.label}
-            </p>
-            <p className="mt-2 text-2xl font-bold text-brand-black">
-              {card.value}
+      {data.overdueCount > 0 && (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-3">
+            <TriangleAlert
+              aria-hidden="true"
+              className="mt-0.5 h-5 w-5 shrink-0 text-amber-600"
+            />
+            <p className="text-sm font-medium text-amber-900">
+              {data.overdueCount} facture
+              {data.overdueCount > 1 ? 's' : ''} impayée
+              {data.overdueCount > 1 ? 's' : ''} depuis plus de 30 jours.
             </p>
           </div>
-        ))}
-      </div>
+          <Link
+            to="/invoices"
+            className="self-start rounded-lg border border-amber-300 bg-white/60 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-100 sm:self-auto"
+          >
+            Voir
+          </Link>
+        </div>
+      )}
 
-      <section className="mt-8 overflow-hidden rounded border border-gray-200 bg-brand-white">
-        <div className="flex items-center justify-between border-b border-gray-200 px-4 py-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-brand-black">
-            5 dernières factures
+      <section className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
+        {cards.map((card) => {
+          const Icon = card.icon
+
+          return (
+            <div
+              key={card.label}
+              className={`flex items-start justify-between rounded-xl border-l-4 ${card.border} bg-white p-6 shadow-sm`}
+            >
+              <div className="min-w-0">
+                <p className="text-sm text-gray-500">{card.label}</p>
+                <p className="mt-2 text-3xl font-bold tracking-tight text-brand-black">
+                  {card.value}
+                </p>
+              </div>
+              <span
+                className={`ml-4 flex h-12 w-12 shrink-0 items-center justify-center rounded-lg ${card.iconClass}`}
+              >
+                <Icon aria-hidden="true" className="h-6 w-6" />
+              </span>
+            </div>
+          )
+        })}
+      </section>
+
+      <section className="rounded-xl bg-white p-6 shadow-sm">
+        <div className="mb-6">
+          <h2 className="text-lg font-semibold text-brand-black">
+            Évolution du chiffre d&apos;affaires{' '}
+            <span className="font-normal text-gray-500">
+              (6 derniers mois)
+            </span>
+          </h2>
+        </div>
+
+        <div className="h-72 w-full sm:h-80">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart
+              data={data.revenueSeries}
+              margin={{ top: 8, right: 12, bottom: 0, left: -8 }}
+            >
+              <CartesianGrid
+                stroke="#E5E7EB"
+                strokeDasharray="3 3"
+                vertical={false}
+              />
+              <XAxis
+                dataKey="label"
+                axisLine={false}
+                tickLine={false}
+                tick={{ fill: '#6B7280', fontSize: 12 }}
+                dy={8}
+              />
+              <YAxis
+                axisLine={false}
+                tickLine={false}
+                tick={{ fill: '#6B7280', fontSize: 12 }}
+                tickFormatter={formatCompactAmount}
+                width={56}
+              />
+              <Tooltip
+                cursor={{ stroke: '#E5E7EB' }}
+                contentStyle={{
+                  border: '1px solid #E5E7EB',
+                  borderRadius: 10,
+                  boxShadow: '0 8px 24px rgba(10, 10, 10, 0.08)',
+                }}
+                labelStyle={{ color: '#0A0A0A', fontWeight: 600 }}
+                formatter={(value) => [
+                  formatAmount(Number(value)),
+                  'Chiffre d’affaires',
+                ]}
+              />
+              <Line
+                type="monotone"
+                dataKey="revenue"
+                stroke="#C8102E"
+                strokeWidth={2.5}
+                dot={{ r: 4, fill: '#0A0A0A', strokeWidth: 0 }}
+                activeDot={{
+                  r: 6,
+                  fill: '#0A0A0A',
+                  stroke: '#C8102E',
+                  strokeWidth: 2,
+                }}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+
+      <section className="overflow-hidden rounded-xl bg-white shadow-sm">
+        <div className="flex items-center justify-between border-b border-gray-100 px-6 py-5">
+          <h2 className="text-lg font-semibold text-brand-black">
+            Dernières factures
           </h2>
           <Link
             to="/invoices"
-            className="text-xs font-medium text-brand-red hover:underline"
+            className="text-sm font-medium text-brand-red hover:underline"
           >
-            Toutes les factures
+            Tout voir
           </Link>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-brand-gray text-xs uppercase tracking-wide text-brand-black">
-              <tr>
-                <th className="px-4 py-2 font-semibold">Numéro</th>
-                <th className="px-4 py-2 font-semibold">Client</th>
-                <th className="px-4 py-2 font-semibold">Date</th>
-                <th className="px-4 py-2 font-semibold">Total</th>
-                <th className="px-4 py-2 font-semibold">Statut</th>
-                <th className="px-4 py-2" />
+          <table className="w-full min-w-[760px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-gray-100 text-xs uppercase tracking-wide text-gray-400">
+                <th className="px-6 py-3 font-semibold">N°</th>
+                <th className="px-6 py-3 font-semibold">Client</th>
+                <th className="px-6 py-3 font-semibold">Date</th>
+                <th className="px-6 py-3 font-semibold">Montant</th>
+                <th className="px-6 py-3 font-semibold">Statut</th>
+                <th className="px-6 py-3 text-right font-semibold">Action</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="divide-y divide-gray-100">
               {data.latest.length === 0 && (
                 <tr>
                   <td
                     colSpan={6}
-                    className="px-4 py-6 text-center text-gray-500"
+                    className="px-6 py-10 text-center text-gray-500"
                   >
                     Aucune facture pour le moment.
                   </td>
@@ -285,31 +471,32 @@ export default function Dashboard() {
               {data.latest.map((invoice) => (
                 <tr
                   key={invoice.id}
-                  className="border-t border-gray-100 text-brand-black"
+                  className="text-brand-black transition-colors hover:bg-gray-50"
                 >
-                  <td className="whitespace-nowrap px-4 py-2 font-medium">
+                  <td className="whitespace-nowrap px-6 py-4 font-medium">
                     {invoice.number}
                   </td>
-                  <td className="px-4 py-2">{invoice.clientSnapshot.name}</td>
-                  <td className="whitespace-nowrap px-4 py-2">
+                  <td className="px-6 py-4">{invoice.clientSnapshot.name}</td>
+                  <td className="whitespace-nowrap px-6 py-4">
                     {formatDate(invoice.date)}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-2">
+                  <td className="whitespace-nowrap px-6 py-4">
                     {formatAmount(invoice.total)}
                   </td>
-                  <td className="px-4 py-2">
+                  <td className="px-6 py-4">
                     <span
-                      className={`inline-block rounded px-2 py-1 text-xs font-semibold ${STATUS_BADGE_CLASS[invoice.status]}`}
+                      className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${DASHBOARD_STATUS_BADGE_CLASS[invoice.status]}`}
                     >
                       {statusLabel(invoice.status)}
                     </span>
                   </td>
-                  <td className="whitespace-nowrap px-4 py-2 text-right">
+                  <td className="whitespace-nowrap px-6 py-4 text-right">
                     <Link
                       to={`/invoices/${invoice.id}`}
-                      className="font-medium text-brand-black hover:underline"
+                      aria-label={`Voir la facture ${invoice.number}`}
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-red-50 hover:text-brand-red"
                     >
-                      Voir
+                      <ArrowRight aria-hidden="true" className="h-4 w-4" />
                     </Link>
                   </td>
                 </tr>
@@ -319,79 +506,75 @@ export default function Dashboard() {
         </div>
       </section>
 
-      <section className="mt-8 rounded border border-gray-200 bg-brand-white p-4">
-        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-black">
-          Nettoyage
-        </h2>
-        <p className="mb-3 text-sm text-gray-500">
-          Supprime définitivement de cet appareil les éléments déjà effacés et
-          synchronisés. Les suppressions encore en attente doivent d'abord être
-          envoyées à Supabase.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={() => void handlePurge()}
-            className="rounded border border-brand-black px-4 py-2 text-sm font-semibold text-brand-black hover:bg-brand-gray"
-          >
-            Purger les éléments supprimés
-          </button>
+      {mayExport && (
+        <section className="border-t border-gray-200 pt-6">
+          <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-brand-black">
+                Données
+              </h2>
+              <p className="mt-1 max-w-xl text-sm text-gray-500">
+                Exportez une copie JSON de vos données locales ou restaurez une
+                sauvegarde par identifiant.
+              </p>
+              {message && (
+                <p
+                  role="status"
+                  className={`mt-3 text-sm ${
+                    message.type === 'success'
+                      ? 'text-green-700'
+                      : 'text-brand-red'
+                  }`}
+                >
+                  {message.text}
+                </p>
+              )}
+            </div>
 
-          <button
-            type="button"
-            onClick={() => void handleReset()}
-            className="rounded border border-brand-red px-4 py-2 text-sm font-semibold text-brand-red hover:bg-brand-red hover:text-white"
-          >
-            Réinitialiser la base de démonstration
-          </button>
-        </div>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => void handleExport()}
+                className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-brand-black shadow-sm hover:bg-gray-50"
+              >
+                <Download aria-hidden="true" className="h-4 w-4" />
+                Exporter les données
+              </button>
 
-        <p className="mt-3 text-xs text-gray-500">
-          La réinitialisation efface factures, proformas, clients et produits,
-          ici et dans Supabase : la base repart vide pour la vraie recette.
-        </p>
-      </section>
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-brand-red bg-white px-4 py-2 text-sm font-semibold text-brand-red shadow-sm hover:bg-brand-red hover:text-white">
+                <Upload aria-hidden="true" className="h-4 w-4" />
+                Importer
+                <input
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(event) => void handleImport(event)}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          </div>
 
-      <section className="mt-8 rounded border border-gray-200 bg-brand-white p-4">
-        <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-black">
-          Sauvegarde
-        </h2>
-        <p className="mb-3 text-sm text-gray-500">
-          Exportez une copie JSON de vos données locales, ou restaurez une
-          sauvegarde (fusion par identifiant, les éléments repris repassent en
-          attente de synchronisation).
-        </p>
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-gray-100 pt-4 text-xs">
+            <button
+              type="button"
+              onClick={() => void handlePurge()}
+              className="font-medium text-gray-500 hover:text-brand-black hover:underline"
+            >
+              Purger les éléments supprimés
+            </button>
 
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={() => void handleExport()}
-            className="rounded bg-brand-black px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-          >
-            Exporter les données
-          </button>
-
-          <label className="cursor-pointer rounded border border-brand-red px-4 py-2 text-sm font-semibold text-brand-red hover:bg-brand-red hover:text-white">
-            Importer une sauvegarde
-            <input
-              type="file"
-              accept="application/json,.json"
-              onChange={(event) => void handleImport(event)}
-              className="hidden"
-            />
-          </label>
-        </div>
-
-        {message && (
-          <p
-            className={`mt-3 text-sm ${
-              message.type === 'success' ? 'text-green-700' : 'text-brand-red'
-            }`}
-          >
-            {message.text}
-          </p>
-        )}
-      </section>
+            {mayReset && (
+              <button
+                type="button"
+                onClick={() => void handleReset()}
+                className="font-medium text-brand-red hover:underline"
+              >
+                Réinitialiser la base de démonstration
+              </button>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   )
 }

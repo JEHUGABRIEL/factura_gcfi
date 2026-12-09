@@ -1,7 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Invoice } from '../db/db.ts'
-import { dashboardMetrics } from './dashboard.ts'
+import {
+  dashboardMetrics,
+  overdueInvoiceCount,
+  revenueByMonth,
+} from './dashboard.ts'
 
 function document(extra: Partial<Invoice> = {}): Invoice {
   return {
@@ -83,6 +87,86 @@ test('compteurs : factures en cours et proformas en attente sont distincts', () 
   assert.equal(metrics.openInvoices, 3)
   assert.equal(metrics.pendingProformas, 2)
   assert.equal(metrics.totalInvoices, 5)
+})
+
+test('courbe de CA : six mois, factures payées uniquement', () => {
+  const series = revenueByMonth(
+    [
+      document({ status: 'paid', total: 1300000, date: '2026-08-18' }),
+      document({ status: 'paid', total: 500000, date: '2026-07-31' }),
+      document({ status: 'paid', total: 250000, date: '2026-06-02' }),
+      // Hors fenêtre de six mois.
+      document({ status: 'paid', total: 900000, date: '2026-02-28' }),
+      // Une proforma payée ne fait pas de chiffre d'affaires.
+      document({
+        documentType: 'proforma',
+        status: 'paid',
+        total: 700000,
+        date: '2026-08-01',
+      }),
+      // Une facture supprimée est ignorée.
+      document({
+        status: 'paid',
+        total: 400000,
+        date: '2026-07-01',
+        deletedAt: '2026-07-02T09:00:00.000Z',
+      }),
+      document({ status: 'sent', total: 300000, date: '2026-08-05' }),
+    ],
+    AOUT,
+  )
+
+  assert.deepEqual(
+    series.map((month) => [month.label, month.revenue]),
+    [
+      ['Mar', 0],
+      ['Avr', 0],
+      ['Mai', 0],
+      ['Juin', 250000],
+      ['Juil', 500000],
+      ['Août', 1300000],
+    ],
+  )
+  assert.equal(series[5].fullLabel, 'Août 2026')
+})
+
+test('impayés de plus de 30 jours : échéance ou date d’émission', () => {
+  const count = overdueInvoiceCount(
+    [
+      // Échéance dépassée de 31 jours.
+      document({
+        status: 'sent',
+        date: '2026-07-01',
+        dueDate: '2026-07-18',
+      }),
+      // Sans échéance : on retombe sur la date d'émission.
+      document({ status: 'partial', date: '2026-07-01' }),
+      // Exactement 30 jours : pas « plus de 30 jours ».
+      document({
+        status: 'sent',
+        date: '2026-07-01',
+        dueDate: '2026-07-19',
+      }),
+      // Encore dans les délais.
+      document({ status: 'sent', date: '2026-08-01', dueDate: '2026-09-01' }),
+      // Payée, proforma, annulée ou supprimée : hors alerte.
+      document({ status: 'paid', date: '2026-06-01' }),
+      document({
+        documentType: 'proforma',
+        status: 'sent',
+        date: '2026-06-01',
+      }),
+      document({ status: 'cancelled', date: '2026-06-01' }),
+      document({
+        status: 'sent',
+        date: '2026-06-01',
+        deletedAt: '2026-06-02T09:00:00.000Z',
+      }),
+    ],
+    AOUT,
+  )
+
+  assert.equal(count, 2)
 })
 
 test('documents supprimés et factures sans documentType', () => {
