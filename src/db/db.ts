@@ -113,6 +113,15 @@ export interface Invoice {
   syncStatus: SyncStatus
 }
 
+/**
+ * Nom de la base IndexedDB tel qu'il est stocké sur les appareils. Il garde
+ * volontairement l'ancien identifiant `factura-rca` (ticket 71) : renommer une
+ * base Dexie en crée une nouvelle, vide, et ferait disparaître factures,
+ * clients et produits déjà saisis hors ligne. Le nom affiché de l'application
+ * n'a aucun lien avec cet identifiant technique.
+ */
+export const DB_NAME = 'factura-rca'
+
 export class FacturaDB extends Dexie {
   declare clients: Table<Client, string>
   declare products: Table<Product, string>
@@ -120,7 +129,7 @@ export class FacturaDB extends Dexie {
   declare invoice_history: Table<InvoiceHistory, number>
 
   constructor() {
-    super('factura-rca')
+    super(DB_NAME)
 
     this.version(1).stores({
       clients: 'id, name, phone, createdAt, syncStatus',

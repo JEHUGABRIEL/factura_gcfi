@@ -1,8 +1,16 @@
 import { db } from '../db/db'
 import type { Client, Invoice, Product } from '../db/db'
 
+/**
+ * Identifiant du format de sauvegarde (ticket 71). Les fichiers exportés avant
+ * le renommage portent `factura-rca` : la restauration accepte les deux
+ * valeurs pour ne pas rejeter les sauvegardes existantes.
+ */
+const BACKUP_APP_ID = 'factura-gcfi-telecom'
+const LEGACY_BACKUP_APP_ID = 'factura-rca'
+
 export type BackupFile = {
-  app: 'factura-rca'
+  app: typeof BACKUP_APP_ID
   version: 1
   exportedAt: string
   clients: Client[]
@@ -24,7 +32,7 @@ export async function createBackup(): Promise<BackupFile> {
   ])
 
   return {
-    app: 'factura-rca',
+    app: BACKUP_APP_ID,
     version: 1,
     exportedAt: new Date().toISOString(),
     clients,
@@ -40,7 +48,7 @@ export function downloadBackup(backup: BackupFile): void {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `factura-rca-${new Date().toISOString().slice(0, 10)}.json`
+  link.download = `factura-gcfi-telecom-${new Date().toISOString().slice(0, 10)}.json`
   document.body.appendChild(link)
   link.click()
   link.remove()
@@ -60,7 +68,8 @@ export async function restoreBackup(text: string): Promise<RestoreCounts> {
     throw new Error('Fichier JSON invalide.')
   }
 
-  if (parsed.app !== 'factura-rca') {
+  const appId: string | undefined = parsed.app
+  if (appId !== BACKUP_APP_ID && appId !== LEGACY_BACKUP_APP_ID) {
     throw new Error('Fichier de sauvegarde non reconnu.')
   }
 

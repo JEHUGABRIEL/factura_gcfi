@@ -15,7 +15,7 @@ import {
 
 export type { UserProfile, UserRole } from '../lib/roles'
 
-const FALLBACK_EMAIL = 'test@factura-rca.local'
+const FALLBACK_EMAIL = 'test@factura-gcfi-telecom.local'
 const FALLBACK_FULL_NAME = 'Utilisateur de test'
 
 function profileFromUser(user: User): UserProfile {

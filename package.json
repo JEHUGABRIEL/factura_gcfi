@@ -1,5 +1,5 @@
 {
-  "name": "factura-rca",
+  "name": "factura-gcfi-telecom",
   "private": true,
   "version": "0.1.1",
   "type": "module",
@@ -8,11 +8,13 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "test": "node --test \"src/**/*.test.ts\"",
+    "auth:configure": "node scripts/configure-auth.mjs",
     "verify:pdf": "node scripts/verify-pdf.mjs",
     "icons": "node scripts/generate-icons.js",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
     "@react-pdf/renderer": "^4.9.2",
     "@supabase/supabase-js": "^2.120.0",
     "date-fns": "^4.4.0",

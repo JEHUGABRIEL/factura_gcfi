@@ -37,7 +37,7 @@ export default function Login() {
         className="w-full max-w-sm rounded-lg bg-brand-white p-8 shadow-md"
       >
         <h1 className="mb-8 text-center text-2xl font-bold tracking-wide text-brand-black">
-          FACTURA RCA
+          FACTURA GCFI-TELECOM
         </h1>
 
         <label

@@ -10,11 +10,11 @@ export const isTestSessionEnabled =
   !import.meta.env.VITE_SUPABASE_URL &&
   !import.meta.env.VITE_SUPABASE_ANON_KEY
 
-export const TEST_USER_EMAIL = 'test@factura-rca.local'
+export const TEST_USER_EMAIL = 'test@factura-gcfi-telecom.local'
 export const TEST_PASSWORD = 'test1234'
 
 // La session de test survit à un rechargement, comme une vraie session Supabase.
-const TEST_SESSION_KEY = 'factura-rca:test-session'
+const TEST_SESSION_KEY = 'factura-gcfi-telecom:test-session'
 
 export function hasStoredTestSession(): boolean {
   try {

@@ -1,4 +1,4 @@
--- Factura RCA — schéma Supabase
+-- Factura GCFI-Telecom — schéma Supabase
 -- À exécuter dans le SQL Editor du projet (Dashboard → SQL Editor → New query).
 -- Les identifiants viennent de l'application (uuid générés hors ligne).
 

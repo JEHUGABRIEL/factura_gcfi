@@ -1,7 +1,7 @@
-# Factura RCA
+# Factura GCFI-Telecom
 
-Application de facturation hors ligne (React + Vite + TypeScript) pour une
-entreprise centrafricaine : gestion des clients et des produits, factures avec
+Application de facturation hors ligne (React + Vite + TypeScript) pour
+GCFI-Telecom (République centrafricaine) : gestion des clients et des produits, factures avec
 TVA et remise, export PDF A4, synchronisation Supabase quand le réseau revient.
 
 ## Prérequis

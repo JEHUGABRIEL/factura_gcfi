@@ -36,8 +36,8 @@ export default defineConfig({
         enabled: true,
       },
       manifest: {
-        name: 'Factura RCA',
-        short_name: 'Factura',
+        name: 'Factura GCFI-Telecom',
+        short_name: 'Factura GCFI',
         theme_color: '#0A0A0A',
         background_color: '#FFFFFF',
         display: 'standalone',
