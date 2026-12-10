@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { KeyRound, UserCheck, UserCog, UserX } from 'lucide-react'
 import CopyIcon from '../components/CopyIcon'
 import { formatDate } from '../lib/format'
 import {
@@ -401,32 +402,42 @@ export default function Users() {
                     {user.disabled ? 'Désactivé' : 'Actif'}
                   </span>
                 </td>
-                <td className="px-4 py-3">
-                  <div className="flex flex-wrap justify-end gap-x-4 gap-y-2">
+                <td className="whitespace-nowrap px-4 py-3">
+                  <div className="flex flex-wrap justify-end gap-2">
                     <button
                       type="button"
                       onClick={() => openRole(user)}
-                      className="font-medium text-brand-black hover:underline"
+                      aria-label={`Modifier le rôle de ${user.fullName}`}
+                      title="Modifier le rôle"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
                     >
-                      Modifier le rôle
+                      <UserCog aria-hidden="true" className="h-4 w-4" />
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleToggleDisabled(user)}
                       disabled={busyUserId === user.id}
-                      className={`font-medium hover:underline disabled:opacity-50 ${
+                      aria-label={`${user.disabled ? 'Réactiver' : 'Désactiver'} ${user.fullName}`}
+                      title={user.disabled ? 'Réactiver' : 'Désactiver'}
+                      className={`inline-flex h-7 w-7 items-center justify-center rounded align-middle transition-colors hover:bg-brand-gray disabled:opacity-50 ${
                         user.disabled ? 'text-green-700' : 'text-brand-red'
                       }`}
                     >
-                      {user.disabled ? 'Réactiver' : 'Désactiver'}
+                      {user.disabled ? (
+                        <UserCheck aria-hidden="true" className="h-4 w-4" />
+                      ) : (
+                        <UserX aria-hidden="true" className="h-4 w-4" />
+                      )}
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleResetPassword(user)}
                       disabled={busyUserId === user.id}
-                      className="font-medium text-gray-600 hover:underline disabled:opacity-50"
+                      aria-label={`Réinitialiser le mot de passe de ${user.fullName}`}
+                      title="Réinitialiser le mot de passe"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black disabled:opacity-50"
                     >
-                      Réinitialiser le mot de passe
+                      <KeyRound aria-hidden="true" className="h-4 w-4" />
                     </button>
                   </div>
                 </td>

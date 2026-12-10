@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { pdf } from '@react-pdf/renderer'
 import { useLiveQuery } from 'dexie-react-hooks'
 import CopyIcon from '../components/CopyIcon'
+import ConfirmModal from '../components/ConfirmModal'
+import { Eye, Pencil, Trash2 } from 'lucide-react'
 import DuplicateInvoiceModal from '../components/DuplicateInvoiceModal'
 import { db } from '../db/db'
 import type { Invoice } from '../db/db'
@@ -60,6 +62,7 @@ export default function Invoices() {
   const [duplicateTarget, setDuplicateTarget] = useState<Invoice | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [exporting, setExporting] = useState<'pdf' | 'print' | null>(null)
+  const [deleteConfirm, setDeleteConfirm] = useState<{ open: boolean; invoice: Invoice | null }>({ open: false, invoice: null })
 
   async function handleDelete(invoice: Invoice) {
     if (!invoice.id) return
@@ -67,8 +70,6 @@ export default function Invoices() {
       showToast({ type: 'error', message: 'Action non autorisée' })
       return
     }
-    if (!window.confirm(`Supprimer la facture ${invoice.number} ?`)) return
-
     try {
       // Journaliser avant la suppression douce : après l'update, la facture
       // n'est plus visible dans la liste mais reste en base.
@@ -407,38 +408,41 @@ export default function Invoices() {
                     onClick={() => setDuplicateTarget(invoice)}
                     title={`Dupliquer ${invoice.number}`}
                     aria-label={`Dupliquer ${invoice.number}`}
-                    className="mr-3 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-400 opacity-100 transition-opacity hover:bg-brand-gray hover:text-brand-black focus:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus:opacity-100"
+                    className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
                   >
                     <CopyIcon />
                   </button>
                   <Link
                     to={`/invoices/${invoice.id}`}
-                    className="mr-4 font-medium text-brand-black hover:underline"
+                    aria-label={`Voir ${invoice.number}`}
+                    className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 opacity-100 transition-opacity hover:bg-brand-gray hover:text-brand-black"
                   >
-                    Voir
+                    <Eye aria-hidden="true" className="h-4 w-4" />
                   </Link>
                   {canEdit ? (
                     <Link
                       to={`/invoices/${invoice.id}/edit`}
-                      className="mr-4 font-medium text-brand-black hover:underline"
+                      aria-label={`Modifier ${invoice.number}`}
+                      className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 opacity-100 transition-opacity hover:bg-brand-gray hover:text-brand-black"
                     >
-                      Modifier
+                      <Pencil aria-hidden="true" className="h-4 w-4" />
                     </Link>
                   ) : (
                     <span
-                      className="mr-4 cursor-not-allowed font-medium text-gray-400"
-                      title="Facture émise : modification réservée aux administrateurs."
+                      aria-hidden="true"
+                      className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-300"
                     >
-                      Modifier
+                      <Pencil aria-hidden="true" className="h-4 w-4" />
                     </span>
                   )}
                   {canDeleteInvoice(role) && (
                     <button
                       type="button"
-                      onClick={() => void handleDelete(invoice)}
-                      className="font-medium text-brand-red hover:underline"
+                      onClick={() => setDeleteConfirm({ open: true, invoice })}
+                      aria-label={`Supprimer ${invoice.number}`}
+                      className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-brand-red opacity-100 transition-opacity hover:bg-red-100 hover:text-brand-red"
                     >
-                      Supprimer
+                      <Trash2 aria-hidden="true" className="h-4 w-4" />
                     </button>
                   )}
                 </td>
@@ -509,6 +513,21 @@ export default function Invoices() {
             setDuplicateTarget(null)
             navigate(`/invoices/${newId}/edit`)
           }}
+        />
+      )}
+
+      {deleteConfirm.open && (
+        <ConfirmModal
+          open={deleteConfirm.open}
+          onClose={() => setDeleteConfirm({ open: false, invoice: null })}
+          onConfirm={() => {
+            if (deleteConfirm.invoice) {
+              handleDelete(deleteConfirm.invoice)
+            }
+            setDeleteConfirm({ open: false, invoice: null })
+          }}
+          title={`Supprimer ${deleteConfirm.invoice?.number ?? ''} ?`}
+          message="Cette action est irréversible. La facture sera marquée comme supprimée."
         />
       )}
     </div>

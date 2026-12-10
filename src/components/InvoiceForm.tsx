@@ -328,7 +328,22 @@ export default function InvoiceForm({ invoice }: Props) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <>
+      {/* Hors du <form> de la facture : un formulaire imbriqué soumettait
+          aussi la facture en cours au moment d'enregistrer le client. */}
+      {isClientFormOpen && (
+        <ClientFormModal
+          client={null}
+          onClose={() => setIsClientFormOpen(false)}
+          onSaved={(client) => {
+            // Le client vient d'être écrit dans Dexie : on le sélectionne
+            // directement, la liste des options se rafraîchit via useLiveQuery.
+            if (client.id) setClientId(client.id)
+          }}
+        />
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-bold text-brand-black">
           {invoice ? `Modifier la facture ${invoice.number}` : 'Nouvelle facture'}
@@ -771,15 +786,7 @@ export default function InvoiceForm({ invoice }: Props) {
         </section>
       </div>
 
-      {isClientFormOpen && (
-        <ClientFormModal
-          client={null}
-          onClose={() => setIsClientFormOpen(false)}
-          onSaved={(client) => {
-            if (client.id) setClientId(client.id)
-          }}
-        />
-      )}
     </form>
+    </>
   )
 }

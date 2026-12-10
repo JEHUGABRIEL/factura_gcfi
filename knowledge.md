@@ -1,9 +1,30 @@
-# Factura RCA — notes projet
+# Factura GCFI-Telecom — notes projet
 
-Application de facturation **hors ligne d'abord** (PWA) pour la République
-centrafricaine : clients, produits, factures, PDF A4, synchronisation Supabase.
-Interface et contenus en **français**, montants en **FCFA**, sans décimales en
-pratique (`Math.round` pour les montants en lettres).
+Application de facturation **hors ligne d'abord** (PWA) pour GCFI-Telecom
+(République centrafricaine) : clients, produits, factures, PDF A4,
+synchronisation Supabase. Interface et contenus en **français**, montants en
+**FCFA**, sans décimales en pratique (`Math.round` pour les montants en lettres).
+
+## Nom de l'application (ticket 71)
+
+- Nom affiché partout : **Factura GCFI-Telecom** (titre du document, manifest
+  PWA `name` / `short_name: 'Factura GCFI'`, page de connexion, barre latérale,
+  nom convivial du facteur TOTP, README, `package.json`
+  `factura-gcfi-telecom`).
+- **URLs Vercel inchangées** pour l'instant : `https://factura-rca.vercel.app`
+  reste l'adresse de production. Le renommage du projet Vercel et/ou le
+  pointage d'un domaine `factura.gcfi-telecom.com` fera l'objet d'un ticket
+  séparé (même chose pour le dépôt GitHub et le projet Supabase) : ne pas
+  modifier les URLs avant cette bascule, les vérifications `curl` et les
+  Redirect URLs Supabase en dépendent.
+- Identifiants techniques **conservés** volontairement (ce sont des clés de
+  stockage, pas du texte affiché) :
+  - nom de la base IndexedDB `factura-rca` (`DB_NAME` dans `src/db/db.ts`) :
+    renommer une base Dexie en crée une vide et perdrait les données locales ;
+  - identifiant de format des sauvegardes : les exports portent désormais
+    `app: 'factura-gcfi-telecom'`, mais `restoreBackup` accepte encore
+    `'factura-rca'` pour les fichiers produits avant le renommage.
+  - `.vercel/project.json` et `supabase/.temp/` ne sont pas versionnés.
 
 ## Stack
 
@@ -35,16 +56,24 @@ La vérification d'ensemble reste `npm run build` puis recette manuelle navigate
 
 ## Où est quoi
 
-- `src/db/db.ts` — `FacturaDB` (Dexie, base `factura-rca`), types `Client`,
-  `Product`, `Invoice`, `InvoiceLine`, helper `uuid()`.
-- `src/pages/` — `Login`, `ResetPassword`, `Dashboard`, `Clients`,
+- `src/db/db.ts` — `FacturaDB` (Dexie, base `factura-rca` via `DB_NAME`,
+  identifiant historique conservé), types `Client`, `Product`, `Invoice`,
+  `InvoiceLine`, helper `uuid()`.
+- `src/pages/` — `Login`, `ForgotPassword` (`/forgot-password`), `ResetPassword`,
+  `Mfa` (`/mfa`, challenge TOTP), `Dashboard`, `Clients`,
   `ClientDetail` (`/clients/:id`), `Products`, `Invoices` (liste, sélection
   multiple et exports), `InvoiceDetail`,
   `InvoiceNew` / `InvoiceEdit` (tous deux via `InvoiceForm`), `ActivityLog`
-  (`/activity`, admins), `Users` (`/users`, superadmin).
+  (`/activity`, admins), `Security` (`/security`, MFA admin), `Users`
+  (`/users`, superadmin), `Loading`.
 - `src/components/` — `Layout` (nav filtrée par rôle, synchronisation, toasts),
-  `InvoiceForm`, `ClientFormModal`, `Autocomplete`, `InvoiceHistory`,
-  `DuplicateInvoiceModal`.
+  `MfaGate` (redirige les sessions AAL1 vers `/mfa`), `InvoiceForm`,
+  `ClientFormModal`, `Autocomplete`, `InvoiceHistory`,
+  `DuplicateInvoiceModal`, `ConfirmModal` (confirmation destructive
+  réutilisable, `role="alertdialog"`, variant `danger`/`warning`, `loading`).
+- `src/pages/Dashboard.tsx` — barre « Actions rapides » (liens
+  `/invoices/new` et `/invoices`, `syncPending()` avec `useSyncStatus`,
+  export/import JSON) rendue en icônes lucide `title` + `aria-label`.
 - `src/lib/roles.ts` — rôles (`secretary`, `admin`, `superadmin`), libellés,
   garde-fou « dernier superadmin actif » (`canChangeUserRole`,
   `canToggleUserDisabled`, testés).
@@ -57,12 +86,19 @@ La vérification d'ensemble reste `npm run build` puis recette manuelle navigate
 - `src/lib/history.ts` / `historyDisplay.ts` — journal des factures et
   mutualisation des libellés de champs.
 - `src/lib/client.ts` — `clientMetrics` (CA cumulé, impayés) de la fiche client.
+- `src/lib/clients.ts` — `createClient(input, store)` : écriture unique d'un
+  nouveau client (`id`, `createdAt`, `syncStatus: 'pending'`, champs
+  trimés), utilisée par `ClientFormModal` pour la création comme pour
+  l'édition. Le store est injecté (`db.clients` en production) pour rester
+  testable sous `node:test`, sans IndexedDB.
 - `src/lib/bulkExport.ts` — noms de fichiers `GCFI-factures-AAAA-MM-JJ.pdf|csv`
   et sérialisation CSV (`;`, BOM UTF-8, échappement des guillemets).
 - `src/lib/sync.ts` — `syncPending()` (push des `pending` puis pull), mappers
   row ⇄ entité, colonnes `deleted_at`.
 - `src/lib/backup.ts` — `createBackup` / `downloadBackup` / `restoreBackup`
-  (JSON `{ app: 'factura-rca', version: 1, clients, products, invoices }`).
+  (JSON `{ app: 'factura-gcfi-telecom', version: 1, clients, products,
+  invoices }` ; l'identifiant historique `factura-rca` reste accepté en
+  lecture).
 - `src/lib/totals.ts` — `computeTotals(lines, remise, tva)` (partagé avec les
   tests) : lignes, sous-total, remise bornée, TVA après remise, total.
 - `src/lib/invoices.ts` — `nextInvoiceNumber(date)` → `N°<compteur>/<JJMM>/<AA>-GCFI`
@@ -252,7 +288,7 @@ Calculs financiers (montants, taux) : ne jamais modifier sans accord explicite.
 - `src/lib/supabase.ts` utilise des valeurs de repli (`https://placeholder...`)
   pour que l'app démarre sans clés ; un `console.warn` le signale.
 - **Mode test** : `import.meta.env.DEV` + clés vides ⇒ connexion locale avec
-  `test@factura-rca.local` / `test1234`, session en `sessionStorage`.
+  `test@factura-gcfi-telecom.local` / `test1234`, session en `sessionStorage`.
   Dès que les clés sont renseignées, l'auth Supabase reprend la main.
 - La table `invoice_history` distante a une clé primaire `bigint identity`
   locale au serveur ; l'ancien push y écrivait un `id` explicite, ce qui laisse
@@ -318,8 +354,8 @@ Calculs financiers (montants, taux) : ne jamais modifier sans accord explicite.
   apparaît dans `supabase-js` (détection de préfixe de clé), ce n'est pas un
   secret.
 - Aucun bucket Storage n'est créé : rien à contrôler côté fichiers.
-- Tests IDOR rejouables (session secrétaire temporaire) : facture payée ou
-  convertie non modifiable (0 ligne affectée), suppression physique sans effet
+- Tests IDOR rejouables (session secrétaire temporaire) : facture envoyée,
+  payée ou convertie non modifiable (0 ligne affectée), suppression physique sans effet
   (`204` mais facture intacte), profils limités à son propre enregistrement,
   auto-promotion et modification du superadmin refusées (`403`), journal
   illisible (0 ligne), appel anonyme `401`, jeton d'un compte désactivé sans
@@ -341,11 +377,145 @@ Calculs financiers (montants, taux) : ne jamais modifier sans accord explicite.
 - Toute action refusée affiche le toast « Action non autorisée » via
   `src/lib/toast.ts` ; `Layout` écoute les événements et les rend.
 - RLS Supabase : `invoices_update_by_role` empêche la secrétaire de modifier
-  une facture hors `draft`/`sent` ou de la supprimer en douce (le `WITH CHECK`
-  impose `deleted_at is null`). Les `DELETE` physiques sont réservés aux admins.
+  une facture hors `draft` ou de la supprimer en douce (le `WITH CHECK` impose
+  `deleted_at is null`). Les `DELETE` physiques sont réservés aux admins.
 - La réinitialisation passe par la RPC `reset_demo_database` (`security
   definer`) qui vérifie `is_superadmin()` : le bouton masqué n'est pas la seule
   protection.
+
+### Vérification serveur des permissions (ticket 65)
+
+- `invoices_update_by_role` applique `status = 'draft'` dans son `USING` pour
+  une secrétaire active. Une facture `sent` ou plus avancée n'est donc pas
+  retournée par PostgREST et l'UPDATE affecte 0 ligne, même en appel direct.
+  `is_admin()` et `is_active_staff()` sont `security definer` pour éviter la
+  récursion RLS sur `profiles`.
+- `invoices_delete_admin` réserve le DELETE physique à `is_admin()`.
+  `reset_demo_database` vérifie `is_superadmin()` dans son corps et lève
+  `42501` sinon.
+- `create-user` et `manage-user` appellent `requireSuperadmin(req)` avant toute
+  action : le JWT est validé par `auth.getUser()`, puis le profil est relu avec
+  `service_role` et doit être superadmin actif. Un secrétaire reçoit `403`.
+- Test de contournement console, connecté en secrétaire :
+
+  ```js
+  const { data, error } = await supabase
+    .from('invoices')
+    .update({ notes: 'bypass' })
+    .eq('id', '<id-facture-sent>')
+    .select('id, notes')
+  // data === [] (0 ligne), error === null ; la facture distante reste intacte.
+  ```
+
+- `src/lib/accessControl.test.ts` rejoue ces contrôles sans session réelle :
+  policies RLS, helpers `security definer`, Edge Functions, RPC reset et matrice
+  des rôles.
+
+### Authentification et MFA (ticket 66)
+
+- `src/store/auth.ts` refuse toute session dont `email_confirmed_at` est vide
+  (`isEmailConfirmed`) et traduit l'erreur Supabase `email_not_confirmed` en
+  message français. Le contrôle s'applique aussi à `setSession()`, donc à une
+  session restaurée, pas seulement au formulaire de login.
+- `/forgot-password` envoie `resetPasswordForEmail` avec
+  `redirectTo = <origine>/reset-password` et répond volontairement de façon
+  neutre (« si un compte existe… ») pour ne pas révéler les emails connus.
+- `/security` est réservé aux admins/superadmins : enrôlement TOTP Supabase,
+  QR code, clé manuelle, vérification du premier code et désactivation.
+  `/mfa` challenge les sessions AAL1 ; `MfaGate` redirige vers `/mfa` dès qu'un
+  facteur TOTP vérifié existe et que le niveau courant n'est pas `aal2`.
+- L'enrôlement n'est pas imposé à un admin qui n'a encore aucun facteur : il
+  voit l'invitation dans `/security`. Dès qu'un facteur est vérifié, le
+  challenge devient obligatoire à chaque login.
+- `src/lib/testSession.ts` reste limité à `DEV` sans clés Supabase ; il ne doit
+  jamais être activé en production.
+
+Configuration Supabase (dry-run par défaut, `--apply` pour modifier) :
+
+```bash
+SUPABASE_ACCESS_TOKEN=...            # token avec auth:write
+SUPABASE_PROJECT_REF=...
+AUTH_SITE_URL=https://factura.example
+AUTH_SMTP_HOST=smtp.resend.com       # option A ; omettre pour l'option B
+AUTH_SMTP_PORT=465
+AUTH_SMTP_USER=resend
+AUTH_SMTP_PASS=re_...
+AUTH_SMTP_ADMIN_EMAIL=no-reply@factura.example
+AUTH_SMTP_SENDER_NAME=Factura GCFI-Telecom
+
+npm run auth:configure               # affiche seulement le diff
+npm run auth:configure -- --apply    # applique
+```
+
+- Le script force `mailer_autoconfirm=false`,
+  `mailer_allow_unverified_email_sign_ins=false`, `mailer_otp_exp=3600`, active
+  `mfa_totp_enroll_enabled`/`mfa_totp_verify_enabled` et fusionne l'URL
+  `/reset-password` dans `uri_allow_list`. Il ne journalise jamais le mot de
+  passe SMTP.
+- Option A (Recommandée) : Resend, host `smtp.resend.com`, port `465`, user
+  `resend`, mot de passe = clé API, expéditeur vérifié. Option B : SMTP Supabase
+  par défaut, limité à 2 emails/heure et aux membres de l'organisation ; à
+  éviter en production.
+- Limites Supabase : les quotas sont comptés par tranches de 5 minutes et par
+  IP. Le script met `rate_limit_token_refresh=25` (≈ 5/min, couvre aussi les
+  refresh tokens) et `rate_limit_email_sent=3` (3 emails/heure au niveau du
+  projet). Supabase ne permet pas nativement 3/heure **par email** sur
+  `/auth/v1/recover` : il n'y a qu'un cooldown de 60 s par utilisateur. Une
+  limite stricte par email exigerait un proxy auth/Edge Function ; un middleware
+  Vercel ne voit pas les appels directs du navigateur à Supabase.
+- `create-user` utilise `email_confirm: true` : les comptes créés par le
+  superadmin sont confirmés d'office. Pour exiger un clic de confirmation pour
+  chaque utilisateur, il faudra passer à un flux d'invitation
+  (`inviteUserByEmail`) — non implémenté dans ce ticket.
+- Ajouter aussi l'URL de production `https://<domaine>/reset-password` dans
+  Authentication → URL Configuration → Redirect URLs (le script le fait si
+  `AUTH_SITE_URL` est fourni).
+- Recette manuelle : compte non confirmé ⇒ login refusé ; reset depuis
+  `/forgot-password` ⇒ email reçu et lien invalide après 1 h ; admin ⇒ activer
+  TOTP dans `/security`, se déconnecter, se reconnecter ⇒ `/mfa` demande le
+  code.
+
+### En-têtes de sécurité et CSP (ticket 67)
+
+- `vercel.json` applique à toutes les réponses : HSTS
+  `max-age=63072000; includeSubDomains; preload`, `X-Content-Type-Options:
+  nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy:
+  strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(),
+  geolocation=()`, ainsi que COOP/CORP `same-origin`, `X-Permitted-Cross-Domain-Policies:
+  none` et `X-XSS-Protection: 0`.
+- CSP : `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'
+  'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'
+  https://*.supabase.co; font-src 'self' data:; frame-ancestors 'none';
+  object-src 'none'; base-uri 'self'; form-action 'self'`. Inter est auto-hébergée
+  via `@fontsource-variable/inter` : ne pas remettre Google Fonts, sinon CSP et
+  vie privée se dégradent. Toute nouvelle API externe doit être ajoutée à
+  `connect-src` (et `img-src` si des images distantes sont affichées).
+- Le fallback SPA utilise `/((?!\\.env|\\.git).*)` : Vercel sert d'abord les
+  fichiers du build, puis applique les rewrites. `/.env` et `/.git/HEAD` ne
+  correspondent donc plus à `index.html` et retournent 404. Le service worker PWA
+  exclut aussi ces chemins (`navigateFallbackDenylist`) pour ne pas servir
+  `index.html` depuis le cache lors d'une navigation.
+- `src/lib/securityHeaders.test.ts` verrouille les en-têtes, la CSP, l'absence de
+  Google Fonts, le rewrite et la denylist du service worker.
+- Vérification après déploiement (production : `https://factura-rca.vercel.app`,
+  URL du projet Vercel historique — le renommage du domaine est traité
+  séparément, voir « Nom de l'application (ticket 71) ») :
+
+  ```bash
+  curl -sS -I https://factura-rca.vercel.app | grep -Ei \
+    'strict-transport|content-security|x-content-type|x-frame|referrer|permissions|cross-origin'
+  curl -sS -o /dev/null -w '%{http_code}\n' https://factura-rca.vercel.app/.env
+  curl -sS -o /dev/null -w '%{http_code}\n' https://factura-rca.vercel.app/.git/HEAD
+  # Attendu : 404 pour les deux derniers.
+  ```
+
+  Puis relever le score sur
+  `https://securityheaders.com/?q=https://factura-rca.vercel.app` et le noter
+  ici. Avant le déploiement du ticket 67, la production renvoyait encore 200 pour
+  `/.env` et `/.git/HEAD` (ancien rewrite `/(.*)`) et securityheaders.com donnait
+  **D** : HSTS seul, CSP/X-Frame-Options/X-Content-Type-Options/Referrer-Policy/
+  Permissions-Policy manquants (relevé le 09/12/2026). Après déploiement,
+  viser A/A+ et vérifier qu'aucun avertissement critique ne subsiste.
 
 ## Pièges
 
@@ -377,3 +547,20 @@ Calculs financiers (montants, taux) : ne jamais modifier sans accord explicite.
   Vite « chunk > 500 kB » attendu.
 - Charte : `brand.red #C8102E`, `brand.black #0A0A0A`, `brand.white #FFFFFF`,
   `brand.gray #F5F5F5`, police Inter, fond de page `#F5F5F5`.
+- Boutons d'action en icônes (colonne Actions de `Invoices`, barre du
+  Dashboard) : **toujours visibles**, `text-gray-500` au repos, teinte
+  `brand-red`/`red-50` pour les actions destructives. Ne jamais reprendre
+  `md:opacity-0 group-hover:opacity-100` (hérité du bouton Dupliquer) : sur
+  desktop l'icône devient invisible, ce qui a déjà été signalé comme un bug.
+  Chaque bouton icône porte un `aria-label` et un `title`.
+- Toute modale de formulaire doit être rendue **hors** du `<form>` qui
+  l'ouvre. La modale « Nouveau client » de `InvoiceForm` vivait dans le
+  formulaire de facture : un clic sur « Enregistrer » soumettait aussi la
+  facture, qui pouvait être enregistrée et changer de page, démontant la
+  modale avant l'écriture du client (client perdu). Voir `src/lib/clients.ts`.
+- Colonnes « Actions » : liens et boutons en icônes (`Pencil`, `Trash2`,
+  `Eye`, `UserCog`, `UserX`/`UserCheck`, `KeyRound`…), `title` + `aria-label`
+  obligatoires, `h-7 w-7` et `hover:bg-brand-gray`.
+- Suppressions et actions destructives : passer par `ConfirmModal`
+  (`src/components/ConfirmModal.tsx`), pas par `window.confirm`. La modale
+  reçoit `open`, `onClose`, `onConfirm`, `title`, `message`.

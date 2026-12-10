@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { Pencil, Trash2 } from 'lucide-react'
+import ConfirmModal from '../components/ConfirmModal'
 import { db, uuid } from '../db/db'
 import type { Product } from '../db/db'
 
@@ -38,6 +40,7 @@ export default function Products() {
   const [search, setSearch] = useState('')
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editing, setEditing] = useState<Product | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -105,9 +108,9 @@ export default function Products() {
     }
   }
 
-  async function handleDelete(product: Product) {
-    if (!product.id) return
-    if (!window.confirm(`Supprimer le produit « ${product.name} » ?`)) return
+  async function handleDelete() {
+    const product = deleteTarget
+    if (!product?.id) return
 
     try {
       // Suppression douce : nécessaire pour propager l'effacement.
@@ -115,6 +118,7 @@ export default function Products() {
         deletedAt: new Date().toISOString(),
         syncStatus: 'pending',
       })
+      setDeleteTarget(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Suppression impossible.')
     }
@@ -187,20 +191,24 @@ export default function Products() {
                   {formatPrice(product.unitPrice)}
                 </td>
                 <td className="px-4 py-3">{product.unit ?? '—'}</td>
-                <td className="px-4 py-3 text-right">
+                <td className="whitespace-nowrap px-4 py-3 text-right">
                   <button
                     type="button"
                     onClick={() => openEdit(product)}
-                    className="mr-4 font-medium text-brand-black hover:underline"
+                    aria-label={`Modifier ${product.name}`}
+                    title="Modifier"
+                    className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
                   >
-                    Modifier
+                    <Pencil aria-hidden="true" className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDelete(product)}
-                    className="font-medium text-brand-red hover:underline"
+                    onClick={() => setDeleteTarget(product)}
+                    aria-label={`Supprimer ${product.name}`}
+                    title="Supprimer"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded align-middle text-brand-red transition-colors hover:bg-red-50"
                   >
-                    Supprimer
+                    <Trash2 aria-hidden="true" className="h-4 w-4" />
                   </button>
                 </td>
               </tr>
@@ -304,6 +312,14 @@ export default function Products() {
           </form>
         </div>
       )}
+
+      <ConfirmModal
+        open={deleteTarget !== null}
+        title="Supprimer le produit"
+        message={`Supprimer le produit « ${deleteTarget?.name ?? ''} » ? Cette suppression sera propagée à la synchronisation.`}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => void handleDelete()}
+      />
     </div>
   )
 }

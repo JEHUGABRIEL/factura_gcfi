@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { Pencil, Trash2 } from 'lucide-react'
 import ClientFormModal from '../components/ClientFormModal'
+import ConfirmModal from '../components/ConfirmModal'
 import { db } from '../db/db'
 import type { Client } from '../db/db'
 
@@ -17,6 +19,7 @@ export default function Clients() {
   const [search, setSearch] = useState('')
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editing, setEditing] = useState<Client | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Client | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   function openCreate() {
@@ -36,9 +39,9 @@ export default function Clients() {
     setEditing(null)
   }
 
-  async function handleDelete(client: Client) {
-    if (!client.id) return
-    if (!window.confirm(`Supprimer le client « ${client.name} » ?`)) return
+  async function handleDelete() {
+    const client = deleteTarget
+    if (!client?.id) return
 
     try {
       // Suppression douce : la ligne reste en local pour être poussée
@@ -47,6 +50,7 @@ export default function Clients() {
         deletedAt: new Date().toISOString(),
         syncStatus: 'pending',
       })
+      setDeleteTarget(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Suppression impossible.')
     }
@@ -125,20 +129,24 @@ export default function Clients() {
                 </td>
                 <td className="px-4 py-3">{client.phone ?? '—'}</td>
                 <td className="px-4 py-3">{client.email ?? '—'}</td>
-                <td className="px-4 py-3 text-right">
+                <td className="whitespace-nowrap px-4 py-3 text-right">
                   <button
                     type="button"
                     onClick={() => openEdit(client)}
-                    className="mr-4 font-medium text-brand-black hover:underline"
+                    aria-label={`Modifier ${client.name}`}
+                    title="Modifier"
+                    className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
                   >
-                    Modifier
+                    <Pencil aria-hidden="true" className="h-4 w-4" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDelete(client)}
-                    className="font-medium text-brand-red hover:underline"
+                    onClick={() => setDeleteTarget(client)}
+                    aria-label={`Supprimer ${client.name}`}
+                    title="Supprimer"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded align-middle text-brand-red transition-colors hover:bg-red-50"
                   >
-                    Supprimer
+                    <Trash2 aria-hidden="true" className="h-4 w-4" />
                   </button>
                 </td>
               </tr>
@@ -150,6 +158,14 @@ export default function Clients() {
       {isFormOpen && (
         <ClientFormModal client={editing} onClose={closeForm} />
       )}
+
+      <ConfirmModal
+        open={deleteTarget !== null}
+        title="Supprimer le client"
+        message={`Supprimer le client « ${deleteTarget?.name ?? ''} » ? Cette action masque la fiche de cet appareil et sera propagée à la synchronisation.`}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => void handleDelete()}
+      />
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { Eye } from 'lucide-react'
 import { db } from '../db/db'
 import type { Client, Invoice } from '../db/db'
 import { clientMetrics } from '../lib/client'
@@ -222,9 +223,11 @@ export default function ClientDetail() {
                 <td className="whitespace-nowrap px-4 py-3 text-right">
                   <Link
                     to={`/invoices/${invoice.id}`}
-                    className="inline-block rounded border border-brand-black px-3 py-1.5 text-xs font-semibold text-brand-black hover:bg-brand-gray"
+                    aria-label={`Voir la facture ${invoice.number}`}
+                    title="Voir"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
                   >
-                    Voir
+                    <Eye aria-hidden="true" className="h-4 w-4" />
                   </Link>
                 </td>
               </tr>

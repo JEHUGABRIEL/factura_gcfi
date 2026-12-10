@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { db, uuid } from '../db/db'
+import { db } from '../db/db'
 import type { Client } from '../db/db'
+import { createClient } from '../lib/clients'
 
 type FormState = {
   name: string
@@ -44,17 +45,24 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
     setSaving(true)
     setError(null)
     try {
-      const saved: Client = {
-        id: client?.id ?? uuid(),
-        name,
-        phone: form.phone.trim() || undefined,
-        email: form.email.trim() || undefined,
-        address: form.address.trim() || undefined,
-        nif: form.nif.trim() || undefined,
-        createdAt: client?.createdAt ?? new Date().toISOString(),
-        syncStatus: 'pending',
-      }
-      await db.clients.put(saved)
+      // Création et édition passent par la même table Dexie : le client créé
+      // depuis la page facture est donc identique à celui créé depuis
+      // /clients (même id, même `syncStatus: 'pending'`).
+      const saved: Client = client
+        ? {
+            id: client.id,
+            name,
+            phone: form.phone.trim() || undefined,
+            email: form.email.trim() || undefined,
+            address: form.address.trim() || undefined,
+            nif: form.nif.trim() || undefined,
+            createdAt: client.createdAt,
+            syncStatus: 'pending',
+          }
+        : await createClient(form, db.clients)
+
+      if (client) await db.clients.put(saved)
+
       onSaved?.(saved)
       onClose()
     } catch (err) {
