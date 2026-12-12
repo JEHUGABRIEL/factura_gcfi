@@ -9,8 +9,12 @@ import { VitePWA } from 'vite-plugin-pwa'
  * depuis le dépôt), on retombe sur le HEAD git.
  */
 function commitSha(): string {
-  const vercelSha = process.env.VERCEL_GIT_COMMIT_SHA
-  if (vercelSha) return vercelSha
+  // VERCEL_GIT_COMMIT_SHA vient d'un déploiement Git ; VITE_COMMIT_SHA permet
+  // de fournir le SHA à un déploiement CLI (`vercel --build-env`) qui n'a pas
+  // les métadonnées Git.
+  const configured =
+    process.env.VERCEL_GIT_COMMIT_SHA || process.env.VITE_COMMIT_SHA
+  if (configured) return configured
   try {
     return execFileSync('git', ['rev-parse', 'HEAD'], {
       encoding: 'utf8',
