@@ -1,0 +1,163 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useLiveQuery } from 'dexie-react-hooks'
+import RejectInvoiceModal from '../components/RejectInvoiceModal'
+import { db } from '../db/db'
+import type { Invoice } from '../db/db'
+import { pendingApprovals, requesterEmail } from '../lib/approvals'
+import { formatAmount, formatDateTime } from '../lib/format'
+import { approveInvoice, rejectInvoice } from '../lib/invoiceWorkflow'
+import { canDecideApproval } from '../lib/permissions'
+import { FALLBACK_ROLE } from '../lib/roles'
+import { showToast } from '../lib/toast'
+import { useAuthStore } from '../store/auth'
+
+/**
+ * Demandes d'approbation (ticket 73.E). Le PDG y voit les factures
+ * `pending_approval` et décide directement, sans passer par la fiche.
+ */
+export default function Approvals() {
+  const userProfile = useAuthStore((state) => state.userProfile)
+  const role = userProfile?.disabled ? null : (userProfile?.role ?? FALLBACK_ROLE)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [rejectTarget, setRejectTarget] = useState<Invoice | null>(null)
+
+  const requests = useLiveQuery(async () => {
+    const invoices = pendingApprovals(
+      await db.invoices.where('status').equals('pending_approval').toArray(),
+    )
+    const ids = invoices.flatMap((invoice) => (invoice.id ? [invoice.id] : []))
+    const entries =
+      ids.length > 0
+        ? await db.invoice_history.where('invoiceId').anyOf(ids).toArray()
+        : []
+
+    return invoices.map((invoice) => ({
+      invoice,
+      requestedBy: requesterEmail(
+        entries.filter((entry) => entry.invoiceId === invoice.id),
+      ),
+    }))
+  }, [])
+
+  async function handleApprove(invoice: Invoice) {
+    if (!invoice.id) return
+    if (!canDecideApproval(invoice, role)) {
+      showToast({ type: 'error', message: 'Action non autorisée' })
+      return
+    }
+
+    setBusyId(invoice.id)
+    try {
+      await approveInvoice(invoice)
+      showToast({ type: 'success', message: 'Facture approuvée et signée' })
+    } catch (err) {
+      showToast({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Approbation impossible.',
+      })
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold text-brand-black">
+          Demandes d’approbation
+        </h1>
+        <p className="mt-1 text-sm text-gray-500">
+          Factures soumises par la secrétaire, en attente de votre décision.
+        </p>
+      </div>
+
+      <div className="overflow-x-auto rounded border border-gray-200 bg-brand-white">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-brand-gray text-xs uppercase tracking-wide text-brand-black">
+            <tr>
+              <th className="px-4 py-3 font-semibold">Numéro</th>
+              <th className="px-4 py-3 font-semibold">Client</th>
+              <th className="px-4 py-3 font-semibold">Montant</th>
+              <th className="px-4 py-3 font-semibold">Demandée le</th>
+              <th className="px-4 py-3 font-semibold">Demandée par</th>
+              <th className="px-4 py-3 text-right font-semibold">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {requests === undefined && (
+              <tr>
+                <td colSpan={6} className="px-4 py-6 text-center text-gray-500">
+                  Chargement…
+                </td>
+              </tr>
+            )}
+
+            {requests !== undefined && requests.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-6 text-center text-gray-500">
+                  Aucune facture en attente d’approbation.
+                </td>
+              </tr>
+            )}
+
+            {(requests ?? []).map(({ invoice, requestedBy }) => (
+              <tr
+                key={invoice.id}
+                className="border-t border-gray-100 text-brand-black"
+              >
+                <td className="whitespace-nowrap px-4 py-3 font-medium">
+                  <Link
+                    to={`/invoices/${invoice.id}`}
+                    className="hover:underline"
+                  >
+                    {invoice.number}
+                  </Link>
+                </td>
+                <td className="px-4 py-3">{invoice.clientSnapshot.name}</td>
+                <td className="whitespace-nowrap px-4 py-3">
+                  {formatAmount(invoice.total)}
+                </td>
+                <td className="whitespace-nowrap px-4 py-3">
+                  {formatDateTime(invoice.approvalRequestedAt)}
+                </td>
+                <td className="px-4 py-3">{requestedBy ?? '—'}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right">
+                  <button
+                    type="button"
+                    onClick={() => void handleApprove(invoice)}
+                    disabled={busyId === invoice.id}
+                    className="mr-2 rounded bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+                  >
+                    {busyId === invoice.id ? 'Approbation…' : 'Approuver'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRejectTarget(invoice)}
+                    disabled={busyId === invoice.id}
+                    className="rounded border border-brand-red px-3 py-1.5 text-xs font-semibold text-brand-red hover:bg-brand-red hover:text-white disabled:opacity-60"
+                  >
+                    Rejeter
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {rejectTarget && (
+        <RejectInvoiceModal
+          open
+          invoiceNumber={rejectTarget.number}
+          onClose={() => setRejectTarget(null)}
+          onReject={async (reason) => {
+            await rejectInvoice(rejectTarget, reason)
+            showToast({ type: 'success', message: 'Facture rejetée.' })
+          }}
+        />
+      )}
+    </div>
+  )
+}

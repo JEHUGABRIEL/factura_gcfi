@@ -5,6 +5,7 @@ import {
   buildDuplicateInvoice,
 } from './document'
 import type { DuplicateInvoiceOptions } from './document'
+import { stageInvoiceTransition } from './invoiceWorkflow'
 import { logInvoiceAction } from './history'
 import { buildInvoiceNumber, nextSequenceFrom } from './invoiceNumber'
 
@@ -90,11 +91,7 @@ export async function convertProforma(proforma: Invoice): Promise<string> {
 
   await db.transaction('rw', db.invoices, async () => {
     await db.invoices.put(facture)
-    await db.invoices.update(proformaId, {
-      status: 'converted',
-      updatedAt: now,
-      syncStatus: 'pending',
-    })
+    await stageInvoiceTransition(proforma, { status: 'converted' })
   })
 
   await logInvoiceAction(proformaId, 'converted', {

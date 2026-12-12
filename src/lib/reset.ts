@@ -60,6 +60,7 @@ export async function resetDemoDatabase(): Promise<ResetOutcome> {
     db.clients,
     db.products,
     db.invoice_history,
+    db.reminder_reads,
     async () => {
       local.invoices = await db.invoices.count()
       local.clients = await db.clients.count()
@@ -69,6 +70,7 @@ export async function resetDemoDatabase(): Promise<ResetOutcome> {
       await db.clients.clear()
       await db.products.clear()
       await db.invoice_history.clear()
+      await db.reminder_reads.clear()
     },
   )
 

@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { reminderDays, reminderLabel, reminderSettings } from '../lib/reminders'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { Pencil } from 'lucide-react'
 import Autocomplete from './Autocomplete'
 import type { AutocompleteOption } from './Autocomplete'
 import ClientFormModal from './ClientFormModal'
-import { company } from '../config/company'
+import { company, paymentMethodOptions } from '../config/company'
 import { db, uuid } from '../db/db'
 import type {
   ClientType,
@@ -20,8 +22,23 @@ import {
 } from '../lib/document'
 import { formatAmount } from '../lib/format'
 import { logInvoiceAction } from '../lib/history'
+import {
+  DRAFT_VERSION,
+  clearInvoiceDraft,
+  invoiceDraftKey,
+  isDraftWorthSaving,
+  readInvoiceDraft,
+  writeInvoiceDraft,
+} from '../lib/invoiceDraft'
+import type { InvoiceDraft } from '../lib/invoiceDraft'
 import { canCreateInvoice, canEditInvoice } from '../lib/permissions'
 import { nextInvoiceNumber } from '../lib/invoices'
+import {
+  CUSTOM_PAYMENT_METHOD_ID,
+  isPaymentDetailsLocked,
+  paymentMethodOption,
+  paymentMethodOptionId,
+} from '../lib/paymentMethods'
 import { FALLBACK_ROLE } from '../lib/roles'
 import { showToast } from '../lib/toast'
 import { computeTotals, toNumber } from '../lib/totals'
@@ -59,6 +76,39 @@ function newLine(): LineState {
   }
 }
 
+/**
+ * Valeurs d'un formulaire vierge (ou de la facture éditée). Sert à la fois
+ * d'état initial et de cible au bouton « Ignorer et repartir de zéro ».
+ */
+function initialFormValues(invoice?: Invoice) {
+  return {
+    documentType: invoice?.documentType ?? ('invoice' as DocumentType),
+    clientType: invoice?.clientType ?? ('registered' as ClientType),
+    clientId: invoice?.clientId ?? '',
+    walkinName: invoice?.walkinClient?.name ?? '',
+    walkinPhone: invoice?.walkinClient?.phone ?? '',
+    walkinNif: invoice?.walkinClient?.nif ?? '',
+    date: invoice?.date ?? todayISO(),
+    dueDate: invoice?.dueDate ?? '',
+    objectLabel: invoice?.objectLabel ?? '',
+    reference: invoice?.reference ?? '',
+    lines: (invoice && invoice.lines.length > 0
+      ? invoice.lines.map((line) => ({
+          key: uuid(),
+          productId: line.productId ?? '',
+          description: line.description,
+          quantity: String(line.quantity),
+          unitPrice: String(line.unitPrice),
+        }))
+      : [newLine()]) as LineState[],
+    discount: invoice && invoice.discount ? String(invoice.discount) : '',
+    vatRate: invoice?.vatRate ? String(invoice.vatRate) : '',
+    notes: invoice?.notes ?? '',
+    paymentMethod: invoice?.paymentMethod ?? company.defaultPaymentMethod,
+    paymentDetails: invoice?.paymentDetails ?? company.defaultPaymentDetails,
+  }
+}
+
 export default function InvoiceForm({ invoice }: Props) {
   const navigate = useNavigate()
   const userProfile = useAuthStore((state) => state.userProfile)
@@ -80,56 +130,193 @@ export default function InvoiceForm({ invoice }: Props) {
     return rows.filter((product) => !product.deletedAt)
   }, [])
 
+  const draftKey = invoiceDraftKey(invoice?.id)
+  // Lecture unique au montage : l'état démarre directement sur le brouillon
+  // restauré, sans passer par un formulaire vide (ticket 74).
+  const [restoredDraft, setRestoredDraft] = useState<InvoiceDraft | null>(() =>
+    readInvoiceDraft(window.localStorage, draftKey),
+  )
+  const initial = useMemo(() => initialFormValues(invoice), [invoice])
+
   const [documentType, setDocumentType] = useState<DocumentType>(
-    invoice?.documentType ?? 'invoice',
+    restoredDraft?.documentType ?? initial.documentType,
   )
   const [clientType, setClientType] = useState<ClientType>(
-    invoice?.clientType ?? 'registered',
+    restoredDraft?.clientType ?? initial.clientType,
   )
-  const [clientId, setClientId] = useState(invoice?.clientId ?? '')
-  const [walkinName, setWalkinName] = useState(invoice?.walkinClient?.name ?? '')
+  const [clientId, setClientId] = useState(
+    restoredDraft?.clientId ?? initial.clientId,
+  )
+  const [walkinName, setWalkinName] = useState(
+    restoredDraft?.walkinName ?? initial.walkinName,
+  )
   const [walkinPhone, setWalkinPhone] = useState(
-    invoice?.walkinClient?.phone ?? '',
+    restoredDraft?.walkinPhone ?? initial.walkinPhone,
   )
-  const [walkinNif, setWalkinNif] = useState(invoice?.walkinClient?.nif ?? '')
+  const [walkinNif, setWalkinNif] = useState(
+    restoredDraft?.walkinNif ?? initial.walkinNif,
+  )
   const [isClientFormOpen, setIsClientFormOpen] = useState(false)
-  const [date, setDate] = useState(invoice?.date ?? todayISO())
-  const [dueDate, setDueDate] = useState(invoice?.dueDate ?? '')
-  const [objectLabel, setObjectLabel] = useState(invoice?.objectLabel ?? '')
-  const [reference, setReference] = useState(invoice?.reference ?? '')
-  const [lines, setLines] = useState<LineState[]>(() =>
-    invoice && invoice.lines.length > 0
-      ? invoice.lines.map((line) => ({
-          key: uuid(),
-          productId: line.productId ?? '',
-          description: line.description,
-          quantity: String(line.quantity),
-          unitPrice: String(line.unitPrice),
-        }))
-      : [newLine()],
+  // La date est obligatoire : un brouillon sans date retombe sur celle du jour.
+  const [date, setDate] = useState(restoredDraft?.date || initial.date)
+  const [dueDate, setDueDate] = useState(
+    restoredDraft?.dueDate ?? initial.dueDate,
+  )
+  const [remindersEnabled, setRemindersEnabled] = useState(restoredDraft?.remindersEnabled ?? invoice?.remindersEnabled ?? Boolean(dueDate))
+  const [reminderOffsets, setReminderOffsets] = useState<number[]>(restoredDraft?.reminderOffsets ?? invoice?.reminderOffsets ?? [...reminderDays])
+  const [objectLabel, setObjectLabel] = useState(
+    restoredDraft?.objectLabel ?? initial.objectLabel,
+  )
+  const [reference, setReference] = useState(
+    restoredDraft?.reference ?? initial.reference,
+  )
+  const [lines, setLines] = useState<LineState[]>(
+    restoredDraft?.lines ?? initial.lines,
   )
   const [discountInput, setDiscountInput] = useState(
-    invoice && invoice.discount ? String(invoice.discount) : '',
+    restoredDraft?.discount ?? initial.discount,
   )
   // TVA vide par défaut : le document reste 100 % HT tant qu'aucun taux
   // n'est saisi (plus de 19 % imposé).
   const [vatRateInput, setVatRateInput] = useState(
-    invoice?.vatRate ? String(invoice.vatRate) : '',
+    restoredDraft?.vatRate ?? initial.vatRate,
   )
-  const [notes, setNotes] = useState(invoice?.notes ?? '')
+  const [notes, setNotes] = useState(restoredDraft?.notes ?? initial.notes)
   const [paymentMethod, setPaymentMethod] = useState(
-    invoice?.paymentMethod ?? company.defaultPaymentMethod,
+    restoredDraft?.paymentMethod || initial.paymentMethod,
   )
   const [paymentDetails, setPaymentDetails] = useState(
-    invoice?.paymentDetails ?? company.defaultPaymentDetails,
+    restoredDraft?.paymentDetails || initial.paymentDetails,
+  )
+  // Le libellé enregistré est traduit en option ; un ancien libellé libre
+  // retombe sur « Autre (saisie libre) » (ticket 75).
+  const [paymentMethodId, setPaymentMethodId] = useState(() =>
+    paymentMethodOptionId(restoredDraft?.paymentMethod ?? initial.paymentMethod),
+  )
+  const [detailsLocked, setDetailsLocked] = useState(() =>
+    isPaymentDetailsLocked(
+      paymentMethodOptionId(
+        restoredDraft?.paymentMethod ?? initial.paymentMethod,
+      ),
+    ),
   )
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+
 
   const totals = useMemo(
     () => computeTotals(lines, discountInput, vatRateInput),
     [lines, discountInput, vatRateInput],
   )
+
+  /** Vrai tant que le brouillon courant n'a pas été enregistré en base. */
+  const unsavedRef = useRef(false)
+  // Le brouillon est lu au montage : si le composant était réutilisé pour une
+  // autre facture, on n'écrit surtout pas l'état courant sous la nouvelle clé.
+  const mountedKeyRef = useRef(draftKey)
+
+  // Sérialisation à chaque modification (ticket 74). `savedAt` est calculé ici
+  // pour ne pas relancer l'effet à chaque rendu.
+  const draft = useMemo<InvoiceDraft>(
+    () => ({
+      version: DRAFT_VERSION,
+      savedAt: '',
+      documentType,
+      clientType,
+      clientId,
+      walkinName,
+      walkinPhone,
+      walkinNif,
+      date,
+      dueDate,
+      remindersEnabled,
+      reminderOffsets,
+      objectLabel,
+      reference,
+      lines,
+      discount: discountInput,
+      vatRate: vatRateInput,
+      notes,
+      paymentMethod,
+      paymentDetails,
+    }),
+    [
+      documentType,
+      clientType,
+      clientId,
+      walkinName,
+      walkinPhone,
+      walkinNif,
+      date,
+      dueDate,
+      remindersEnabled,
+      reminderOffsets,
+      objectLabel,
+      reference,
+      lines,
+      discountInput,
+      vatRateInput,
+      notes,
+      paymentMethod,
+      paymentDetails,
+    ],
+  )
+
+  useEffect(() => {
+    if (mountedKeyRef.current !== draftKey) return
+
+    const payload: InvoiceDraft = { ...draft, savedAt: new Date().toISOString() }
+
+    if (!isDraftWorthSaving(payload)) {
+      // Formulaire vierge : rien à conserver, et pas de bandeau à la visite
+      // suivante.
+      clearInvoiceDraft(window.localStorage, draftKey)
+      unsavedRef.current = false
+      return
+    }
+
+    writeInvoiceDraft(window.localStorage, draftKey, payload)
+    unsavedRef.current = true
+  }, [draft, draftKey])
+
+  // Avertit avant un rafraîchissement ou une fermeture tant que le brouillon
+  // n'est pas enregistré. Les navigateurs imposent leur propre message.
+  useEffect(() => {
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      if (!unsavedRef.current) return
+      event.preventDefault()
+      event.returnValue = ''
+    }
+
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+  }, [])
+
+  /** « Ignorer et repartir de zéro » : purge le brouillon et le formulaire. */
+  function discardDraft() {
+    clearInvoiceDraft(window.localStorage, draftKey)
+    unsavedRef.current = false
+    setRestoredDraft(null)
+    setDocumentType(initial.documentType)
+    setClientType(initial.clientType)
+    setClientId(initial.clientId)
+    setWalkinName(initial.walkinName)
+    setWalkinPhone(initial.walkinPhone)
+    setWalkinNif(initial.walkinNif)
+    setDate(initial.date)
+    setDueDate(initial.dueDate)
+    setRemindersEnabled(invoice?.remindersEnabled ?? Boolean(initial.dueDate))
+    setReminderOffsets(invoice?.reminderOffsets ?? [...reminderDays])
+    setObjectLabel(initial.objectLabel)
+    setReference(initial.reference)
+    setLines(initial.lines)
+    setDiscountInput(initial.discount)
+    setVatRateInput(initial.vatRate)
+    setNotes(initial.notes)
+    setPaymentMethod(initial.paymentMethod)
+    setPaymentDetails(initial.paymentDetails)
+    setPaymentMethodId(paymentMethodOptionId(initial.paymentMethod))
+    setDetailsLocked(isPaymentDetailsLocked(paymentMethodOptionId(initial.paymentMethod)))
+  }
 
   const clientOptions: AutocompleteOption[] = useMemo(() => {
     const options = (clients ?? []).flatMap((client) =>
@@ -160,6 +347,23 @@ export default function InvoiceForm({ invoice }: Props) {
     (product) => (product.id ? [{ id: product.id, label: product.name }] : []),
   )
 
+  /**
+   * Changer de moyen de paiement préremplit le numéro et verrouille le champ
+   * quand l'option le fournit (ticket 75).
+   */
+  function handlePaymentMethodChange(id: string) {
+    const option = paymentMethodOption(id)
+    setPaymentMethodId(id)
+    if (!option) return
+
+    // Saisie libre : le libellé redevient un champ texte (on garde le texte
+    // courant pour ne pas laisser la facture sans moyen de paiement), le
+    // numéro aussi.
+    if (id !== CUSTOM_PAYMENT_METHOD_ID) setPaymentMethod(option.label)
+    setPaymentDetails(option.details)
+    setDetailsLocked(isPaymentDetailsLocked(id))
+  }
+
   function updateLine(key: string, changes: Partial<LineState>) {
     setLines((previous) =>
       previous.map((line) => (line.key === key ? { ...line, ...changes } : line)),
@@ -182,7 +386,11 @@ export default function InvoiceForm({ invoice }: Props) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setError(null)
+
+    if (dueDate && remindersEnabled && reminderOffsets.length === 0) {
+      showToast({ type: 'error', message: 'Sélectionnez au moins un délai ou désactivez les rappels.' })
+      return
+    }
 
     if (!allowed) {
       showToast({ type: 'error', message: 'Action non autorisée' })
@@ -200,32 +408,54 @@ export default function InvoiceForm({ invoice }: Props) {
         : undefined)
 
     if (clientType === 'registered' && !registeredClient?.id) {
-      setError('Sélectionnez un client.')
+      showToast({ type: 'error', message: 'Sélectionnez un client.' })
       return
     }
 
     if (clientType === 'walkin' && !walkinName.trim()) {
-      setError('Renseignez le nom du client de circonstance.')
+      showToast({
+        type: 'error',
+        message: 'Renseignez le nom du client de circonstance.',
+      })
       return
     }
 
     if (!objectLabel.trim()) {
-      setError('Renseignez l’objet de la facture.')
+      showToast({ type: 'error', message: 'Renseignez l’objet de la facture.' })
       return
     }
 
     if (lines.length === 0) {
-      setError('Ajoutez au moins une ligne.')
+      showToast({ type: 'error', message: 'Ajoutez au moins une ligne.' })
       return
     }
 
-    const hasInvalidLine = lines.some(
-      (line) => !line.description.trim() || !(toNumber(line.quantity) > 0),
+    // La description est facultative : une ligne peut ne porter qu’un montant
+    // (elle s’imprime alors avec « — »). Seule la quantité doit être positive.
+    const invalidQuantity = lines.findIndex(
+      (line) => !(toNumber(line.quantity) > 0),
     )
-    if (hasInvalidLine) {
-      setError(
-        'Chaque ligne doit avoir une description et une quantité supérieure à 0.',
-      )
+    if (invalidQuantity >= 0) {
+      showToast({
+        type: 'error',
+        message: `Ligne ${invalidQuantity + 1} : la quantité doit être supérieure à 0.`,
+      })
+      return
+    }
+
+    // Une ligne totalement vide (ni désignation, ni produit, ni montant) est
+    // une ligne ajoutée par erreur : on la refuse plutôt que d'imprimer un 0.
+    const emptyLine = lines.findIndex(
+      (line) =>
+        !line.description.trim() &&
+        !line.productId &&
+        !(toNumber(line.unitPrice) > 0),
+    )
+    if (emptyLine >= 0) {
+      showToast({
+        type: 'error',
+        message: `Ligne ${emptyLine + 1} : renseignez une description ou un montant.`,
+      })
       return
     }
 
@@ -261,6 +491,7 @@ export default function InvoiceForm({ invoice }: Props) {
         reference: reference.trim() || undefined,
         date,
         dueDate: dueDate || undefined,
+        ...reminderSettings(dueDate, remindersEnabled, reminderOffsets),
         lines: invoiceLines,
         subtotal: totals.subtotal,
         discount: totals.discount,
@@ -281,6 +512,9 @@ export default function InvoiceForm({ invoice }: Props) {
           status: invoice.status,
         }
         await db.invoices.put(updated)
+        // Enregistré : le brouillon local n'a plus de raison d'être.
+        clearInvoiceDraft(window.localStorage, draftKey)
+        unsavedRef.current = false
         const changes = diffInvoice(invoice, updated)
         if (Object.keys(changes).length > 0) {
           await logInvoiceAction(invoice.id, 'updated', changes)
@@ -296,11 +530,17 @@ export default function InvoiceForm({ invoice }: Props) {
           createdAt: now,
         }
         await db.invoices.put(created)
+        clearInvoiceDraft(window.localStorage, draftKey)
+        unsavedRef.current = false
         if (created.id) await logInvoiceAction(created.id, 'created')
         navigate('/invoices')
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Enregistrement impossible.')
+      showToast({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Enregistrement impossible.',
+      })
     } finally {
       setSaving(false)
     }
@@ -368,7 +608,18 @@ export default function InvoiceForm({ invoice }: Props) {
         </div>
       </div>
 
-      {error && <p className="text-sm text-brand-red">{error}</p>}
+      {restoredDraft && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-brand-black">
+          <span>Un brouillon non enregistré a été restauré.</span>
+          <button
+            type="button"
+            onClick={discardDraft}
+            className="font-semibold text-brand-red hover:underline"
+          >
+            Ignorer et repartir de zéro
+          </button>
+        </div>
+      )}
 
       <section className="rounded border border-gray-200 bg-brand-white p-4">
         <h2 className="mb-4 text-xs font-semibold uppercase tracking-wide text-brand-black">
@@ -424,12 +675,29 @@ export default function InvoiceForm({ invoice }: Props) {
               id="invoice-due-date"
               type="date"
               value={dueDate}
-              onChange={(event) => setDueDate(event.target.value)}
+              onChange={(event) => {
+                const next = event.target.value
+                if (!dueDate || !next) setRemindersEnabled(Boolean(next))
+                setDueDate(next)
+              }}
               className={inputClass}
             />
             <p className="mt-1 text-xs text-gray-500">
               {dueDate ? `Sur le document : ${formatShortDate(dueDate)}` : '—'}
             </p>
+            {dueDate && <fieldset className="mt-3 space-y-2 text-sm">
+              <legend className="sr-only">Rappels</legend>
+              <label><input type="checkbox" checked={remindersEnabled} onChange={e => setRemindersEnabled(e.target.checked)} /> M'envoyer un rappel avant/après l'échéance</label>
+              {remindersEnabled && <>
+                <div className="flex gap-3">{reminderDays.map(day => <label key={day}>
+                  <input type="checkbox" checked={reminderOffsets.includes(day)} onChange={e => {
+                    const checked = e.target.checked
+                    setReminderOffsets(days => checked ? [...days, day] : days.filter(d => d !== day))
+                  }} /> {reminderLabel(day)}
+                </label>)}</div>
+                <p className="text-xs text-gray-500">Vous recevrez une notification dans l'application et sur votre navigateur à ces dates.</p>
+              </>}
+            </fieldset>}
           </div>
           <div className="min-w-56 flex-1">
             <label
@@ -692,23 +960,42 @@ export default function InvoiceForm({ invoice }: Props) {
                 </label>
                 <select
                   id="invoice-payment-method"
-                  value={paymentMethod}
-                  onChange={(event) => setPaymentMethod(event.target.value)}
+                  value={paymentMethodId}
+                  onChange={(event) =>
+                    handlePaymentMethodChange(event.target.value)
+                  }
                   className={`${inputClass} w-full`}
                 >
-                  {Array.from(
-                    new Set(
-                      [...company.paymentMethods, paymentMethod].filter(
-                        (method) => method && method.trim(),
-                      ),
-                    ),
-                  ).map((method) => (
-                    <option key={method} value={method}>
-                      {method}
+                  {paymentMethodOptions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
                     </option>
                   ))}
                 </select>
+                <p className="mt-1 text-xs text-gray-500">
+                  Le numéro est prérempli automatiquement. Cliquez sur
+                  « Modifier » pour le changer au cas par cas.
+                </p>
               </div>
+
+              {paymentMethodId === CUSTOM_PAYMENT_METHOD_ID && (
+                <div className="min-w-56 flex-1">
+                  <label
+                    htmlFor="invoice-payment-label"
+                    className="mb-1 block text-sm font-medium text-brand-black"
+                  >
+                    Libellé
+                  </label>
+                  <input
+                    id="invoice-payment-label"
+                    value={paymentMethod}
+                    onChange={(event) => setPaymentMethod(event.target.value)}
+                    placeholder="Par Western Union"
+                    className={`${inputClass} w-full`}
+                  />
+                </div>
+              )}
+
               <div>
                 <label
                   htmlFor="invoice-payment-details"
@@ -716,13 +1003,29 @@ export default function InvoiceForm({ invoice }: Props) {
                 >
                   Détails
                 </label>
-                <input
-                  id="invoice-payment-details"
-                  value={paymentDetails}
-                  onChange={(event) => setPaymentDetails(event.target.value)}
-                  placeholder="72727208"
-                  className={inputClass}
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    id="invoice-payment-details"
+                    value={paymentDetails}
+                    onChange={(event) => setPaymentDetails(event.target.value)}
+                    readOnly={detailsLocked}
+                    placeholder={detailsLocked ? '' : 'Numéro ou mention'}
+                    className={`${inputClass} ${
+                      detailsLocked ? 'bg-brand-gray text-gray-600' : ''
+                    }`}
+                  />
+                  {detailsLocked && (
+                    <button
+                      type="button"
+                      onClick={() => setDetailsLocked(false)}
+                      title="Modifier le numéro"
+                      aria-label="Modifier le numéro"
+                      className="rounded border border-gray-300 p-1.5 text-brand-black hover:bg-brand-gray"
+                    >
+                      <Pencil size={14} />
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>

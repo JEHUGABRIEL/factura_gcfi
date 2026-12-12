@@ -1,5 +1,9 @@
 import { requireSuperadmin } from '../_shared/auth.ts'
 import { errorResponse, HttpError, json, preflight } from '../_shared/http.ts'
+import {
+  logSecurityEvent,
+  recordSecurityEvent,
+} from '../_shared/security.ts'
 
 type CreateUserBody = {
   email?: unknown
@@ -59,7 +63,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { admin } = await requireSuperadmin(req)
+    const { admin, user } = await requireSuperadmin(req)
     const body = (await req.json().catch(() => null)) as CreateUserBody | null
 
     if (!body) {
@@ -122,6 +126,24 @@ Deno.serve(async (req) => {
       throw new HttpError(
         500,
         `Profil non enregistré : ${profileError.message}`,
+      )
+    }
+
+    const event = {
+      type: 'user_created' as const,
+      severity: 'info' as const,
+      actorId: user.id,
+      actorEmail: user.email,
+      subject: email,
+      details: { role, targetId: data.user.id },
+    }
+    logSecurityEvent(event)
+    try {
+      await recordSecurityEvent(admin, event)
+    } catch (error) {
+      console.error(
+        'security_event_user_created_failed:',
+        error instanceof Error ? error.message : error,
       )
     }
 

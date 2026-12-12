@@ -1,12 +1,29 @@
-import { useEffect, useState } from 'react'
+import ReminderList from './ReminderList'
+import PushSettings from './PushSettings'
+import { useReminders } from '../hooks/useReminders'
+import { useEffect, useRef, useState } from 'react'
 import type { ComponentType } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Menu, X } from 'lucide-react'
+import {
+  Bell,
+  FileText,
+  LayoutDashboard,
+  Menu,
+  Package,
+  ShieldCheck,
+  UserCog,
+  Users,
+  X,
+} from 'lucide-react'
 import HistoryIcon from './HistoryIcon'
 import { db } from '../db/db'
 import { useSyncStatus } from '../hooks/useSyncStatus'
-import { canManageUsers, canViewActivityLog } from '../lib/permissions'
+import {
+  canManageUsers,
+  canViewActivityLog,
+  canViewApprovals,
+} from '../lib/permissions'
 import { ROLE_BADGE_CLASS, ROLE_LABELS } from '../lib/roles'
 import { syncPending } from '../lib/sync'
 import { subscribeToToasts } from '../lib/toast'
@@ -19,29 +36,41 @@ const baseNavigation: {
   end?: boolean
   icon?: ComponentType<{ className?: string }>
 }[] = [
-  { to: '/', label: 'Tableau de bord', end: true },
-  { to: '/invoices', label: 'Factures' },
-  { to: '/clients', label: 'Clients' },
-  { to: '/products', label: 'Produits' },
+  { to: '/', label: 'Tableau de bord', end: true, icon: LayoutDashboard },
+  { to: '/invoices', label: 'Factures', icon: FileText },
+  { to: '/reminders', label: 'Rappels', icon: Bell },
+  { to: '/clients', label: 'Clients', icon: Users },
+  { to: '/products', label: 'Produits', icon: Package },
   {
     to: '/activity',
     label: "Journal d'activité",
     icon: HistoryIcon,
+  },
+  {
+    to: '/security',
+    label: 'Sécurité',
+    icon: ShieldCheck,
   },
 ]
 
 export default function Layout() {
   const signOut = useAuthStore((state) => state.signOut)
   const userProfile = useAuthStore((state) => state.userProfile)
+  const drawer = useRef<HTMLDialogElement>(null)
+  const { items, markRead } = useReminders()
+  const unread = items.filter(r => r.offset <= 2 && !r.read)
   const online = useSyncStatus()
   const location = useLocation()
   const role = userProfile && !userProfile.disabled ? userProfile.role : null
 
-  const navigation = baseNavigation.filter(
-    (item) => item.to !== '/activity' || canViewActivityLog(role),
-  )
+  const navigation = baseNavigation.filter((item) => {
+    if (item.to === '/activity' || item.to === '/security') {
+      return canViewActivityLog(role)
+    }
+    return true
+  })
   if (canManageUsers(role)) {
-    navigation.push({ to: '/users', label: 'Utilisateurs' })
+    navigation.push({ to: '/users', label: 'Utilisateurs', icon: UserCog })
   }
 
   const [isSyncing, setIsSyncing] = useState(false)
@@ -52,15 +81,28 @@ export default function Layout() {
   const [openPath, setOpenPath] = useState<string | null>(null)
   const sidebarOpen = openPath === location.pathname
 
+  // Demandes d'approbation en attente (ticket 73.E) : compteur local, mis à
+  // jour dès qu'une facture est soumise ou décidée sur cet appareil.
+  const approvalsCount = useLiveQuery(
+    () =>
+      db.invoices
+        .where('status')
+        .equals('pending_approval')
+        .filter((invoice) => !invoice.deletedAt)
+        .count(),
+    [],
+  )
+
   const pendingCount = useLiveQuery(async () => {
-    const [clients, products, invoices, history] = await Promise.all([
+    const [clients, products, invoices, history, reads] = await Promise.all([
       db.clients.where('syncStatus').equals('pending').count(),
       db.products.where('syncStatus').equals('pending').count(),
       db.invoices.where('syncStatus').equals('pending').count(),
       db.invoice_history.where('syncStatus').equals('pending').count(),
+      db.reminder_reads.where('userId').equals(userProfile?.id ?? '').filter(r => r.syncStatus === 'pending').count(),
     ])
-    return clients + products + invoices + history
-  }, [])
+    return clients + products + invoices + history + reads
+  }, [userProfile?.id])
 
   useEffect(() => {
     if (!toast) return
@@ -138,18 +180,36 @@ export default function Layout() {
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between px-6 py-6">
-          <span className="text-lg font-bold tracking-wide text-brand-red">
+        <div className="flex items-center justify-between gap-2 px-6 py-6">
+          <span className="font-header text-lg font-bold tracking-wide text-brand-red">
             FACTURA GCFI-TELECOM
           </span>
-          <button
-            type="button"
-            onClick={() => setOpenPath(null)}
-            aria-label="Fermer le menu"
-            className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white lg:hidden"
-          >
-            <X aria-hidden="true" className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-1">
+            {canViewApprovals(role) && (
+              <Link
+                to="/approvals"
+                onClick={() => setOpenPath(null)}
+                aria-label={`Demandes d’approbation, ${approvalsCount ?? 0} en attente`}
+                title="Demandes d’approbation"
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded text-white/80 hover:bg-white/10 hover:text-white"
+              >
+                <Bell aria-hidden="true" className="h-5 w-5" />
+                {(approvalsCount ?? 0) > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 min-w-[1.15rem] rounded-full bg-brand-red px-1 text-center text-[10px] font-bold leading-4 text-white">
+                    {(approvalsCount ?? 0) > 9 ? '9+' : approvalsCount}
+                  </span>
+                )}
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => setOpenPath(null)}
+              aria-label="Fermer le menu"
+              className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white lg:hidden"
+            >
+              <X aria-hidden="true" className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         <nav className="flex flex-col gap-1 px-2">
@@ -188,7 +248,11 @@ export default function Layout() {
                 >
                   {ROLE_LABELS[userProfile.role]}
                 </span>
+                <button aria-label={`Rappels, ${unread.length} non lus`} title="Rappels" onClick={() => drawer.current?.showModal()} className="flex items-center gap-1">
+                  <Bell size={18} aria-hidden="true" />{unread.length}
+                </button>
               </div>
+              {role && <PushSettings key={userProfile.id} userId={userProfile.id} />}
             </div>
           )}
 
@@ -226,10 +290,24 @@ export default function Layout() {
           >
             Déconnexion
           </button>
+
+          {/* Version déployée : identifie le build servi en production. */}
+          <p
+            className="mt-3 border-t border-white/10 px-1 pt-3 text-xs text-gray-500"
+            title={import.meta.env.VITE_COMMIT_SHA || 'dev'}
+          >
+            v0.2.0 — {(import.meta.env.VITE_COMMIT_SHA || 'dev').slice(0, 7)}
+          </p>
         </div>
       </aside>
 
       <main className="flex-1 overflow-auto bg-[#FAFAFA] p-4 pt-20 sm:p-6 sm:pt-20 lg:p-8">
+        <dialog ref={drawer} aria-label="Rappels non lus" className="fixed inset-y-0 left-auto right-0 m-0 ml-auto h-full max-h-full w-full max-w-md overflow-auto p-5 backdrop:bg-black/40">
+          <div className="flex justify-between"><h2 className="text-xl font-bold">Rappels non lus</h2>
+            <button title="Fermer" aria-label="Fermer" onClick={() => drawer.current?.close()}><X /></button></div>
+          <ReminderList rows={unread} markRead={markRead} close={() => drawer.current?.close()} />
+          <Link to="/reminders" className="underline" onClick={() => drawer.current?.close()}>Tous les rappels</Link>
+        </dialog>
         <Outlet />
       </main>
 

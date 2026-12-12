@@ -1,3 +1,4 @@
+import { reminderSettings } from './reminders'
 import { db } from '../db/db'
 import type { Client, Invoice, Product } from '../db/db'
 
@@ -95,6 +96,7 @@ export async function restoreBackup(text: string): Promise<RestoreCounts> {
       await db.invoices.bulkPut(
         invoices.map((invoice) => ({
           ...invoice,
+          ...reminderSettings(invoice.dueDate, invoice.remindersEnabled, invoice.reminderOffsets),
           syncStatus: 'pending' as const,
         })),
       )

@@ -1,6 +1,11 @@
 import { create } from 'zustand'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
+import {
+  EMAIL_NOT_CONFIRMED_MESSAGE,
+  isEmailConfirmed,
+  isEmailNotConfirmedError,
+} from '../lib/authSecurity'
 import { FALLBACK_ROLE, parseRole } from '../lib/roles'
 import type { UserProfile, UserRole } from '../lib/roles'
 import {
@@ -141,7 +146,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   setSession: async (session) => {
-    if (!session) {
+    if (!session || !isEmailConfirmed(session.user)) {
+      if (session) {
+        await supabase.auth.signOut().catch(() => undefined)
+      }
       set({
         session: null,
         userProfile: null,
@@ -206,11 +214,20 @@ export const useAuthStore = create<AuthState>((set) => ({
       return
     }
 
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     })
-    if (error) throw error
+    if (error) {
+      if (isEmailNotConfirmedError(error)) {
+        throw new Error(EMAIL_NOT_CONFIRMED_MESSAGE)
+      }
+      throw error
+    }
+    if (!isEmailConfirmed(data.user)) {
+      await supabase.auth.signOut().catch(() => undefined)
+      throw new Error(EMAIL_NOT_CONFIRMED_MESSAGE)
+    }
   },
 
   signOut: async () => {

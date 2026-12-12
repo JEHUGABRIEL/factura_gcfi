@@ -1,3 +1,4 @@
+import { reminderSettings } from '../lib/reminders.ts'
 import Dexie from 'dexie'
 import type { Table } from 'dexie'
 
@@ -55,6 +56,8 @@ export type InvoiceHistoryAction =
   | 'converted'
   | 'duplicated'
   | 'deleted'
+  /** Fusion de fiches clients (ticket 76) : `mergedFrom` / `mergedTo`. */
+  | 'client_merged'
 
 export interface InvoiceHistory {
   /** Clé auto-incrémentée locale (jamais transmise au serveur). */
@@ -75,7 +78,36 @@ export interface InvoiceHistory {
   syncStatus: SyncStatus
 }
 
+/**
+ * Statuts d'une facture. Les trois premiers du circuit de validation
+ * (ticket 73) ne sont pas dans l'ordre alphabétique : ils suivent le
+ * déroulé brouillon → en attente → approuvée / rejetée → envoyée.
+ */
+export type InvoiceStatus =
+  | 'draft'
+  | 'pending_approval'
+  | 'approved'
+  | 'rejected'
+  | 'sent'
+  | 'paid'
+  | 'partial'
+  | 'cancelled'
+  | 'converted'
+
+export interface ReminderRead {
+  id: string
+  invoiceId: string
+  offset: number
+  readAt: string
+  userId: string
+  syncStatus: SyncStatus
+}
+
 export interface Invoice {
+  /** Étapes locales à confirmer dans l’ordre lors de la synchronisation. */
+  pendingStatusWrites?: Omit<Invoice, 'pendingStatusWrites'>[]
+  transitionFrom?: InvoiceStatus
+  transitionUserId?: string
   id?: string
   /** Numéro GCFI : `N°<compteur>/<JJMM>/<AA>-GCFI`. */
   number: string
@@ -92,6 +124,9 @@ export interface Invoice {
   reference?: string
   date: string
   dueDate?: string
+  remindersEnabled: boolean
+  reminderOffsets?: number[]
+  remindersSent?: { offset: number; sentAt: string; channel: 'in-app' | 'push' }[]
   lines: InvoiceLine[]
   subtotal: number
   discount: number
@@ -100,7 +135,25 @@ export interface Invoice {
   vatAmount: number
   total: number
   /** `converted` : proforma transformée en facture définitive. */
-  status: 'draft' | 'sent' | 'paid' | 'partial' | 'cancelled' | 'converted'
+  status: InvoiceStatus
+  /**
+   * Circuit de validation (ticket 73). Tous facultatifs : `undefined` signifie
+   * que l'étape n'a jamais été franchie, ce qui distingue une facture créée
+   * avant le circuit d'une facture dont la décision aurait été effacée.
+   * Les valeurs `*By` sont des identifiants de profil (uuid) ; le nom reste
+   * dans le journal des actions.
+   */
+  approvalRequestedAt?: string
+  approvalRequestedBy?: string
+  approvedAt?: string
+  approvedBy?: string
+  /** Motif affiché au demandeur quand la facture est rejetée. */
+  rejectionReason?: string
+  /** Émission vers le client, après approbation. */
+  sentAt?: string
+  sentBy?: string
+  /** Moyen d'envoi (`email`, `whatsapp`, `print`…), volontairement libre. */
+  sentChannel?: string
   /** Bloc « NB : » facultatif. */
   notes?: string
   /** Ex. « Par orange money », « Par virement bancaire BGFI ». */
@@ -123,6 +176,7 @@ export interface Invoice {
 export const DB_NAME = 'factura-rca'
 
 export class FacturaDB extends Dexie {
+  declare reminder_reads: Table<ReminderRead, string>
   declare clients: Table<Client, string>
   declare products: Table<Product, string>
   declare invoices: Table<Invoice, string>
@@ -200,6 +254,25 @@ export class FacturaDB extends Dexie {
             if (!entry.remoteId) entry.remoteId = uuid()
           }),
       )
+
+    // v6 : circuit de validation (ticket 73). Aucune donnée n'est réécrite :
+    // les colonnes `approval*` et `sent*` sont facultatives, donc une facture
+    // existante se retrouve simplement hors circuit (toutes à `undefined`) et
+    // garde son statut actuel. Le schéma est redéclaré à l'identique pour que
+    // Dexie enregistre la nouvelle version sans toucher aux index.
+    this.version(6).stores({
+      clients: 'id, name, phone, createdAt, syncStatus, deletedAt',
+      products: 'id, name, createdAt, syncStatus, deletedAt',
+      invoices:
+        'id, number, clientId, documentType, date, status, createdAt, syncStatus, deletedAt',
+      invoice_history: '++id, &remoteId, invoiceId, timestamp, syncStatus',
+    })
+    this.version(7).stores({}).upgrade(tx =>
+      tx.table<Invoice>('invoices').toCollection().modify(invoice => {
+        Object.assign(invoice, reminderSettings(invoice.dueDate, invoice.remindersEnabled, invoice.reminderOffsets))
+      }),
+    )
+    this.version(8).stores({ reminder_reads: 'id, userId, syncStatus' })
   }
 }
 

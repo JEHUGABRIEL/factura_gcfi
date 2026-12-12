@@ -52,12 +52,18 @@ export default function ResetPassword() {
             Lien invalide ou expiré
           </h1>
           <p className="mt-2 text-sm text-gray-600">
-            Ce lien de réinitialisation n&apos;est plus valide. Demandez-en un
-            nouveau à votre administrateur.
+            Ce lien de réinitialisation n&apos;est plus valide. Demandez un
+            nouveau lien depuis la page de connexion.
           </p>
           <Link
-            to="/login"
+            to="/forgot-password"
             className="mt-6 block rounded bg-brand-red p-3 text-center font-semibold text-white hover:opacity-90"
+          >
+            Demander un nouveau lien
+          </Link>
+          <Link
+            to="/login"
+            className="mt-3 block text-center text-sm font-medium text-brand-red hover:underline"
           >
             Retour à la connexion
           </Link>

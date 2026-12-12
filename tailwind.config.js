@@ -12,7 +12,8 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        sans: ['Montserrat Variable', 'Montserrat', 'system-ui', 'sans-serif'],
+        header: ['Inter Variable', 'Inter', 'system-ui', 'sans-serif'],
       },
     },
   },

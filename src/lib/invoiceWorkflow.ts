@@ -1,0 +1,88 @@
+import { db } from '../db/db'
+import type { Invoice } from '../db/db'
+import { notifyApproval } from './approvalNotify'
+import { useAuthStore } from '../store/auth'
+
+/** Identifiant du profil connecté, écrit dans les champs `*By` du circuit. */
+function currentUserId(): string | undefined {
+  const { userProfile, session } = useAuthStore.getState()
+  return userProfile?.id ?? session?.user.id
+}
+
+export async function stageInvoiceTransition(invoice: Invoice, patch: Partial<Invoice>) {
+  if (!invoice.id || !patch.status) throw new Error('Transition incomplète.')
+  const invoiceId = invoice.id
+  const userId = useAuthStore.getState().session?.user.id
+  if (!userId) throw new Error('Session requise pour modifier le statut.')
+  await db.transaction('rw', db.invoices, async () => {
+    const current = await db.invoices.get(invoiceId)
+    if (!current || current.status !== invoice.status || current.deletedAt) {
+      throw new Error('La facture a changé. Rechargez sa fiche.')
+    }
+    // Une soumission et une décision hors ligne doivent parvenir séparément
+    // au serveur, même si elles précèdent toutes deux la prochaine synchro.
+    const { pendingStatusWrites = [], ...snapshot } = current
+    await db.invoices.update(invoiceId, {
+      ...patch, updatedAt: new Date().toISOString(), syncStatus: 'pending',
+      transitionFrom: current.status, transitionUserId: userId,
+      pendingStatusWrites: current.syncStatus === 'pending'
+        ? [...pendingStatusWrites, snapshot] : [],
+    })
+  })
+}
+
+/** Brouillon → en attente d'approbation. */
+export async function submitForApproval(invoice: Invoice): Promise<void> {
+  const now = new Date().toISOString()
+  await stageInvoiceTransition(
+    invoice,
+    {
+      status: 'pending_approval',
+      approvalRequestedAt: now,
+      approvalRequestedBy: currentUserId(),
+      // Une ancienne décision ne doit pas rester attachée à la facture.
+      approvedAt: undefined,
+      approvedBy: undefined,
+      rejectionReason: undefined,
+    },
+  )
+
+  if (invoice.id) void notifyApproval(invoice.id, 'submitted')
+}
+
+/** En attente → approuvée : la facture pourra être envoyée puis signée. */
+export async function approveInvoice(invoice: Invoice): Promise<void> {
+  const now = new Date().toISOString()
+  await stageInvoiceTransition(
+    invoice,
+    {
+      status: 'approved',
+      approvedAt: now,
+      approvedBy: currentUserId(),
+      rejectionReason: undefined,
+    },
+  )
+
+  if (invoice.id) void notifyApproval(invoice.id, 'approved')
+}
+
+/** En attente → rejetée, avec le motif affiché au demandeur. */
+export async function rejectInvoice(
+  invoice: Invoice,
+  reason: string,
+): Promise<void> {
+  const trimmed = reason.trim()
+  if (!trimmed) throw new Error('Le motif du rejet est obligatoire.')
+
+  await stageInvoiceTransition(
+    invoice,
+    {
+      status: 'rejected',
+      rejectionReason: trimmed,
+      approvedAt: undefined,
+      approvedBy: undefined,
+    },
+  )
+
+  if (invoice.id) void notifyApproval(invoice.id, 'rejected')
+}

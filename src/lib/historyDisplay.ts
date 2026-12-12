@@ -10,6 +10,7 @@ export const ACTION_LABELS: Record<InvoiceHistoryAction, string> = {
   converted: 'Convertie en facture',
   duplicated: 'Dupliquée',
   deleted: 'Supprimée',
+  client_merged: 'Client fusionné',
 }
 
 export const FIELD_LABELS: Record<string, string> = {
@@ -129,6 +130,10 @@ export function describeChanges(
     const targetId = referenceId(changes, 'toInvoiceId')
     const target = targetId ? invoiceById.get(targetId) : undefined
     return target ? `Vers ${target.number}` : '—'
+  }
+
+  if (entry.action === 'client_merged') {
+    return 'Fiche client fusionnée'
   }
 
   if (entry.action === 'created') {

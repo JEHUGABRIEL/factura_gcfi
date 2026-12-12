@@ -1,6 +1,10 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { requireSuperadmin } from '../_shared/auth.ts'
 import { errorResponse, HttpError, json, preflight } from '../_shared/http.ts'
+import {
+  logSecurityEvent,
+  recordSecurityEvent,
+} from '../_shared/security.ts'
 
 type ManageUserBody = {
   action?: unknown
@@ -45,7 +49,7 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { admin } = await requireSuperadmin(req)
+    const { admin, user } = await requireSuperadmin(req)
     const body = (await req.json().catch(() => null)) as ManageUserBody | null
 
     if (!body) {
@@ -101,6 +105,28 @@ Deno.serve(async (req) => {
         throw new HttpError(
           500,
           `Rôle non enregistré : ${updateError.message}`,
+        )
+      }
+
+      const event = {
+        type: 'user_managed' as const,
+        severity: 'info' as const,
+        actorId: user.id,
+        actorEmail: user.email,
+        subject: userId,
+        details: {
+          action: 'set_role',
+          previousRole: target.role,
+          role: body.role,
+        },
+      }
+      logSecurityEvent(event)
+      try {
+        await recordSecurityEvent(admin, event)
+      } catch (error) {
+        console.error(
+          'security_event_user_managed_failed:',
+          error instanceof Error ? error.message : error,
         )
       }
 
@@ -161,6 +187,28 @@ Deno.serve(async (req) => {
         throw new HttpError(
           500,
           `Mise à jour du compte Auth impossible : ${authError.message}`,
+        )
+      }
+
+      const event = {
+        type: 'user_managed' as const,
+        severity: 'info' as const,
+        actorId: user.id,
+        actorEmail: user.email,
+        subject: userId,
+        details: {
+          action: 'set_disabled',
+          previousDisabled: target.disabled === true,
+          disabled,
+        },
+      }
+      logSecurityEvent(event)
+      try {
+        await recordSecurityEvent(admin, event)
+      } catch (error) {
+        console.error(
+          'security_event_user_managed_failed:',
+          error instanceof Error ? error.message : error,
         )
       }
 

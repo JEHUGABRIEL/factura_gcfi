@@ -1,3 +1,4 @@
+import { readId, reminderSettings } from './reminders'
 import type { Table } from 'dexie'
 import { db } from '../db/db'
 import type {
@@ -57,6 +58,9 @@ type InvoiceRow = {
   object_label: string | null
   reference: string | null
   date: string
+  reminders_enabled: boolean
+  reminder_offsets: number[]
+  reminders_sent: Invoice['remindersSent']
   due_date: string | null
   lines: InvoiceLine[]
   subtotal: number | string
@@ -68,6 +72,16 @@ type InvoiceRow = {
   notes: string | null
   payment_method: string | null
   payment_details: string | null
+  // Circuit de validation (ticket 73). Absentes des lignes écrites avant la
+  // migration : le typage les rend nullables et le mapping les ignore alors.
+  approval_requested_at: string | null
+  approval_requested_by: string | null
+  approved_at: string | null
+  approved_by: string | null
+  rejection_reason: string | null
+  sent_at: string | null
+  sent_by: string | null
+  sent_channel: string | null
   created_at: string
   updated_at: string
   deleted_at: string | null
@@ -107,6 +121,7 @@ function productPayload(product: Product) {
 }
 
 function invoicePayload(invoice: Invoice) {
+  const settings = reminderSettings(invoice.dueDate, invoice.remindersEnabled, invoice.reminderOffsets)
   return {
     id: invoice.id,
     number: invoice.number,
@@ -118,6 +133,9 @@ function invoicePayload(invoice: Invoice) {
     object_label: invoice.objectLabel ?? null,
     reference: invoice.reference ?? null,
     date: invoice.date,
+    reminders_enabled: settings.remindersEnabled,
+    reminder_offsets: settings.reminderOffsets,
+    reminders_sent: invoice.remindersSent ?? [],
     due_date: invoice.dueDate ?? null,
     lines: invoice.lines,
     subtotal: invoice.subtotal,
@@ -129,6 +147,14 @@ function invoicePayload(invoice: Invoice) {
     notes: invoice.notes ?? null,
     payment_method: invoice.paymentMethod ?? null,
     payment_details: invoice.paymentDetails ?? null,
+    approval_requested_at: invoice.approvalRequestedAt ?? null,
+    approval_requested_by: invoice.approvalRequestedBy ?? null,
+    approved_at: invoice.approvedAt ?? null,
+    approved_by: invoice.approvedBy ?? null,
+    rejection_reason: invoice.rejectionReason ?? null,
+    sent_at: invoice.sentAt ?? null,
+    sent_by: invoice.sentBy ?? null,
+    sent_channel: invoice.sentChannel ?? null,
     created_at: invoice.createdAt,
     updated_at: invoice.updatedAt,
     deleted_at: invoice.deletedAt ?? null,
@@ -191,6 +217,8 @@ function invoiceFromRow(row: InvoiceRow): Invoice {
     objectLabel: row.object_label ?? undefined,
     reference: row.reference ?? undefined,
     date: row.date.slice(0, 10),
+    ...reminderSettings(row.due_date ?? undefined, row.reminders_enabled, row.reminder_offsets),
+    remindersSent: row.reminders_sent ?? [],
     dueDate: row.due_date ? row.due_date.slice(0, 10) : undefined,
     lines: row.lines ?? [],
     subtotal: asNumber(row.subtotal),
@@ -202,11 +230,69 @@ function invoiceFromRow(row: InvoiceRow): Invoice {
     notes: row.notes ?? undefined,
     paymentMethod: row.payment_method ?? undefined,
     paymentDetails: row.payment_details ?? undefined,
+    approvalRequestedAt: row.approval_requested_at ?? undefined,
+    approvalRequestedBy: row.approval_requested_by ?? undefined,
+    approvedAt: row.approved_at ?? undefined,
+    approvedBy: row.approved_by ?? undefined,
+    rejectionReason: row.rejection_reason ?? undefined,
+    sentAt: row.sent_at ?? undefined,
+    sentBy: row.sent_by ?? undefined,
+    sentChannel: row.sent_channel ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     deletedAt: row.deleted_at ?? undefined,
     syncStatus: 'synced',
   }
+}
+
+async function pushInvoices(): Promise<Counts> {
+  const pending = await db.invoices.where('syncStatus').equals('pending').toArray()
+  const result = { synced: 0, failed: 0 }
+  if (!pending.length) return result
+  const { data: { session } } = await supabase.auth.getSession()
+  for (const invoice of pending) {
+    try {
+      if (!invoice.id || !session) throw new Error('Session ou identifiant absent.')
+      const writes = [...(invoice.pendingStatusWrites ?? []), invoice]
+      for (const step of writes) {
+        if (step.transitionUserId && step.transitionUserId !== session.user.id) {
+          throw new Error('Cette transition appartient à une autre session.')
+        }
+        const payload = invoicePayload(step)
+        const remote = supabase.from('invoices')
+        const { data: existing, error: readError } = await remote.select('status, updated_at')
+          .eq('id', invoice.id).maybeSingle()
+        if (readError) throw readError
+        // Réponse perdue après commit : reconnaître le même instant PostgreSQL.
+        if (existing?.status !== step.status ||
+            Date.parse(existing.updated_at) !== Date.parse(step.updatedAt)) {
+          if (existing && step.transitionFrom && existing.status !== step.transitionFrom) {
+            throw new Error('La facture a changé de statut sur le serveur.')
+          }
+          const write = existing
+            ? remote.update({ ...payload, reminders_sent: undefined }).eq('id', invoice.id).eq('updated_at', existing.updated_at)
+            : remote.insert(payload)
+          const { error } = await write.select('id').single()
+          if (error) throw error
+        }
+        // Retirer chaque étape confirmée, même si une autre étape échoue.
+        await db.invoices.update(invoice.id, current => {
+          const first = current.pendingStatusWrites?.[0]
+          if (first && first.updatedAt === step.updatedAt && first.status === step.status) {
+            current.pendingStatusWrites?.shift()
+          } else if (!first && current.updatedAt === step.updatedAt && current.status === step.status) {
+            current.syncStatus = 'synced'
+            delete current.transitionFrom
+            delete current.transitionUserId
+          }
+        })
+      }
+      result.synced += 1
+    } catch {
+      result.failed += 1
+    }
+  }
+  return result
 }
 
 async function pushPending<
@@ -216,11 +302,13 @@ async function pushPending<
   localTable: Table<T, TKey>,
   remoteTable: string,
   toPayload: (item: T) => Record<string, unknown>,
-  options?: { onConflict?: string },
+  options?: { onConflict?: string; ignoreDuplicates?: boolean },
+  include: (item: T) => boolean = () => true,
 ): Promise<Counts> {
   const pending = await localTable
     .where('syncStatus')
     .equals('pending')
+    .filter(include)
     .toArray()
 
   let synced = 0
@@ -328,8 +416,26 @@ async function pullRemoteData(): Promise<number> {
     pulled += 1
   }
 
+  const batchSize = 500
+  for (let start = 0; ; start += batchSize) {
+    const reads = await supabase.from('reminder_reads').select('user_id,invoice_id,offset_days,read_at')
+      .order('invoice_id').order('offset_days').range(start, start + batchSize - 1)
+    if (reads.error) throw reads.error
+    await db.reminder_reads.bulkPut(reads.data.map(r => ({
+      id: readId(r.user_id, r.invoice_id, r.offset_days), invoiceId: r.invoice_id,
+      userId: r.user_id, offset: r.offset_days, readAt: r.read_at, syncStatus: 'synced',
+    })))
+    pulled += reads.data.length
+    if (reads.data.length < batchSize) break
+  }
   const history = await supabase.from('invoice_history').select('*')
   if (history.error) throw history.error
+  // Les anciens clients créaient eux-mêmes les lignes de transition. Conserver
+  // leurs traces locales, en distinguant les entrées confirmées par le serveur.
+  const confirmedIds = new Set((history.data ?? []).map(row => row.entry_id))
+  await db.invoice_history.where('syncStatus').equals('pending')
+    .filter(entry => entry.action === 'status_changed')
+    .modify(entry => { entry.syncStatus = confirmedIds.has(entry.remoteId) ? 'synced' : 'failed' })
   const candidates = historyPullCandidates(
     await db.invoice_history.toArray(),
     (history.data ?? []) as RemoteHistoryRow[],
@@ -374,20 +480,27 @@ export async function syncPending(): Promise<SyncOutcome> {
 
   const clients = await pushPending(db.clients, 'clients', clientPayload)
   const products = await pushPending(db.products, 'products', productPayload)
-  const invoices = await pushPending(db.invoices, 'invoices', invoicePayload)
-  // `entry_id` est la seule clé stable : un renvoi du même journal met à jour
-  // la ligne existante au lieu d'en créer une seconde.
+  const invoices = await pushInvoices()
+  // `entry_id` est la seule clé stable : un renvoi du même journal ne crée pas
+  // de doublon. `ignoreDuplicates` est indispensable depuis le ticket 70 : le
+  // journal est append-only, une mise à jour serait refusée par la RLS.
   const history = await pushPending(
     db.invoice_history,
     'invoice_history',
     invoiceHistoryPayload,
-    { onConflict: 'entry_id' },
+    { onConflict: 'entry_id', ignoreDuplicates: true },
+    entry => entry.action !== 'status_changed',
   )
 
+  const { data: { session } } = await supabase.auth.getSession()
+  const reads = await pushPending(db.reminder_reads, 'reminder_reads', r => ({
+    user_id: r.userId, invoice_id: r.invoiceId, offset_days: r.offset, read_at: r.readAt,
+  }), { onConflict: 'user_id,invoice_id,offset_days', ignoreDuplicates: true }, r => r.userId === session?.user.id)
+
   const synced =
-    clients.synced + products.synced + invoices.synced + history.synced
+    reads.synced + clients.synced + products.synced + invoices.synced + history.synced
   const failed =
-    clients.failed + products.failed + invoices.failed + history.failed
+    reads.failed + clients.failed + products.failed + invoices.failed + history.failed
 
   let pulled: number
   try {

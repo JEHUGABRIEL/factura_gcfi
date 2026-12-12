@@ -1,6 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/inter'
+import '@fontsource-variable/montserrat'
+import '@fontsource-variable/montserrat/wght-italic.css'
 import './index.css'
 import App from './App'
 import { DB_NAME, db } from './db/db'

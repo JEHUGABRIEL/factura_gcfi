@@ -95,6 +95,10 @@ export function buildConvertedInvoice(input: {
 
   return {
     ...proforma,
+    remindersSent: [],
+    pendingStatusWrites: undefined,
+    transitionFrom: undefined,
+    transitionUserId: undefined,
     id,
     number,
     documentType: 'invoice',
@@ -120,6 +124,8 @@ const TRACKED_INVOICE_FIELDS = [
   'reference',
   'date',
   'dueDate',
+  'remindersEnabled',
+  'reminderOffsets',
   'lines',
   'subtotal',
   'discount',
@@ -189,6 +195,8 @@ export function buildDuplicateInvoice(input: {
     reference: invoice.reference,
     date: options.date,
     dueDate: invoice.dueDate,
+    remindersEnabled: invoice.remindersEnabled ?? Boolean(invoice.dueDate),
+    reminderOffsets: invoice.reminderOffsets?.slice(),
     lines: invoice.lines.map((line) => ({ ...line })),
     subtotal: invoice.subtotal,
     discount: invoice.discount,

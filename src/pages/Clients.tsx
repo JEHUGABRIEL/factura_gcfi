@@ -4,8 +4,13 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Pencil, Trash2 } from 'lucide-react'
 import ClientFormModal from '../components/ClientFormModal'
 import ConfirmModal from '../components/ConfirmModal'
+import { company } from '../config/company'
 import { db } from '../db/db'
 import type { Client } from '../db/db'
+import { groupClientDuplicates } from '../lib/clientDuplicates'
+import { canMergeClients } from '../lib/permissions'
+import { showToast } from '../lib/toast'
+import { useAuthStore } from '../store/auth'
 
 const fieldClass =
   'w-full rounded border border-gray-300 bg-brand-white px-3 py-2 text-sm text-brand-black outline-none focus:border-brand-red'
@@ -20,17 +25,18 @@ export default function Clients() {
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editing, setEditing] = useState<Client | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [reportOpen, setReportOpen] = useState(false)
+
+  const role = useAuthStore((state) => state.userProfile?.role)
+  const canMerge = canMergeClients(role)
 
   function openCreate() {
     setEditing(null)
-    setError(null)
     setIsFormOpen(true)
   }
 
   function openEdit(client: Client) {
     setEditing(client)
-    setError(null)
     setIsFormOpen(true)
   }
 
@@ -52,9 +58,32 @@ export default function Clients() {
       })
       setDeleteTarget(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Suppression impossible.')
+      showToast({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Suppression impossible.',
+      })
     }
   }
+
+  // Signalement secrétaire : les groupes détectés localement partent par
+  // email à l'administrateur, qui fusionne depuis /clients/merge.
+  const duplicateGroups = groupClientDuplicates(clients ?? [])
+  const reportBody = duplicateGroups
+    .map(
+      (group) =>
+        `- ${group.clients
+          .map(
+            (item) =>
+              `${item.name}${item.phone ? ` (${item.phone})` : ''}`,
+          )
+          .join(' / ')}`,
+    )
+    .join('\n')
+  const reportMailto = `mailto:${company.email}?subject=${encodeURIComponent(
+    'Doublons de clients à vérifier',
+  )}&body=${encodeURIComponent(
+    `Bonjour,\n\nDoublons détectés dans le carnet clients :\n${reportBody}\n`,
+  )}`
 
   const term = search.trim().toLowerCase()
   const visibleClients = (clients ?? []).filter(
@@ -68,13 +97,31 @@ export default function Clients() {
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-bold text-brand-black">Clients</h1>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-        >
-          Nouveau client
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          {canMerge ? (
+            <Link
+              to="/clients/merge"
+              className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+            >
+              Fusionner des doublons
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setReportOpen(true)}
+              className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+            >
+              Signaler un doublon
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openCreate}
+            className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          >
+            Nouveau client
+          </button>
+        </div>
       </div>
 
       <input
@@ -84,8 +131,6 @@ export default function Clients() {
         placeholder="Rechercher par nom ou téléphone"
         className={`${fieldClass} mb-4 max-w-sm`}
       />
-
-      {error && <p className="mb-4 text-sm text-brand-red">{error}</p>}
 
       <div className="overflow-x-auto rounded border border-gray-200 bg-brand-white">
         <table className="w-full text-left text-sm">
@@ -157,6 +202,64 @@ export default function Clients() {
 
       {isFormOpen && (
         <ClientFormModal client={editing} onClose={closeForm} />
+      )}
+
+      {reportOpen && (
+        <div className="fixed inset-0 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-lg rounded-lg bg-brand-white p-6 shadow-xl">
+            <h2 className="mb-2 text-xl font-bold text-brand-black">
+              Signaler un doublon
+            </h2>
+            <p className="mb-4 text-sm text-gray-600">
+              Le signalement part par email à l’administrateur, qui peut
+              fusionner les fiches. Aucune fiche n’est modifiée ici.
+            </p>
+
+            {duplicateGroups.length === 0 ? (
+              <p className="mb-4 text-sm text-brand-black">
+                Aucun doublon détecté sur cet appareil.
+              </p>
+            ) : (
+              <ul className="mb-4 max-h-64 space-y-2 overflow-y-auto text-sm text-brand-black">
+                {duplicateGroups.map((group) => (
+                  <li key={group.key} className="rounded border border-gray-200 p-3">
+                    <p className="text-xs uppercase tracking-wide text-gray-500">
+                      {group.reason === 'phone'
+                        ? 'Même téléphone'
+                        : 'Même nom'}
+                    </p>
+                    <p className="mt-1">
+                      {group.clients
+                        .map(
+                          (item) =>
+                            `${item.name}${item.phone ? ` (${item.phone})` : ''}`,
+                        )
+                        .join(' · ')}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setReportOpen(false)}
+                className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+              >
+                Fermer
+              </button>
+              <a
+                href={reportMailto}
+                className={`rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 ${
+                  duplicateGroups.length === 0 ? 'pointer-events-none opacity-50' : ''
+                }`}
+              >
+                Envoyer le signalement
+              </a>
+            </div>
+          </div>
+        </div>
       )}
 
       <ConfirmModal

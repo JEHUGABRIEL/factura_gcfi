@@ -62,6 +62,7 @@ export const controlInvoice: Invoice = {
   objectLabel: 'Achat kit Starlink et abonnement internet',
   reference: 'N°0073/D-GCFI/26',
   date: '2026-08-18',
+  remindersEnabled: true,
   dueDate: '2026-12-31',
   lines,
   subtotal,

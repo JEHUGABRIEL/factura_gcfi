@@ -1,9 +1,30 @@
+import { execFileSync } from 'node:child_process'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+/**
+ * SHA du commit affiché en pied de sidebar (« v0.2.0 — ab12cde »).
+ * Vercel le fournit au build ; en local (build ou `npx vercel --prod` lancé
+ * depuis le dépôt), on retombe sur le HEAD git.
+ */
+function commitSha(): string {
+  const vercelSha = process.env.VERCEL_GIT_COMMIT_SHA
+  if (vercelSha) return vercelSha
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], {
+      encoding: 'utf8',
+    }).trim()
+  } catch {
+    return 'dev'
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
+  define: {
+    'import.meta.env.VITE_COMMIT_SHA': JSON.stringify(commitSha()),
+  },
   build: {
     // react-pdf est isolé dans son propre chunk (~1,27 Mo minifié : moteur PDF,
     // polices et yoga-layout). Son poids est assumé : il n'est chargé que par
@@ -56,7 +77,9 @@ export default defineConfig({
         ],
       },
       workbox: {
+        importScripts: ['/push-events.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        navigateFallbackDenylist: [/^\/\.env/, /^\/\.git/],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/[a-z0-9-]+\.supabase\.co\/.*/i,

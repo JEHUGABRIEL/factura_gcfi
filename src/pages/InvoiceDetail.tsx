@@ -1,29 +1,57 @@
+import { reminderLabel } from '../lib/reminders'
 import { useState } from 'react'
+import type { FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { pdf } from '@react-pdf/renderer'
 import { useLiveQuery } from 'dexie-react-hooks'
 import CopyIcon from '../components/CopyIcon'
 import DuplicateInvoiceModal from '../components/DuplicateInvoiceModal'
 import InvoiceHistory from '../components/InvoiceHistory'
+import RejectInvoiceModal from '../components/RejectInvoiceModal'
 import { db } from '../db/db'
-import InvoicePDF from '../pdf/InvoicePDF'
+import { invoicePdfBlob } from '../pdf/exportPdf'
 import { pdfFileName } from '../lib/document'
+import { sendInvoiceEmail } from '../lib/invoiceEmail'
+import {
+  applyInvoiceSentLocally,
+  recordInvoiceSent,
+  sentChannelLabel,
+} from '../lib/invoiceSending'
 import { logInvoiceAction } from '../lib/history'
 import { convertProforma } from '../lib/invoices'
-import { formatAmount, formatDate } from '../lib/format'
+import { reportInvoiceDeletion } from '../lib/securityAlerts'
+import {
+  approveInvoice,
+  rejectInvoice,
+  submitForApproval,
+  stageInvoiceTransition,
+} from '../lib/invoiceWorkflow'
+import { formatAmount, formatDate, formatDateTime } from '../lib/format'
 import {
   INVOICE_STATUSES,
+  needsSignedPdf,
   STATUS_BADGE_CLASS,
+  WORKFLOW_STATUSES,
   statusLabel,
 } from '../lib/invoiceStatus'
 import type { InvoiceStatusValue } from '../lib/invoiceStatus'
+import { canTransitionStatus } from '../lib/invoiceTransitions'
 import {
   canChangeStatus,
+  canDownloadSignedPdf,
+  canDecideApproval,
   canConvertProforma,
   canDeleteInvoice,
   canEditInvoice,
+  canSendInvoice,
+  canSubmitForApproval,
 } from '../lib/permissions'
 import { FALLBACK_ROLE } from '../lib/roles'
+import { isValidEmail } from '../lib/userProfiles'
+import {
+  invoiceWhatsAppMessage,
+  whatsappNumber,
+  whatsappUrl,
+} from '../lib/whatsapp'
 import { showToast } from '../lib/toast'
 import { useAuthStore } from '../store/auth'
 
@@ -32,11 +60,25 @@ export default function InvoiceDetail() {
   const navigate = useNavigate()
   const userProfile = useAuthStore((state) => state.userProfile)
   const role = userProfile?.disabled ? null : (userProfile?.role ?? FALLBACK_ROLE)
-  const [error, setError] = useState<string | null>(null)
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false)
   const [isConverting, setIsConverting] = useState(false)
+  const [isWorkflowBusy, setIsWorkflowBusy] = useState(false)
+  const [showReject, setShowReject] = useState(false)
+  const [showSendMenu, setShowSendMenu] = useState(false)
+  const [showEmailModal, setShowEmailModal] = useState(false)
+  const [emailTo, setEmailTo] = useState('')
+  const [emailError, setEmailError] = useState<string | null>(null)
+  const [isSendingEmail, setIsSendingEmail] = useState(false)
   const [showDuplicate, setShowDuplicate] = useState(false)
   const [activeTab, setActiveTab] = useState<'preview' | 'history'>('preview')
+
+  /** Les erreurs s'affichent en notification, jamais dans le corps de la page. */
+  function reportError(err: unknown, fallback: string) {
+    showToast({
+      type: 'error',
+      message: err instanceof Error ? err.message : fallback,
+    })
+  }
 
   const invoice = useLiveQuery(async () => {
     if (!id) return null
@@ -66,58 +108,182 @@ export default function InvoiceDetail() {
     if (!invoice?.id || status === invoice.status) return
     if (
       !canChangeStatus(invoice, role) ||
+      !canTransitionStatus(invoice.status, status, role) ||
       (status === 'converted' && !canConvertProforma(role))
     ) {
       showToast({ type: 'error', message: 'Action non autorisée' })
       return
     }
 
-    const before = invoice.status
-    setError(null)
     try {
-      await db.invoices.update(invoice.id, {
-        status,
-        updatedAt: new Date().toISOString(),
-        syncStatus: 'pending',
-      })
-      await logInvoiceAction(invoice.id, 'status_changed', {
-        status: { before, after: status },
-      })
+      await stageInvoiceTransition(invoice, { status })
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Mise à jour impossible.',
-      )
+      reportError(err, 'Mise à jour impossible.')
     }
   }
 
-  async function handleDownloadPdf() {
-    if (!invoice || invoice.status === 'draft') return
+  async function runWorkflow(action: () => Promise<void>) {
+    setIsWorkflowBusy(true)
+    try {
+      await action()
+    } catch (err) {
+      reportError(err, 'Mise à jour impossible.')
+    } finally {
+      setIsWorkflowBusy(false)
+    }
+  }
 
-    setError(null)
+  async function handleSubmitForApproval() {
+    if (!invoice) return
+    if (!canSubmitForApproval(invoice, role)) {
+      showToast({ type: 'error', message: 'Action non autorisée' })
+      return
+    }
+    if (
+      !window.confirm(
+        `Soumettre la facture ${invoice.number} à l’approbation ?\n\nElle ne sera plus modifiable jusqu’à la décision d’un administrateur.`,
+      )
+    ) {
+      return
+    }
+    await runWorkflow(() => submitForApproval(invoice))
+  }
+
+  async function handleApprove() {
+    if (!invoice) return
+    if (!canDecideApproval(invoice, role)) {
+      showToast({ type: 'error', message: 'Action non autorisée' })
+      return
+    }
+    await runWorkflow(() => approveInvoice(invoice))
+  }
+
+  async function downloadPdf() {
+    if (!invoice) return
+
+    const blob = await invoicePdfBlob(invoice)
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = pdfFileName(invoice.number)
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  }
+
+  async function handleDownloadPdf() {
+    if (!invoice) return
+
     setIsGeneratingPdf(true)
     try {
-      const blob = await pdf(<InvoicePDF invoice={invoice} />).toBlob()
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = pdfFileName(invoice.number)
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      URL.revokeObjectURL(url)
+      await downloadPdf()
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Génération du PDF impossible.',
-      )
+      reportError(err, 'Génération du PDF impossible.')
     } finally {
       setIsGeneratingPdf(false)
     }
   }
 
-  async function handlePrintPdf() {
-    if (!invoice || invoice.status === 'draft') return
+  async function handleSendDownload() {
+    if (!invoice?.id) return
+    setShowSendMenu(false)
+    if (!canSendInvoice(invoice, role)) {
+      showToast({ type: 'error', message: 'Action non autorisée' })
+      return
+    }
 
-    setError(null)
+    setIsGeneratingPdf(true)
+    try {
+      await downloadPdf()
+      const stamp = await recordInvoiceSent(invoice.id, 'download')
+      await applyInvoiceSentLocally(invoice, stamp)
+      showToast({ type: 'success', message: 'Facture envoyée au client.' })
+    } catch (err) {
+      reportError(err, 'Génération du PDF impossible.')
+    } finally {
+      setIsGeneratingPdf(false)
+    }
+  }
+
+  function openEmailModal() {
+    if (!invoice) return
+    setShowSendMenu(false)
+    setEmailTo(invoice.clientSnapshot.email ?? '')
+    setEmailError(null)
+    setShowEmailModal(true)
+  }
+
+  async function handleSendEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!invoice?.id) return
+    if (!canSendInvoice(invoice, role)) {
+      showToast({ type: 'error', message: 'Action non autorisée' })
+      return
+    }
+    if (!isValidEmail(emailTo)) {
+      setEmailError('Adresse email invalide.')
+      return
+    }
+
+    setIsSendingEmail(true)
+    setEmailError(null)
+    try {
+      const stamp = await sendInvoiceEmail(invoice.id, emailTo.trim())
+      await applyInvoiceSentLocally(invoice, stamp)
+      setShowEmailModal(false)
+      showToast({ type: 'success', message: 'Facture envoyée au client par email.' })
+    } catch (err) {
+      setEmailError(
+        err instanceof Error ? err.message : 'Envoi de l’email impossible.',
+      )
+    } finally {
+      setIsSendingEmail(false)
+    }
+  }
+
+  async function handleSendWhatsApp() {
+    if (!invoice?.id) return
+    setShowSendMenu(false)
+    if (!canSendInvoice(invoice, role)) {
+      showToast({ type: 'error', message: 'Action non autorisée' })
+      return
+    }
+
+    const url = whatsappUrl(
+      invoice.clientSnapshot.phone,
+      invoiceWhatsAppMessage(invoice),
+    )
+    if (!url) {
+      showToast({
+        type: 'error',
+        message: 'Aucun numéro de téléphone exploitable pour ce client.',
+      })
+      return
+    }
+
+    const opened = window.open(url, '_blank')
+    if (opened) opened.opener = null
+    if (!opened) {
+      showToast({
+        type: 'error',
+        message: 'La fenêtre WhatsApp a été bloquée par le navigateur.',
+      })
+      return
+    }
+
+    try {
+      const stamp = await recordInvoiceSent(invoice.id, 'whatsapp')
+      await applyInvoiceSentLocally(invoice, stamp)
+      showToast({ type: 'success', message: 'Facture envoyée via WhatsApp.' })
+    } catch (err) {
+      reportError(err, 'Mise à jour impossible.')
+    }
+  }
+
+  async function handlePrintPdf() {
+    if (!invoice) return
+
     setIsGeneratingPdf(true)
     // L'onglet doit être ouvert avant tout await : après une génération
     // asynchrone, le geste utilisateur est perdu et Chrome bloque la fenêtre.
@@ -126,7 +292,7 @@ export default function InvoiceDetail() {
     if (printWindow) printWindow.opener = null
 
     try {
-      const blob = await pdf(<InvoicePDF invoice={invoice} />).toBlob()
+      const blob = await invoicePdfBlob(invoice)
       const url = URL.createObjectURL(blob)
 
       if (printWindow) {
@@ -145,9 +311,7 @@ export default function InvoiceDetail() {
       window.setTimeout(() => URL.revokeObjectURL(url), 60000)
     } catch (err) {
       printWindow?.close()
-      setError(
-        err instanceof Error ? err.message : 'Génération du PDF impossible.',
-      )
+      reportError(err, 'Génération du PDF impossible.')
     } finally {
       setIsGeneratingPdf(false)
     }
@@ -167,13 +331,12 @@ export default function InvoiceDetail() {
       return
     }
 
-    setError(null)
     setIsConverting(true)
     try {
       const factureId = await convertProforma(invoice)
       navigate(`/invoices/${factureId}`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Conversion impossible.')
+      reportError(err, 'Conversion impossible.')
     } finally {
       setIsConverting(false)
     }
@@ -187,7 +350,6 @@ export default function InvoiceDetail() {
     }
     if (!window.confirm(`Supprimer la facture ${invoice.number} ?`)) return
 
-    setError(null)
     try {
       await logInvoiceAction(invoice.id, 'deleted')
       await db.invoices.update(invoice.id, {
@@ -195,14 +357,14 @@ export default function InvoiceDetail() {
         updatedAt: new Date().toISOString(),
         syncStatus: 'pending',
       })
+      reportInvoiceDeletion(invoice)
       navigate('/invoices')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Suppression impossible.')
+      reportError(err, 'Suppression impossible.')
     }
   }
 
   const client = invoice.clientSnapshot
-  // Un brouillon n'est pas une facture émise : on n'en génère ni PDF ni impression.
   const isDraft = invoice.status === 'draft'
   // Une proforma ne se convertit qu'une fois ; une facture ne se convertit pas.
   const canConvert =
@@ -211,6 +373,11 @@ export default function InvoiceDetail() {
     canConvertProforma(role)
   const mayEdit = canEditInvoice(invoice, role)
   const mayChangeStatus = canChangeStatus(invoice, role)
+  const maySubmitForApproval = canSubmitForApproval(invoice, role)
+  const mayDecideApproval = canDecideApproval(invoice, role)
+  const signedPdfRestricted = needsSignedPdf(invoice.status) && !canDownloadSignedPdf(role)
+  const maySend = canSendInvoice(invoice, role)
+  const canWhatsApp = Boolean(whatsappNumber(client.phone))
   const mayDelete = canDeleteInvoice(role)
   const showEditNotice = role === 'secretary' && !isDraft
 
@@ -237,9 +404,96 @@ export default function InvoiceDetail() {
               Proforma
             </span>
           )}
+          {invoice.status === 'sent' && invoice.sentAt && (
+            <p className="mt-2 text-sm text-gray-600">
+              Envoyée le {formatDateTime(invoice.sentAt)} via{' '}
+              {sentChannelLabel(invoice.sentChannel)}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap gap-3">
+          {maySend && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowSendMenu((open) => !open)}
+                disabled={isGeneratingPdf || isSendingEmail}
+                aria-expanded={showSendMenu}
+                aria-haspopup="menu"
+                className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+              >
+                {invoice.status === 'sent' ? 'Renvoyer' : 'Envoyer au client'}
+              </button>
+              {showSendMenu && (
+                <div
+                  role="menu"
+                  className="absolute right-0 z-40 mt-1 w-60 rounded border border-gray-200 bg-brand-white py-1 shadow-lg"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleSendDownload()}
+                    className="block w-full px-4 py-2 text-left text-sm text-brand-black hover:bg-brand-gray"
+                  >
+                    Télécharger le PDF
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={openEmailModal}
+                    className="block w-full px-4 py-2 text-left text-sm text-brand-black hover:bg-brand-gray"
+                  >
+                    Envoyer par email
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleSendWhatsApp()}
+                    disabled={!canWhatsApp}
+                    title={
+                      canWhatsApp
+                        ? undefined
+                        : 'Aucun numéro de téléphone pour ce client.'
+                    }
+                    className="block w-full px-4 py-2 text-left text-sm text-brand-black hover:bg-brand-gray disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Envoyer par WhatsApp
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          {maySubmitForApproval && (
+            <button
+              type="button"
+              onClick={() => void handleSubmitForApproval()}
+              disabled={isWorkflowBusy}
+              className="rounded border border-violet-400 px-4 py-2 text-sm font-semibold text-violet-800 hover:bg-violet-50 disabled:opacity-60"
+            >
+              Soumettre à l’approbation
+            </button>
+          )}
+          {mayDecideApproval && (
+            <>
+              <button
+                type="button"
+                onClick={() => void handleApprove()}
+                disabled={isWorkflowBusy}
+                className="rounded bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+              >
+                Approuver
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowReject(true)}
+                disabled={isWorkflowBusy}
+                className="rounded border border-brand-red px-4 py-2 text-sm font-semibold text-brand-red hover:bg-brand-red hover:text-white disabled:opacity-60"
+              >
+                Rejeter
+              </button>
+            </>
+          )}
           {mayEdit && (
             <button
               type="button"
@@ -281,7 +535,8 @@ export default function InvoiceDetail() {
           <button
             type="button"
             onClick={() => void handleDownloadPdf()}
-            disabled={isGeneratingPdf || isDraft}
+            disabled={isGeneratingPdf || signedPdfRestricted}
+            title={signedPdfRestricted ? 'PDF signé réservé aux administrateurs.' : undefined}
             className="rounded border border-brand-black px-4 py-2 text-sm font-semibold text-brand-black hover:bg-brand-gray disabled:opacity-60"
           >
             {isGeneratingPdf ? 'Génération…' : 'Télécharger PDF'}
@@ -289,7 +544,8 @@ export default function InvoiceDetail() {
           <button
             type="button"
             onClick={() => void handlePrintPdf()}
-            disabled={isGeneratingPdf || isDraft}
+            disabled={isGeneratingPdf || signedPdfRestricted}
+            title={signedPdfRestricted ? 'PDF signé réservé aux administrateurs.' : undefined}
             className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
           >
             Imprimer
@@ -297,19 +553,11 @@ export default function InvoiceDetail() {
         </div>
       </div>
 
-      {isDraft && (
-        <p className="text-sm text-gray-500">
-          Passez la facture en « Envoyée » pour générer le PDF.
-        </p>
-      )}
-
       {showEditNotice && (
         <p className="rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Facture émise — contactez un administrateur pour toute correction.
         </p>
       )}
-
-      {error && <p className="text-sm text-brand-red">{error}</p>}
 
       <div className="flex gap-1 border-b border-gray-200">
         <button
@@ -398,6 +646,15 @@ export default function InvoiceDetail() {
             </div>
           </dl>
 
+          <section className="mt-4 space-y-2">
+            <h3 className="font-semibold">Rappels</h3>
+            <p>{invoice.remindersEnabled ? (invoice.reminderOffsets ?? [-2,-1,1,2]).map(reminderLabel).join(', ') || 'Aucun délai sélectionné' : 'Désactivés'}</p>
+            {invoice.remindersSent?.length ? <ul>{invoice.remindersSent.map((r, i) =>
+              <li key={i}>{reminderLabel(r.offset)} · {formatDate(r.sentAt)} · {r.channel === 'push' ? 'Navigateur' : 'Application'}</li>
+            )}</ul> : <p>Aucun rappel envoyé.</p>}
+            {mayEdit && <Link className="underline" to={`/invoices/${invoice.id}/edit#invoice-due-date`}>Configurer</Link>}
+          </section>
+
           {mayChangeStatus ? (
             <>
               <label
@@ -416,11 +673,27 @@ export default function InvoiceDetail() {
                 }
                 className="mt-1 rounded border border-gray-300 bg-brand-white px-3 py-2 text-sm text-brand-black outline-none focus:border-brand-red"
               >
+                {/* Statut du circuit : affiché sans être proposé, sinon le
+                    menu retomberait sur « Brouillon » et donnerait un statut
+                    faux à l'écran. */}
+                {WORKFLOW_STATUSES.some(
+                  (status) => status.value === invoice.status,
+                ) && (
+                  <option value={invoice.status} disabled>
+                    {statusLabel(invoice.status)}
+                  </option>
+                )}
                 {INVOICE_STATUSES.filter(
                   (status) =>
                     status.value !== 'converted' ||
                     canConvertProforma(role),
-                ).map((status) => (
+                )
+                  // « Envoyée » n'est jamais posée à la main (ticket 73.G) :
+                  // c'est le flux d'envoi serveur qui la pose.
+                  .filter((status) =>
+                    canTransitionStatus(invoice.status, status.value, role),
+                  )
+                  .map((status) => (
                   <option key={status.value} value={status.value}>
                     {status.label}
                   </option>
@@ -430,6 +703,29 @@ export default function InvoiceDetail() {
           ) : (
             <p className="mt-4 text-sm text-gray-500">
               Statut verrouillé pour votre rôle.
+            </p>
+          )}
+
+          {(invoice.approvalRequestedAt || invoice.approvedAt) && (
+            <dl className="mt-4 space-y-1 border-t border-gray-200 pt-3 text-sm text-brand-black">
+              {invoice.approvalRequestedAt && (
+                <div className="flex gap-2">
+                  <dt className="w-28 text-gray-500">Soumis le</dt>
+                  <dd>{formatDate(invoice.approvalRequestedAt)}</dd>
+                </div>
+              )}
+              {invoice.approvedAt && (
+                <div className="flex gap-2">
+                  <dt className="w-28 text-gray-500">Approuvée le</dt>
+                  <dd>{formatDate(invoice.approvedAt)}</dd>
+                </div>
+              )}
+            </dl>
+          )}
+          {invoice.rejectionReason && (
+            <p className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+              <span className="font-semibold">Motif du rejet : </span>
+              {invoice.rejectionReason}
             </p>
           )}
         </section>
@@ -504,6 +800,71 @@ export default function InvoiceDetail() {
 
       {activeTab === 'history' && (
         <InvoiceHistory invoiceId={invoice.id ?? ''} />
+      )}
+
+      {canDecideApproval(invoice, role) && (
+        <RejectInvoiceModal
+          open={showReject}
+          invoiceNumber={invoice.number}
+          onClose={() => setShowReject(false)}
+          onReject={(reason) => rejectInvoice(invoice, reason)}
+        />
+      )}
+
+      {showEmailModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={(event) => void handleSendEmail(event)}
+            className="w-full max-w-md rounded-lg bg-brand-white p-6 shadow-xl"
+          >
+            <h2 className="text-lg font-bold text-brand-black">
+              Envoyer la facture par email
+            </h2>
+            <p className="mt-1 text-sm text-gray-600">
+              La facture {invoice.number} sera envoyée en PDF signé à l’adresse
+              indiquée.
+            </p>
+            <label
+              htmlFor="invoice-email"
+              className="mt-4 block text-sm font-medium text-brand-black"
+            >
+              Email du client
+            </label>
+            <input
+              id="invoice-email"
+              type="email"
+              required
+              value={emailTo}
+              onChange={(event) => setEmailTo(event.target.value)}
+              placeholder="client@example.com"
+              className="mt-1 w-full rounded border border-gray-300 bg-brand-white px-3 py-2 text-sm text-brand-black outline-none focus:border-brand-red"
+            />
+            {emailError && (
+              <p className="mt-2 text-sm text-brand-red">{emailError}</p>
+            )}
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowEmailModal(false)}
+                disabled={isSendingEmail}
+                className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-60"
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={isSendingEmail}
+                className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {isSendingEmail ? 'Envoi…' : 'Envoyer'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {showDuplicate && (

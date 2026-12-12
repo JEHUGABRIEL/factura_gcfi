@@ -13,8 +13,21 @@ const sizes = [192, 512]
 for (const size of sizes) {
   const target = path.join(root, 'public', `pwa-${size}.png`)
 
+  // `contain` + fond blanc : le viewBox de logo.svg est recadré sur le dessin
+  // (329 × 460), un `cover` rognerait le haut et le bas du monogramme. La marge
+  // de 8 % évite que l'encre touche les bords de l'icône.
+  const inner = Math.round(size * 0.84)
+  const pad = Math.round((size - inner) / 2)
+
   await sharp(source)
-    .resize(size, size, { fit: 'cover' })
+    .resize(inner, inner, { fit: 'contain', background: '#ffffff' })
+    .extend({
+      top: pad,
+      bottom: size - inner - pad,
+      left: pad,
+      right: size - inner - pad,
+      background: '#ffffff',
+    })
     .png({ compressionLevel: 9 })
     .toFile(target)
 

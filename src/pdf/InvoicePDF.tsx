@@ -1,4 +1,4 @@
-import { Document, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
+import { Document, Font, Image, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
 import { company, numberToFrenchWords } from '../config/company'
 import type { Invoice, InvoiceLine } from '../db/db'
 import {
@@ -14,6 +14,41 @@ type Props = {
 
 const BRAND_RED = '#C8102E'
 const BRAND_BLACK = '#0A0A0A'
+
+/**
+ * Polices du modèle papier. Le corps des factures utilise Montserrat ; l'en-tête
+ * et le filigrane gardent « DM Serif Display », servie en TTF depuis
+ * `public/fonts` et enregistrée une fois pour react-pdf.
+ */
+const BODY_FONT = 'Montserrat'
+const DISPLAY_FONT = 'DM Serif Display'
+
+function fontUrl(file: string): string {
+  return new URL(`${import.meta.env.BASE_URL}fonts/${file}`, window.location.href).href
+}
+
+Font.register({
+  family: BODY_FONT,
+  fonts: [
+    { src: fontUrl('montserrat-regular.ttf') },
+    { src: fontUrl('montserrat-bold.ttf'), fontWeight: 700 },
+    { src: fontUrl('montserrat-italic.ttf'), fontStyle: 'italic' },
+    {
+      src: fontUrl('montserrat-bold-italic.ttf'),
+      fontWeight: 700,
+      fontStyle: 'italic',
+    },
+  ],
+})
+
+Font.register({
+  family: DISPLAY_FONT,
+  // L'italique est un vrai fichier : react-pdf n'incline pas une police.
+  fonts: [
+    { src: fontUrl('dm-serif-display-regular.ttf') },
+    { src: fontUrl('dm-serif-display-italic.ttf'), fontStyle: 'italic' },
+  ],
+})
 
 /**
  * Largeurs des 5 colonnes du tableau, en points. La somme vaut 535, soit la
@@ -48,7 +83,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 30,
     // Réserve la place de l'encadré de pied de page (absolu, ~60 pt).
     paddingBottom: 96,
-    fontFamily: 'Helvetica',
+    // Corps du document en Montserrat. L'en-tête et le filigrane gardent
+    // explicitement la police d'affichage du papier.
+    fontFamily: BODY_FONT,
     fontSize: 8.5,
     color: BRAND_BLACK,
     backgroundColor: '#FFFFFF',
@@ -61,66 +98,45 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   watermarkContent: {
-    alignItems: 'center',
-    transform: 'rotate(-45deg)',
+    position: 'absolute', top: 335, left: 110, width: 280,
+    alignItems: 'center', transform: 'rotate(-25deg)',
   },
-  watermarkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  watermarkRow: { flexDirection: 'row', alignItems: 'center', opacity: 0.36 },
+  watermarkTextCol: { marginLeft: 5, width: 155 },
+  watermarkLogo: { width: 77, height: 108, objectFit: 'contain' },
+  watermarkGCFI: { fontSize: 68, fontFamily: DISPLAY_FONT, fontWeight: 'bold' },
+  wmC: { color: '#E39A85' },
+  wmFI: { color: '#B9BDB7' },
+  watermarkTelecom: { fontSize: 35, fontFamily: DISPLAY_FONT, color: '#C4C6C2' },
+  draftWatermark: {
+    fontSize: 48,
+    fontFamily: DISPLAY_FONT,
+    color: '#D0D0D0',
   },
-  watermarkTextCol: {
-    flexDirection: 'column',
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-  },
-  watermarkLogo: {
-    width: 130,
-    height: 130,
-    objectFit: 'contain',
-    opacity: 0.04,
-  },
-  watermarkGCFI: {
-    fontSize: 72,
-    fontFamily: 'Times-Roman',
-    fontWeight: 'bold',
-    letterSpacing: 0,
-  },
-  wmC: {
-    color: '#E8A0A8',
-  },
-  wmFI: {
-    color: '#A0A0A0',
-  },
-    watermarkTelecom: {
-     fontSize: 36,
-     fontFamily: 'Times-Roman',
-     fontWeight: 'bold',
-     color: '#D8D8D8',
-     letterSpacing: 0,
-   },
 
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
   },
+  /** Monogramme du papier : ~36 × 51 pt, aligné sur le haut du nom. */
   logo: {
-    width: 62,
-    height: 62,
+    width: 36.4,
+    height: 51,
+    marginTop: 3,
     objectFit: 'contain',
   },
   headerText: {
     flex: 1,
-    marginLeft: 4,
+    // Le viewBox du monogramme est recadré sur le dessin : plus de vide à
+    // compenser, il suffit de la marge du papier (~2,5 pt).
+    marginLeft: 2.5,
   },
   companyName: {
-    fontSize: 22,
-    fontFamily: 'Times-Roman',
+    fontSize: 16,
+    fontFamily: DISPLAY_FONT,
     fontWeight: 'bold',
-    letterSpacing: 0,
   },
   cnBlack: {
     color: BRAND_BLACK,
@@ -128,26 +144,27 @@ const styles = StyleSheet.create({
   cnRed: {
     color: BRAND_RED,
   },
+  /** Sur le papier, « Firme en Informatique » est noir (pas rouge). */
   companySubtitle: {
-    fontSize: 11,
+    fontSize: 14,
+    fontFamily: DISPLAY_FONT,
     fontWeight: 'bold',
-    color: BRAND_RED,
-    marginTop: 1,
+    color: BRAND_BLACK,
   },
 
-  headerRule: {
-    marginTop: 6,
-    borderBottomWidth: 2,
-    borderBottomColor: BRAND_RED,
-  },
+  headerRule: { height: 1.6, backgroundColor: BRAND_RED },
+  /** Bande noire pleine largeur, texte blanc italique. */
   isoBar: {
-    marginTop: 4,
+    width: '100%',
+    marginTop: 1,
     backgroundColor: BRAND_BLACK,
-    paddingVertical: 2.5,
+    paddingVertical: 1,
     paddingHorizontal: 6,
   },
   isoText: {
-    fontSize: 6.5,
+    fontSize: 11,
+    fontFamily: DISPLAY_FONT,
+    fontStyle: 'italic',
     color: '#FFFFFF',
   },
 
@@ -434,7 +451,11 @@ export function InvoicePage({ invoice }: Props) {
   const shortDate = formatShortDate(invoice.date)
   const tax = taxSummary(invoice)
   const paymentMethod = invoice.paymentMethod || company.defaultPaymentMethod
-  const paymentDetails = invoice.paymentDetails || company.defaultPaymentDetails
+  // Le repli ne vaut que pour une facture sans moyen de paiement : « En espèce »
+  // a volontairement un détail vide, il ne doit pas afficher le numéro Orange.
+  const paymentDetails = invoice.paymentMethod
+    ? (invoice.paymentDetails ?? '')
+    : company.defaultPaymentDetails
   // Le montant en lettres suit toujours le total final (TTC si TVA), jamais
   // le sous-total hors taxes.
   const amountInWords = `${numberToFrenchWords(Math.round(tax.total))} Francs CFA`
@@ -447,7 +468,9 @@ export function InvoicePage({ invoice }: Props) {
     return (
       <View key={`${line.description}-${index}`} style={styles.tableRow} wrap={false}>
         <Text style={[styles.cell, styles.cellNumber]}>{index + 1}</Text>
-        <Text style={[styles.cell, styles.cellDesignation]}>{line.description}</Text>
+        <Text style={[styles.cell, styles.cellDesignation]}>
+          {line.description || '—'}
+        </Text>
         <Text style={[styles.cell, styles.cellPrice]}>{amount(line.unitPrice)}</Text>
         {/* Les modèles GCFI impriment la quantité sur deux chiffres (01). */}
         <Text style={[styles.cell, styles.cellQuantity]}>
@@ -465,8 +488,11 @@ export function InvoicePage({ invoice }: Props) {
         {/* `fixed` : le filigrane est repris sur chaque page du document. */}
         <View style={styles.watermarkLayer} fixed>
           <View style={styles.watermarkContent}>
+            {(invoice.status === 'draft' || invoice.status === 'rejected') && (
+              <Text style={styles.draftWatermark}>BROUILLON</Text>
+            )}
             <View style={styles.watermarkRow}>
-                             <Image src={logoGrayUrl} style={styles.watermarkLogo} />
+              <Image src={logoGrayUrl} style={styles.watermarkLogo} />
               <View style={styles.watermarkTextCol}>
                 <Text style={styles.watermarkGCFI}>
                   <Text style={styles.wmC}>C</Text>
@@ -482,16 +508,19 @@ export function InvoicePage({ invoice }: Props) {
           <Image src={logoUrl} style={styles.logo} />
           <View style={styles.headerText}>
             <Text style={styles.companyName}>
-              <Text style={styles.cnBlack}>{company.name.split(' ')[0]} </Text>
-              <Text style={styles.cnRed}>{company.name.split(' ').slice(1).join(' ')}</Text>
+              <Text style={styles.cnBlack}>{company.name.split(' ')[0]}</Text>
+              {/* L'espace est rétabli explicitement entre les deux runs :
+                  react-pdf ne l'ajoute pas, le nom se lirait d'un seul bloc. */}
+              <Text style={styles.cnRed}>
+                {` ${company.name.split(' ').slice(1).join(' ')}`}
+              </Text>
             </Text>
             <Text style={styles.companySubtitle}>{company.subtitle}</Text>
+            <View style={styles.headerRule} />
+            <View style={styles.isoBar}>
+              <Text style={styles.isoText}>{company.isoMention}</Text>
+            </View>
           </View>
-        </View>
-
-        <View style={styles.headerRule} />
-        <View style={styles.isoBar}>
-          <Text style={styles.isoText}>{company.isoMention}</Text>
         </View>
 
         <View style={styles.infoBlock}>

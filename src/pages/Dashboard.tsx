@@ -60,6 +60,9 @@ const DASHBOARD_STATUS_BADGE_CLASS: Record<Invoice['status'], string> = {
   partial: 'bg-amber-100 text-amber-800',
   cancelled: 'bg-red-100 text-brand-red',
   converted: 'bg-gray-200 text-gray-700',
+  pending_approval: 'bg-violet-100 text-violet-800',
+  approved: 'bg-emerald-100 text-emerald-800',
+  rejected: 'bg-red-100 text-red-800',
 }
 
 function splitDeletable(rows: { id?: string; syncStatus: SyncStatus }[]) {

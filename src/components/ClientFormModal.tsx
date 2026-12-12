@@ -2,7 +2,14 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { db } from '../db/db'
 import type { Client } from '../db/db'
-import { createClient } from '../lib/clients'
+import {
+  DuplicateClientError,
+  checkClientDuplicate,
+  createClient,
+} from '../lib/clients'
+import type { ClientDuplicate } from '../lib/clientDuplicates'
+import { canForceClientCreation } from '../lib/permissions'
+import { useAuthStore } from '../store/auth'
 
 type FormState = {
   name: string
@@ -23,6 +30,9 @@ const fieldClass =
   'w-full rounded border border-gray-300 bg-brand-white px-3 py-2 text-sm text-brand-black outline-none focus:border-brand-red'
 
 export default function ClientFormModal({ client, onClose, onSaved }: Props) {
+  const role = useAuthStore((state) => state.userProfile?.role)
+  const canForce = canForceClientCreation(role)
+
   const [form, setForm] = useState<FormState>({
     name: client?.name ?? '',
     phone: client?.phone ?? '',
@@ -32,10 +42,21 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Doublon détecté : la fiche en conflit est proposée à la place. */
+  const [duplicate, setDuplicate] = useState<ClientDuplicate | null>(null)
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  function update(field: keyof FormState, value: string) {
+    setForm((current) => ({ ...current, [field]: value }))
+    setDuplicate(null)
+    setError(null)
+  }
 
+  /**
+   * `force` n'est vrai que depuis le bouton « Créer quand même » : la règle
+   * est revérifiée dans `createClient`, un appel direct à l'API reste bloqué
+   * pour une secrétaire.
+   */
+  async function save(force: boolean) {
     const name = form.name.trim()
     if (!name) {
       setError('Le nom est requis.')
@@ -45,27 +66,46 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
     setSaving(true)
     setError(null)
     try {
+      if (client) {
+        // Édition : le client modifié est exclu de la recherche, sinon il se
+        // détecterait lui-même.
+        const found = await checkClientDuplicate(
+          { name, phone: form.phone },
+          db.clients,
+          client.id,
+        )
+        if (found && !(force && canForce)) {
+          setDuplicate(found)
+          return
+        }
+
+        const saved: Client = {
+          id: client.id,
+          name,
+          phone: form.phone.trim() || undefined,
+          email: form.email.trim() || undefined,
+          address: form.address.trim() || undefined,
+          nif: form.nif.trim() || undefined,
+          createdAt: client.createdAt,
+          syncStatus: 'pending',
+        }
+        await db.clients.put(saved)
+        onSaved?.(saved)
+        onClose()
+        return
+      }
+
       // Création et édition passent par la même table Dexie : le client créé
       // depuis la page facture est donc identique à celui créé depuis
       // /clients (même id, même `syncStatus: 'pending'`).
-      const saved: Client = client
-        ? {
-            id: client.id,
-            name,
-            phone: form.phone.trim() || undefined,
-            email: form.email.trim() || undefined,
-            address: form.address.trim() || undefined,
-            nif: form.nif.trim() || undefined,
-            createdAt: client.createdAt,
-            syncStatus: 'pending',
-          }
-        : await createClient(form, db.clients)
-
-      if (client) await db.clients.put(saved)
-
+      const saved = await createClient(form, db.clients, { role, force })
       onSaved?.(saved)
       onClose()
     } catch (err) {
+      if (err instanceof DuplicateClientError) {
+        setDuplicate({ client: err.existing, reason: err.reason })
+        return
+      }
       setError(
         err instanceof Error ? err.message : 'Enregistrement impossible.',
       )
@@ -73,6 +113,15 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
       setSaving(false)
     }
   }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    void save(false)
+  }
+
+  const duplicateLabel = duplicate
+    ? `${duplicate.client.name}${duplicate.client.phone ? ` (${duplicate.client.phone})` : ''}`
+    : ''
 
   return (
     <div className="fixed inset-0 flex items-center justify-center bg-black/50 p-4">
@@ -94,7 +143,7 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
           id="client-name"
           required
           value={form.name}
-          onChange={(event) => setForm({ ...form, name: event.target.value })}
+          onChange={(event) => update('name', event.target.value)}
           className={`${fieldClass} mb-4`}
         />
 
@@ -108,7 +157,7 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
           id="client-phone"
           type="tel"
           value={form.phone}
-          onChange={(event) => setForm({ ...form, phone: event.target.value })}
+          onChange={(event) => update('phone', event.target.value)}
           className={`${fieldClass} mb-4`}
         />
 
@@ -122,7 +171,7 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
           id="client-email"
           type="email"
           value={form.email}
-          onChange={(event) => setForm({ ...form, email: event.target.value })}
+          onChange={(event) => update('email', event.target.value)}
           className={`${fieldClass} mb-4`}
         />
 
@@ -135,7 +184,7 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
         <input
           id="client-address"
           value={form.address}
-          onChange={(event) => setForm({ ...form, address: event.target.value })}
+          onChange={(event) => update('address', event.target.value)}
           className={`${fieldClass} mb-4`}
         />
 
@@ -148,11 +197,62 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
         <input
           id="client-nif"
           value={form.nif}
-          onChange={(event) => setForm({ ...form, nif: event.target.value })}
+          onChange={(event) => update('nif', event.target.value)}
           className={`${fieldClass} mb-2`}
         />
 
         {error && <p className="mt-2 text-sm text-brand-red">{error}</p>}
+
+        {duplicate && (
+          <div
+            role="alert"
+            className="mt-4 rounded border border-brand-red/40 bg-red-50 p-3 text-sm text-brand-black"
+          >
+            <p className="font-medium">
+              Un client similaire existe déjà : {duplicateLabel}.
+            </p>
+            <p className="mt-1 text-xs text-gray-600">
+              {client
+                ? canForce
+                  ? 'Modifiez la fiche, ou enregistrez quand même.'
+                  : 'Modifiez le nom ou le téléphone.'
+                : canForce
+                  ? 'Utilisez ce client existant ou créez quand même.'
+                  : 'Utilisez ce client existant.'}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {!client && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSaved?.(duplicate.client)
+                    onClose()
+                  }}
+                  className="rounded bg-brand-black px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                >
+                  Utiliser ce client
+                </button>
+              )}
+              {canForce && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void save(true)}
+                  className="rounded bg-brand-red px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                >
+                  {client ? 'Enregistrer quand même' : 'Créer quand même'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setDuplicate(null)}
+                className="rounded border border-gray-300 px-3 py-1.5 text-xs font-medium text-brand-black hover:bg-brand-gray"
+              >
+                Annuler
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="mt-6 flex justify-end gap-3">
           <button

@@ -5,6 +5,7 @@ import { Pencil, Trash2 } from 'lucide-react'
 import ConfirmModal from '../components/ConfirmModal'
 import { db, uuid } from '../db/db'
 import type { Product } from '../db/db'
+import { showToast } from '../lib/toast'
 
 type FormState = {
   name: string
@@ -43,12 +44,10 @@ export default function Products() {
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
 
   function openCreate() {
     setEditing(null)
     setForm(emptyForm)
-    setError(null)
     setIsFormOpen(true)
   }
 
@@ -60,14 +59,12 @@ export default function Products() {
       unitPrice: String(product.unitPrice),
       unit: product.unit ?? '',
     })
-    setError(null)
     setIsFormOpen(true)
   }
 
   function closeForm() {
     setIsFormOpen(false)
     setEditing(null)
-    setError(null)
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -75,18 +72,20 @@ export default function Products() {
 
     const name = form.name.trim()
     if (!name) {
-      setError('Le nom est requis.')
+      showToast({ type: 'error', message: 'Le nom est requis.' })
       return
     }
 
     const unitPrice = Number(form.unitPrice.replace(',', '.'))
     if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
-      setError('Le prix unitaire doit être un nombre supérieur à 0.')
+      showToast({
+        type: 'error',
+        message: 'Le prix unitaire doit être un nombre supérieur à 0.',
+      })
       return
     }
 
     setSaving(true)
-    setError(null)
     try {
       const product: Product = {
         id: editing?.id ?? uuid(),
@@ -100,9 +99,11 @@ export default function Products() {
       await db.products.put(product)
       closeForm()
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Enregistrement impossible.',
-      )
+      showToast({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Enregistrement impossible.',
+      })
     } finally {
       setSaving(false)
     }
@@ -120,7 +121,10 @@ export default function Products() {
       })
       setDeleteTarget(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Suppression impossible.')
+      showToast({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Suppression impossible.',
+      })
     }
   }
 
@@ -149,8 +153,6 @@ export default function Products() {
         placeholder="Rechercher par nom"
         className={`${fieldClass} mb-4 max-w-sm`}
       />
-
-      {error && <p className="mb-4 text-sm text-brand-red">{error}</p>}
 
       <div className="overflow-x-auto rounded border border-gray-200 bg-brand-white">
         <table className="w-full text-left text-sm">
@@ -290,8 +292,6 @@ export default function Products() {
               onChange={(event) => setForm({ ...form, unit: event.target.value })}
               className={`${fieldClass} mb-2`}
             />
-
-            {error && <p className="mt-2 text-sm text-brand-red">{error}</p>}
 
             <div className="mt-6 flex justify-end gap-3">
               <button

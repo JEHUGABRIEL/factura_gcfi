@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { pdf } from '@react-pdf/renderer'
 import { useLiveQuery } from 'dexie-react-hooks'
 import CopyIcon from '../components/CopyIcon'
 import ConfirmModal from '../components/ConfirmModal'
@@ -8,7 +7,7 @@ import { Eye, Pencil, Trash2 } from 'lucide-react'
 import DuplicateInvoiceModal from '../components/DuplicateInvoiceModal'
 import { db } from '../db/db'
 import type { Invoice } from '../db/db'
-import InvoicesPDF from '../pdf/InvoicesPDF'
+import { selectedPdfBlob } from '../pdf/exportPdf'
 import {
   bulkCsvFileName,
   bulkPdfFileName,
@@ -18,14 +17,18 @@ import { formatAmount, formatDate } from '../lib/format'
 import { logInvoiceAction } from '../lib/history'
 import {
   INVOICE_STATUSES,
+  needsSignedPdf,
   STATUS_BADGE_CLASS,
   statusLabel,
 } from '../lib/invoiceStatus'
+import { reportInvoiceDeletion } from '../lib/securityAlerts'
 import type { InvoiceStatusValue } from '../lib/invoiceStatus'
-import { canDeleteInvoice, canEditInvoice } from '../lib/permissions'
+import { canDeleteInvoice, canDownloadSignedPdf, canEditInvoice } from '../lib/permissions'
 import { FALLBACK_ROLE } from '../lib/roles'
 import { showToast } from '../lib/toast'
 import { useAuthStore } from '../store/auth'
+
+const PAGE_SIZE = 20
 
 const inputClass =
   'w-full rounded border border-gray-300 bg-brand-white px-3 py-2 text-sm text-brand-black outline-none focus:border-brand-red'
@@ -58,7 +61,7 @@ export default function Invoices() {
   const [status, setStatus] = useState<InvoiceStatusValue | 'all'>('all')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const [page, setPage] = useState(1)
   const [duplicateTarget, setDuplicateTarget] = useState<Invoice | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [exporting, setExporting] = useState<'pdf' | 'print' | null>(null)
@@ -81,8 +84,12 @@ export default function Invoices() {
         updatedAt: new Date().toISOString(),
         syncStatus: 'pending',
       })
+      reportInvoiceDeletion(invoice)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Suppression impossible.')
+      showToast({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Suppression impossible.',
+      })
     }
   }
 
@@ -99,19 +106,26 @@ export default function Invoices() {
     )
   })
 
-  // Un brouillon n'a pas encore été émis : il ne peut pas être exporté.
-  const selectableInvoices = visibleInvoices
-    .filter(hasId)
-    .filter((invoice) => invoice.status !== 'draft')
+  const totalPages = Math.max(1, Math.ceil(visibleInvoices.length / PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const pageInvoices = visibleInvoices.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  )
+
+  const selectableInvoices = pageInvoices.filter(hasId)
 
   const selectedInvoices = (invoices ?? [])
     .filter(hasId)
     .filter(
       (invoice) =>
         !invoice.deletedAt &&
-        invoice.status !== 'draft' &&
         selectedIds.has(invoice.id),
     )
+
+  const signedPdfRestricted = !canDownloadSignedPdf(role) &&
+    selectedInvoices.some(invoice => needsSignedPdf(invoice.status))
+  const selectionHasDraft = selectedInvoices.some(invoice => invoice.status === 'draft')
 
   const allVisibleSelected =
     selectableInvoices.length > 0 &&
@@ -144,17 +158,16 @@ export default function Invoices() {
   async function handleExportPdf() {
     if (selectedInvoices.length === 0) return
 
-    setError(null)
     setExporting('pdf')
     try {
-      const blob = await pdf(
-        <InvoicesPDF invoices={selectedInvoices} />,
-      ).toBlob()
+      const blob = await selectedPdfBlob(selectedInvoices)
       downloadBlob(blob, bulkPdfFileName())
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Génération du PDF impossible.',
-      )
+      showToast({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Génération du PDF impossible.',
+      })
     } finally {
       setExporting(null)
     }
@@ -163,7 +176,6 @@ export default function Invoices() {
   async function handlePrintSelection() {
     if (selectedInvoices.length === 0) return
 
-    setError(null)
     setExporting('print')
     // L'onglet doit être ouvert avant tout await, sinon le geste utilisateur
     // est perdu et Chrome bloque la fenêtre.
@@ -171,9 +183,7 @@ export default function Invoices() {
     if (printWindow) printWindow.opener = null
 
     try {
-      const blob = await pdf(
-        <InvoicesPDF invoices={selectedInvoices} />,
-      ).toBlob()
+      const blob = await selectedPdfBlob(selectedInvoices)
       const url = URL.createObjectURL(blob)
 
       if (printWindow) {
@@ -186,27 +196,30 @@ export default function Invoices() {
       window.setTimeout(() => URL.revokeObjectURL(url), 60000)
     } catch (err) {
       printWindow?.close()
-      setError(
-        err instanceof Error ? err.message : 'Génération du PDF impossible.',
-      )
+      showToast({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Génération du PDF impossible.',
+      })
     } finally {
       setExporting(null)
     }
   }
 
   function handleExportCsv() {
-    if (selectedInvoices.length === 0) return
+    if (selectionHasDraft || selectedInvoices.length === 0) return
 
-    setError(null)
     try {
       const blob = new Blob([invoicesToCsv(selectedInvoices)], {
         type: 'text/csv;charset=utf-8',
       })
       downloadBlob(blob, bulkCsvFileName())
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Génération du CSV impossible.',
-      )
+      showToast({
+        type: 'error',
+        message:
+          err instanceof Error ? err.message : 'Génération du CSV impossible.',
+      })
     }
   }
 
@@ -234,7 +247,10 @@ export default function Invoices() {
             id="invoice-search"
             type="search"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value)
+              setPage(1)
+            }}
             placeholder="Numéro ou nom du client"
             className={inputClass}
           />
@@ -250,9 +266,10 @@ export default function Invoices() {
           <select
             id="invoice-status-filter"
             value={status}
-            onChange={(event) =>
+            onChange={(event) => {
               setStatus(event.target.value as InvoiceStatusValue | 'all')
-            }
+              setPage(1)
+            }}
             className={inputClass}
           >
             <option value="all">Tous les statuts</option>
@@ -275,7 +292,10 @@ export default function Invoices() {
             id="invoice-from"
             type="date"
             value={fromDate}
-            onChange={(event) => setFromDate(event.target.value)}
+            onChange={(event) => {
+              setFromDate(event.target.value)
+              setPage(1)
+            }}
             className={inputClass}
           />
         </div>
@@ -291,13 +311,14 @@ export default function Invoices() {
             id="invoice-to"
             type="date"
             value={toDate}
-            onChange={(event) => setToDate(event.target.value)}
+            onChange={(event) => {
+              setToDate(event.target.value)
+              setPage(1)
+            }}
             className={inputClass}
           />
         </div>
       </div>
-
-      {error && <p className="mb-4 text-sm text-brand-red">{error}</p>}
 
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <label className="flex items-center gap-2 text-sm font-medium text-brand-black">
@@ -314,12 +335,12 @@ export default function Invoices() {
             disabled={selectableInvoices.length === 0}
             className="h-4 w-4 accent-brand-red disabled:opacity-40"
           />
-          Sélectionner tout
+          Sélectionner cette page
         </label>
 
         {visibleInvoices.some((invoice) => invoice.status === 'draft') && (
           <p className="text-xs text-gray-500">
-            Les brouillons ne peuvent pas être exportés.
+            Les brouillons portent le filigrane « BROUILLON » dans le PDF.
           </p>
         )}
       </div>
@@ -333,6 +354,7 @@ export default function Invoices() {
               </th>
               <th className="px-4 py-3 font-semibold">Numéro</th>
               <th className="px-4 py-3 font-semibold">Date</th>
+              <th className="px-4 py-3 font-semibold">Échéance</th>
               <th className="px-4 py-3 font-semibold">Client</th>
               <th className="px-4 py-3 font-semibold">Total</th>
               <th className="px-4 py-3 font-semibold">Statut</th>
@@ -342,7 +364,7 @@ export default function Invoices() {
           <tbody>
             {invoices === undefined && (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-gray-500">
+                <td colSpan={8} className="px-4 py-6 text-center text-gray-500">
                   Chargement…
                 </td>
               </tr>
@@ -350,13 +372,13 @@ export default function Invoices() {
 
             {invoices !== undefined && visibleInvoices.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-gray-500">
+                <td colSpan={8} className="px-4 py-6 text-center text-gray-500">
                   Aucune facture pour le moment.
                 </td>
               </tr>
             )}
 
-            {visibleInvoices.map((invoice) => {
+            {pageInvoices.map((invoice) => {
               const canEdit = canEditInvoice(invoice, role)
 
               return (
@@ -375,13 +397,8 @@ export default function Invoices() {
                     onChange={() => {
                       if (invoice.id) toggleInvoice(invoice.id)
                     }}
-                    disabled={!invoice.id || invoice.status === 'draft'}
+                    disabled={!invoice.id}
                     aria-label={`Sélectionner ${invoice.number}`}
-                    title={
-                      invoice.status === 'draft'
-                        ? 'Les brouillons ne peuvent pas être exportés.'
-                        : undefined
-                    }
                     className="h-4 w-4 accent-brand-red disabled:opacity-40"
                   />
                 </td>
@@ -390,6 +407,9 @@ export default function Invoices() {
                 </td>
                 <td className="whitespace-nowrap px-4 py-3">
                   {formatDate(invoice.date)}
+                </td>
+                <td className="px-4 py-3">{formatDate(invoice.dueDate)}
+                  {invoice.remindersEnabled && <span className="ml-2 rounded bg-green-100 px-2 py-1 text-xs text-green-800">Rappel actif</span>}
                 </td>
                 <td className="px-4 py-3">{invoice.clientSnapshot.name}</td>
                 <td className="whitespace-nowrap px-4 py-3">
@@ -453,6 +473,14 @@ export default function Invoices() {
         </table>
       </div>
 
+        <nav aria-label="Pagination des factures" className="flex items-center justify-center gap-4">
+          <button type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}
+            className="rounded border px-3 py-2 text-sm disabled:opacity-40">Précédente</button>
+          <span aria-live="polite" className="text-sm">Page {currentPage} sur {totalPages}</span>
+          <button type="button" disabled={currentPage === totalPages} onClick={() => setPage(currentPage + 1)}
+            className="rounded border px-3 py-2 text-sm disabled:opacity-40">Suivante</button>
+        </nav>
+
       {selectedInvoices.length > 0 && (
         <div className="fixed bottom-0 left-64 right-0 z-40 border-t-2 border-brand-red bg-brand-white px-6 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.12)]">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -473,7 +501,8 @@ export default function Invoices() {
               <button
                 type="button"
                 onClick={() => void handleExportPdf()}
-                disabled={exporting !== null}
+                disabled={exporting !== null || signedPdfRestricted}
+                title={signedPdfRestricted ? 'PDF signé réservé aux administrateurs.' : undefined}
                 className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
               >
                 {exporting === 'pdf'
@@ -484,7 +513,8 @@ export default function Invoices() {
               <button
                 type="button"
                 onClick={() => void handlePrintSelection()}
-                disabled={exporting !== null}
+                disabled={exporting !== null || signedPdfRestricted}
+                title={signedPdfRestricted ? 'PDF signé réservé aux administrateurs.' : undefined}
                 className="rounded border border-brand-black px-4 py-2 text-sm font-semibold text-brand-black hover:bg-brand-gray disabled:opacity-60"
               >
                 {exporting === 'print'
@@ -495,7 +525,8 @@ export default function Invoices() {
               <button
                 type="button"
                 onClick={handleExportCsv}
-                disabled={exporting !== null}
+                disabled={exporting !== null || selectionHasDraft}
+                title={selectionHasDraft ? 'Export CSV réservé aux factures émises.' : undefined}
                 className="rounded border border-brand-black px-4 py-2 text-sm font-semibold text-brand-black hover:bg-brand-gray disabled:opacity-60"
               >
                 Exporter CSV
