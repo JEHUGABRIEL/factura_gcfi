@@ -127,7 +127,7 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
     <div className="fixed inset-0 flex items-center justify-center bg-black/50 p-4">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-lg bg-brand-white p-6 shadow-xl"
+        className="w-full max-w-md ui-modal"
       >
         <h2 className="mb-6 text-xl font-bold text-brand-black">
           {client ? 'Modifier le client' : 'Nouveau client'}
@@ -238,7 +238,7 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
                   type="button"
                   disabled={saving}
                   onClick={() => void save(true)}
-                  className="rounded bg-brand-red px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                  className="rounded-lg bg-brand-red px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
                 >
                   {client ? 'Enregistrer quand même' : 'Créer quand même'}
                 </button>
@@ -246,7 +246,7 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
               <button
                 type="button"
                 onClick={() => setDuplicate(null)}
-                className="rounded border border-gray-300 px-3 py-1.5 text-xs font-medium text-brand-black hover:bg-brand-gray"
+                className="rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-brand-black hover:bg-brand-gray"
               >
                 Annuler
               </button>
@@ -258,14 +258,14 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
           >
             Annuler
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
           >
             {saving ? 'Enregistrement…' : 'Enregistrer'}
           </button>

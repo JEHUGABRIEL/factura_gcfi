@@ -2,9 +2,43 @@
 @tailwind components;
 @tailwind utilities;
 
+@keyframes loading-slide {
+  from { transform: translateX(0); }
+  to { transform: translateX(200%); }
+}
+
 html,
 body,
 #root {
   height: 100%;
-  background-color: #f5f5f5;
+  background-color: #f1efeb;
+}
+
+@layer components {
+  .ui-card {
+    @apply rounded-2xl border border-stone-200/80 bg-[#fffefc] shadow-sm;
+  }
+
+  .ui-table-head {
+    @apply border-b border-stone-200 bg-stone-50 text-xs font-semibold uppercase tracking-wide text-gray-600;
+  }
+
+  .ui-modal {
+    @apply max-h-[90dvh] overflow-y-auto rounded-2xl border border-gray-200 bg-white p-5 shadow-xl sm:p-6;
+  }
+
+  .ui-auth-screen {
+    @apply grid min-h-full place-items-center bg-gray-100 px-4 py-8;
+  }
+
+  .ui-auth-card {
+    @apply w-full max-w-md rounded-2xl border border-gray-200 border-t-4 border-t-brand-red bg-white p-6 shadow-sm sm:p-9;
+  }
+}
+
+@layer base {
+  :where(button, a, input, select, textarea):focus-visible {
+    outline: 2px solid #b51c35;
+    outline-offset: 2px;
+  }
 }

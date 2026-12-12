@@ -1,3 +1,5 @@
+import PageTitle from '../components/PageTitle'
+import { Contact as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -125,13 +127,13 @@ export default function ClientDetail() {
       </Link>
 
       <div className="mt-3 mb-6">
-        <h1 className="text-2xl font-bold text-brand-black">{client.name}</h1>
+        <PageTitle icon={TitleIcon}>{client.name}</PageTitle>
         <p className="mt-1 text-xs text-gray-500">
           Fiche créée le {formatDate(client.createdAt)}
         </p>
       </div>
 
-      <dl className="grid gap-4 rounded border border-gray-200 bg-brand-white p-4 sm:grid-cols-2 lg:grid-cols-3">
+      <dl className="grid gap-4 ui-card p-4 sm:grid-cols-2 lg:grid-cols-3">
         <InfoItem label="Téléphone" value={client.phone} />
         <InfoItem label="Email" value={client.email} />
         <InfoItem label="Adresse" value={client.address} />
@@ -177,9 +179,9 @@ export default function ClientDetail() {
         </div>
       </div>
 
-      <div className="mt-3 overflow-x-auto rounded border border-gray-200 bg-brand-white">
+      <div className="mt-2 overflow-x-auto ui-card">
         <table className="w-full text-left text-sm">
-          <thead className="bg-brand-gray text-xs uppercase tracking-wide text-brand-black">
+          <thead className="ui-table-head">
             <tr>
               <th className="px-4 py-3 font-semibold">Numéro</th>
               <th className="px-4 py-3 font-semibold">Date</th>

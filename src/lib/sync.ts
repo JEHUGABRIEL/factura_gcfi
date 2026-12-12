@@ -24,7 +24,15 @@ export type SyncOutcome = {
   message?: string
 }
 
-type Counts = { synced: number; failed: number }
+type Counts = { synced: number; failed: number; message?: string }
+
+function syncError(error: unknown): string {
+  if (error && typeof error === 'object' && 'message' in error && typeof error.message === 'string') {
+    const code = 'code' in error && typeof error.code === 'string' ? error.code + ' — ' : ''
+    return code + error.message
+  }
+  return 'Erreur de synchronisation inconnue.'
+}
 
 type ClientRow = {
   id: string
@@ -247,7 +255,7 @@ function invoiceFromRow(row: InvoiceRow): Invoice {
 
 async function pushInvoices(): Promise<Counts> {
   const pending = await db.invoices.where('syncStatus').equals('pending').toArray()
-  const result = { synced: 0, failed: 0 }
+  const result: Counts = { synced: 0, failed: 0 }
   if (!pending.length) return result
   const { data: { session } } = await supabase.auth.getSession()
   for (const invoice of pending) {
@@ -288,7 +296,8 @@ async function pushInvoices(): Promise<Counts> {
         })
       }
       result.synced += 1
-    } catch {
+    } catch (error) {
+      result.message ??= 'Facture ' + invoice.number + ' — ' + syncError(error)
       result.failed += 1
     }
   }
@@ -313,6 +322,7 @@ async function pushPending<
 
   let synced = 0
   let failed = 0
+  let message: string | undefined
 
   for (const item of pending) {
     if (item.id === undefined) {
@@ -324,10 +334,7 @@ async function pushPending<
       const { error } = await supabase
         .from(remoteTable)
         .upsert(toPayload(item), options)
-      if (error) {
-        failed += 1
-        continue
-      }
+      if (error) throw error
 
       // Forme « callback » de update : évite le cast de Partial<T>,
       // que Dexie ne peut pas vérifier sur un paramètre générique.
@@ -335,13 +342,14 @@ async function pushPending<
         row.syncStatus = 'synced'
       })
       synced += 1
-    } catch {
+    } catch (error) {
+      message ??= remoteTable + ' — ' + syncError(error)
       // Réseau indisponible ou réponse inattendue : on laisse en pending.
       failed += 1
     }
   }
 
-  return { synced, failed }
+  return { synced, failed, message }
 }
 
 /**
@@ -478,6 +486,10 @@ export async function syncPending(): Promise<SyncOutcome> {
     }
   }
 
+  const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+  if (!session || sessionError) {
+    return { ok: false, synced: 0, pulled: 0, failed: 0, message: 'Reconnectez-vous pour synchroniser les données en attente.' }
+  }
   const clients = await pushPending(db.clients, 'clients', clientPayload)
   const products = await pushPending(db.products, 'products', productPayload)
   const invoices = await pushInvoices()
@@ -492,7 +504,6 @@ export async function syncPending(): Promise<SyncOutcome> {
     entry => entry.action !== 'status_changed',
   )
 
-  const { data: { session } } = await supabase.auth.getSession()
   const reads = await pushPending(db.reminder_reads, 'reminder_reads', r => ({
     user_id: r.userId, invoice_id: r.invoiceId, offset_days: r.offset, read_at: r.readAt,
   }), { onConflict: 'user_id,invoice_id,offset_days', ignoreDuplicates: true }, r => r.userId === session?.user.id)
@@ -512,9 +523,7 @@ export async function syncPending(): Promise<SyncOutcome> {
       pulled: 0,
       failed,
       message:
-        err instanceof Error
-          ? `Récupération impossible : ${err.message}`
-          : 'Récupération des données distantes impossible.',
+        `Récupération impossible : ${syncError(err)}`,
     }
   }
 
@@ -526,6 +535,7 @@ export async function syncPending(): Promise<SyncOutcome> {
     message:
       failed === 0
         ? undefined
-        : `${failed} enregistrement(s) n’ont pas pu être synchronisés.`,
+        : [clients, products, invoices, history, reads].find(result => result.message)?.message ??
+          `${failed} enregistrement(s) n’ont pas pu être synchronisés.`,
   }
 }

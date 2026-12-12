@@ -1,3 +1,4 @@
+import AppBrand from './AppBrand'
 import ReminderList from './ReminderList'
 import PushSettings from './PushSettings'
 import { useReminders } from '../hooks/useReminders'
@@ -176,14 +177,14 @@ export default function Layout() {
 
       <aside
         id="app-sidebar"
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col overflow-y-auto bg-brand-black text-white transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col overflow-y-auto border-r border-stone-200 bg-[#fffefc] text-stone-800 transition-transform duration-200 lg:static lg:z-auto lg:my-3 lg:ml-3 lg:w-[244px] lg:rounded-[22px] lg:border lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 px-6 py-6">
-          <span className="font-header text-lg font-bold tracking-wide text-brand-red">
-            FACTURA GCFI-TELECOM
-          </span>
+        <div className="flex items-center justify-between gap-2 px-4 py-5">
+          <Link to="/" onClick={() => setOpenPath(null)} aria-label="Factura GCFI Telecom — Tableau de bord" className="flex shrink-0 items-center gap-2.5">
+            <AppBrand />
+          </Link>
           <div className="flex items-center gap-1">
             {canViewApprovals(role) && (
               <Link
@@ -191,7 +192,7 @@ export default function Layout() {
                 onClick={() => setOpenPath(null)}
                 aria-label={`Demandes d’approbation, ${approvalsCount ?? 0} en attente`}
                 title="Demandes d’approbation"
-                className="relative inline-flex h-9 w-9 items-center justify-center rounded text-white/80 hover:bg-white/10 hover:text-white"
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded text-stone-600 hover:bg-stone-100 hover:text-stone-900"
               >
                 <Bell aria-hidden="true" className="h-5 w-5" />
                 {(approvalsCount ?? 0) > 0 && (
@@ -205,14 +206,14 @@ export default function Layout() {
               type="button"
               onClick={() => setOpenPath(null)}
               aria-label="Fermer le menu"
-              className="rounded p-1 text-white/70 hover:bg-white/10 hover:text-white lg:hidden"
+              className="rounded p-1 text-stone-600 hover:bg-stone-100 hover:text-stone-900 lg:hidden"
             >
               <X aria-hidden="true" className="h-5 w-5" />
             </button>
           </div>
         </div>
 
-        <nav className="flex flex-col gap-1 px-2">
+        <nav className="flex flex-col gap-1 px-3 pb-5">
           {navigation.map((item) => (
             <NavLink
               key={item.to}
@@ -220,10 +221,10 @@ export default function Layout() {
               end={item.end}
               onClick={() => setOpenPath(null)}
               className={({ isActive }) =>
-                `flex items-center gap-2 rounded px-4 py-2 text-sm font-medium transition-colors ${
+                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   isActive
-                    ? 'bg-brand-red text-white'
-                    : 'text-white hover:bg-white/10'
+                    ? 'bg-[#e8efe9] text-[#234536]'
+                    : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
                 }`
               }
             >
@@ -233,14 +234,14 @@ export default function Layout() {
           ))}
         </nav>
 
-        <div className="mt-auto border-t border-white/10 p-3">
+        <div className="mt-auto border-t border-stone-200 p-3">
           {userProfile && (
             <div className="mb-3 px-1">
-              <p className="truncate text-sm font-medium text-white">
+              <p className="truncate text-sm font-medium text-stone-900">
                 {userProfile.fullName}
               </p>
               <div className="mt-1 flex items-center gap-2">
-                <p className="min-w-0 flex-1 truncate text-xs text-white/60">
+                <p className="min-w-0 flex-1 truncate text-xs text-stone-600">
                   {userProfile.email}
                 </p>
                 <span
@@ -248,8 +249,9 @@ export default function Layout() {
                 >
                   {ROLE_LABELS[userProfile.role]}
                 </span>
-                <button aria-label={`Rappels, ${unread.length} non lus`} title="Rappels" onClick={() => drawer.current?.showModal()} className="flex items-center gap-1">
-                  <Bell size={18} aria-hidden="true" />{unread.length}
+                <button aria-label={`Rappels, ${unread.length} non lus`} aria-haspopup="dialog" title="Rappels" onClick={() => drawer.current?.showModal()} className="relative grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-stone-100 hover:bg-stone-200">
+                  <Bell size={17} aria-hidden="true" />
+                  {unread.length > 0 && <span className="absolute -right-1.5 -top-1.5 rounded-full bg-brand-red px-1 text-[10px] font-bold leading-4">{unread.length > 99 ? '99+' : unread.length}</span>}
                 </button>
               </div>
               {role && <PushSettings key={userProfile.id} userId={userProfile.id} />}
@@ -263,13 +265,13 @@ export default function Layout() {
                 online ? 'bg-green-500' : 'bg-amber-500'
               }`}
             />
-            <span className="text-white">
+            <span className="text-stone-800">
               {online ? 'En ligne' : 'Hors ligne'}
             </span>
           </div>
 
           {(pendingCount ?? 0) > 0 && (
-            <p className="mb-3 px-1 text-xs text-amber-300">
+            <p className="mb-3 px-1 text-xs text-amber-800">
               {pendingCount} en attente de synchronisation
             </p>
           )}
@@ -278,7 +280,7 @@ export default function Layout() {
             type="button"
             onClick={() => void handleSync()}
             disabled={!online || isSyncing}
-            className="mb-2 w-full rounded border border-white/20 px-3 py-2 text-sm font-medium text-white hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-50"
+            className="mb-2 w-full rounded border border-stone-300 px-3 py-2 text-sm font-medium text-stone-800 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isSyncing ? 'Synchronisation…' : 'Synchroniser maintenant'}
           </button>
@@ -286,14 +288,14 @@ export default function Layout() {
           <button
             type="button"
             onClick={() => setShowLogoutConfirm(true)}
-            className="w-full rounded px-3 py-2 text-left text-sm font-medium text-white hover:bg-brand-red"
+            className="w-full rounded px-3 py-2 text-left text-sm font-medium text-stone-800 hover:bg-red-50 hover:text-brand-red"
           >
             Déconnexion
           </button>
 
           {/* Version déployée : identifie le build servi en production. */}
           <p
-            className="mt-3 border-t border-white/10 px-1 pt-3 text-xs text-gray-500"
+            className="mt-3 border-t border-stone-200 px-1 pt-3 text-xs text-gray-500"
             title={import.meta.env.VITE_COMMIT_SHA || 'dev'}
           >
             v0.2.0 — {(import.meta.env.VITE_COMMIT_SHA || 'dev').slice(0, 7)}
@@ -301,14 +303,19 @@ export default function Layout() {
         </div>
       </aside>
 
-      <main className="flex-1 overflow-auto bg-[#FAFAFA] p-4 pt-20 sm:p-6 sm:pt-20 lg:p-8">
-        <dialog ref={drawer} aria-label="Rappels non lus" className="fixed inset-y-0 left-auto right-0 m-0 ml-auto h-full max-h-full w-full max-w-md overflow-auto p-5 backdrop:bg-black/40">
-          <div className="flex justify-between"><h2 className="text-xl font-bold">Rappels non lus</h2>
-            <button title="Fermer" aria-label="Fermer" onClick={() => drawer.current?.close()}><X /></button></div>
-          <ReminderList rows={unread} markRead={markRead} close={() => drawer.current?.close()} />
-          <Link to="/reminders" className="underline" onClick={() => drawer.current?.close()}>Tous les rappels</Link>
+      <main className="min-w-0 flex-1 overflow-auto bg-[#f1efeb] p-4 pt-20 sm:p-6 sm:pt-20 lg:p-8">
+        <dialog ref={drawer} aria-labelledby="reminder-heading" className="fixed inset-y-0 left-auto right-0 m-0 ml-auto h-full max-h-full w-full max-w-md border-0 bg-white p-0 shadow-2xl backdrop:bg-black/40">
+          <div className="flex h-full flex-col">
+            <header className="flex items-center gap-3 border-b border-gray-200 p-5">
+              <span className="rounded-xl bg-red-50 p-2.5 text-brand-red"><Bell size={20} /></span>
+              <h2 id="reminder-heading" className="flex-1 text-lg font-bold">Rappels non lus <span className="text-sm font-medium text-gray-500">({unread.length})</span></h2>
+              <button title="Fermer" aria-label="Fermer" className="rounded-lg p-2 text-gray-600 hover:bg-gray-100" onClick={() => drawer.current?.close()}><X size={18} /></button>
+            </header>
+            <div className="flex-1 overflow-y-auto"><ReminderList rows={unread} markRead={markRead} close={() => drawer.current?.close()} /></div>
+            <footer className="border-t border-gray-200 p-5"><Link to="/reminders" className="block rounded-lg bg-brand-black px-4 py-3 text-center text-sm font-semibold text-white hover:bg-gray-800" onClick={() => { drawer.current?.close(); setOpenPath(null) }}>Tous les rappels</Link></footer>
+          </div>
         </dialog>
-        <Outlet />
+        <div className="mx-auto w-full max-w-[1440px]"><Outlet /></div>
       </main>
 
       {toast && (
@@ -329,7 +336,7 @@ export default function Layout() {
           aria-modal="true"
           aria-labelledby="logout-title"
         >
-          <div className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl">
+          <div className="w-full max-w-sm ui-modal">
             <h2 id="logout-title" className="text-lg font-bold text-brand-black">
               Déconnexion
             </h2>
@@ -340,7 +347,7 @@ export default function Layout() {
               <button
                 type="button"
                 onClick={() => setShowLogoutConfirm(false)}
-                className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
+                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
               >
                 Annuler
               </button>
@@ -350,7 +357,7 @@ export default function Layout() {
                   setShowLogoutConfirm(false)
                   void signOut()
                 }}
-                className="rounded bg-brand-red px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
+                className="rounded-lg bg-brand-red px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
               >
                 Déconnecter
               </button>

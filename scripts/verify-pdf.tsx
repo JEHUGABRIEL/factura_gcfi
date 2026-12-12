@@ -7,23 +7,19 @@
  * attendues sont déduites de `src/config/company.ts`, donc injecter de
  * nouvelles données suffit : rien à mettre à jour ici.
  */
-import { renderToBuffer } from '@react-pdf/renderer'
+import { localPdf } from '../src/pdf/localPdf'
 import { company, numberToFrenchWords } from '../src/config/company'
 import type { Invoice } from '../src/db/db'
-import { clientName, formatShortDate } from '../src/lib/document'
-import InvoicePDF from '../src/pdf/InvoicePDF'
+import { clientName } from '../src/lib/document'
+
 
 /**
- * Copie du formateur de `src/pdf/InvoicePDF.tsx` : le script ne peut pas
- * l'importer sans rendre le PDF dépendant du banc. Si le format change d'un
- * côté, la vérification échoue — c'est le signal attendu.
+ * Copie du formateur de `supabase/functions/_shared/invoice-pdf.ts` : le script
+ * ne peut pas l'importer sans rendre le PDF dépendant du banc. Si le format
+ * change d'un côté, la vérification échoue — c'est le signal attendu.
  */
 function amount(value: number): string {
-  const rounded = Math.round(value)
-  const grouped = Math.abs(rounded)
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
-  return `${rounded < 0 ? '-' : ''}${grouped}`
+  return Math.round(value).toLocaleString('fr-FR').replace(/[\u202f ]/g, '\u00a0')
 }
 
 const lines = [
@@ -70,7 +66,7 @@ export const controlInvoice: Invoice = {
   vatRate: 0,
   vatAmount: 0,
   total: subtotal,
-  status: 'sent',
+  status: 'converted',
   notes: 'Paiement attendu avant la date d’échéance.',
   paymentMethod: 'Par virement bancaire BGFI',
   paymentDetails: '37151239101-82',
@@ -80,21 +76,19 @@ export const controlInvoice: Invoice = {
 }
 
 export async function renderControlPdf(): Promise<Uint8Array> {
-  return renderToBuffer(<InvoicePDF invoice={controlInvoice} />)
+  return new Uint8Array(await (await localPdf(controlInvoice)).arrayBuffer())
 }
 
 /** Même facture en brouillon : le filigrane doit y apparaître (ticket 85). */
 export async function renderDraftControlPdf(): Promise<Uint8Array> {
-  return renderToBuffer(
-    <InvoicePDF invoice={{ ...controlInvoice, status: 'draft' }} />,
-  )
+  return new Uint8Array(await (await localPdf({ ...controlInvoice, status: 'draft' })).arrayBuffer())
 }
 
 export type ExpectedField = { section: string; label: string; value: string }
 
 /** Chaque fragment doit apparaître dans le texte extrait du PDF. */
 export function expectedFields(): ExpectedField[] {
-  const shortDate = formatShortDate(controlInvoice.date)
+  const shortDate = controlInvoice.date.split('-').reverse().join('/')
 
   return [
     { section: 'En-tête', label: 'Nom de l’entreprise', value: company.name },
@@ -136,6 +130,7 @@ export function expectedFields(): ExpectedField[] {
     ]),
 
     { section: 'Total', label: 'Libellé', value: 'TOTAL HT' },
+    { section: 'Total', label: 'Montant final', value: 'Net à payer' },
     {
       section: 'Total',
       label: 'Montant HT',
@@ -157,7 +152,7 @@ export function expectedFields(): ExpectedField[] {
     {
       section: 'Notes',
       label: 'Bloc NB',
-      value: `- ${controlInvoice.notes ?? ''}`,
+      value: controlInvoice.notes ?? '',
     },
 
     {
@@ -199,14 +194,14 @@ export function expectedFields(): ExpectedField[] {
     {
       section: 'Pied de page',
       label: 'Ligne bancaire',
-      value: `${company.bankCode} ${company.bankName} — ${company.bankAccount}`,
+      value: `${company.bankCode} ${company.bankName} – ${company.bankAccount}`,
     },
     { section: 'Pied de page', label: 'Téléphone', value: company.phone },
     { section: 'Pied de page', label: 'Email', value: company.email },
     {
       section: 'Pied de page',
       label: 'RCCM / NIF',
-      value: `N° RCCM : ${company.rccm} / NIF : ${company.nif}`,
+      value: `RCCM : ${company.rccm}    NIF : ${company.nif}`,
     },
   ]
 }

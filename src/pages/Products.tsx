@@ -1,3 +1,5 @@
+import PageTitle from '../components/PageTitle'
+import { Package as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -135,12 +137,12 @@ export default function Products() {
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold text-brand-black">Produits</h1>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <PageTitle icon={TitleIcon}>Produits</PageTitle>
         <button
           type="button"
           onClick={openCreate}
-          className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
         >
           Nouveau produit
         </button>
@@ -151,12 +153,12 @@ export default function Products() {
         value={search}
         onChange={(event) => setSearch(event.target.value)}
         placeholder="Rechercher par nom"
-        className={`${fieldClass} mb-4 max-w-sm`}
+        className={`${fieldClass} mb-2 max-w-sm`}
       />
 
-      <div className="overflow-x-auto rounded border border-gray-200 bg-brand-white">
+      <div className="overflow-x-auto ui-card">
         <table className="w-full text-left text-sm">
-          <thead className="bg-brand-gray text-xs uppercase tracking-wide text-brand-black">
+          <thead className="ui-table-head">
             <tr>
               <th className="px-4 py-3 font-semibold">Nom</th>
               <th className="px-4 py-3 font-semibold">Description</th>
@@ -223,7 +225,7 @@ export default function Products() {
         <div className="fixed inset-0 flex items-center justify-center bg-black/50 p-4">
           <form
             onSubmit={handleSubmit}
-            className="w-full max-w-md rounded-lg bg-brand-white p-6 shadow-xl"
+            className="w-full max-w-md ui-modal"
           >
             <h2 className="mb-6 text-xl font-bold text-brand-black">
               {editing ? 'Modifier le produit' : 'Nouveau produit'}
@@ -297,14 +299,14 @@ export default function Products() {
               <button
                 type="button"
                 onClick={closeForm}
-                className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
               >
                 Annuler
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
               >
                 {saving ? 'Enregistrement…' : 'Enregistrer'}
               </button>

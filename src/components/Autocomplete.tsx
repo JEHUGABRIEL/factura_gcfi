@@ -64,7 +64,7 @@ export default function Autocomplete({
       </div>
 
       {isOpen && filtered.length > 0 && (
-        <ul className="absolute z-10 mt-1 max-h-56 w-full overflow-auto rounded border border-gray-200 bg-brand-white shadow-lg">
+        <ul className="absolute z-10 mt-1 max-h-56 w-full overflow-auto ui-card shadow-lg">
           {filtered.map((option) => (
             <li key={option.id}>
               <button
@@ -90,7 +90,7 @@ export default function Autocomplete({
       )}
 
       {isOpen && filtered.length === 0 && (
-        <div className="absolute z-10 mt-1 w-full rounded border border-gray-200 bg-brand-white px-3 py-2 text-sm text-gray-500 shadow-lg">
+        <div className="absolute z-10 mt-1 w-full ui-card px-3 py-2 text-sm text-gray-500 shadow-lg">
           Aucun résultat
         </div>
       )}

@@ -1,3 +1,5 @@
+import PageTitle from './PageTitle'
+import { FilePenLine as TitleIcon } from 'lucide-react'
 import { reminderDays, reminderLabel, reminderSettings } from '../lib/reminders'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -566,6 +568,7 @@ export default function InvoiceForm({ invoice }: Props) {
         if (Object.keys(changes).length > 0) {
           await logInvoiceAction(invoice.id, 'updated', changes)
         }
+        showToast({ type: 'success', message: 'Modifications enregistrées sur cet appareil.' })
         navigate(`/invoices/${invoice.id}`)
       } else {
         const created: Invoice = {
@@ -580,6 +583,7 @@ export default function InvoiceForm({ invoice }: Props) {
         clearInvoiceDraft(window.localStorage, draftKey)
         unsavedRef.current = false
         if (created.id) await logInvoiceAction(created.id, 'created')
+        showToast({ type: 'success', message: `Facture ${created.number} enregistrée sur cet appareil.` })
         navigate('/invoices')
       }
     } catch (err) {
@@ -606,7 +610,7 @@ export default function InvoiceForm({ invoice }: Props) {
           onClick={() =>
             navigate(invoice?.id ? `/invoices/${invoice.id}` : '/invoices')
           }
-          className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+          className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
         >
           Retour à la facture
         </button>
@@ -630,25 +634,30 @@ export default function InvoiceForm({ invoice }: Props) {
         />
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} onInvalidCapture={event => {
+        const field = event.target
+        if (!(field instanceof HTMLInputElement) || field !== event.currentTarget.querySelector(':invalid')) return
+        const label = field.labels?.[0]?.textContent?.trim()
+        showToast({ type: 'error', message: [label, field.validationMessage].filter(Boolean).join(' — ') })
+      }} className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold text-brand-black">
+        <PageTitle icon={TitleIcon}>
           {invoice ? `Modifier la facture ${invoice.number}` : 'Nouvelle facture'}
-        </h1>
+        </PageTitle>
         <div className="flex gap-3">
           <button
             type="button"
             onClick={() =>
               navigate(invoice?.id ? `/invoices/${invoice.id}` : '/invoices')
             }
-            className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
           >
             Annuler
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
           >
             {saving ? 'Enregistrement…' : 'Enregistrer'}
           </button>
@@ -668,7 +677,7 @@ export default function InvoiceForm({ invoice }: Props) {
         </div>
       )}
 
-      <section className="rounded border border-gray-200 bg-brand-white p-4">
+      <section className="ui-card p-4">
         <h2 className="mb-4 text-xs font-semibold uppercase tracking-wide text-brand-black">
           Document
         </h2>
@@ -802,7 +811,7 @@ export default function InvoiceForm({ invoice }: Props) {
         </div>
       </section>
 
-      <section className="rounded border border-gray-200 bg-brand-white p-4">
+      <section className="ui-card p-4">
         <h2 className="mb-4 text-xs font-semibold uppercase tracking-wide text-brand-black">
           Client
         </h2>
@@ -897,7 +906,7 @@ export default function InvoiceForm({ invoice }: Props) {
         )}
       </section>
 
-      <section className="rounded border border-gray-200 bg-brand-white p-4">
+      <section className="ui-card p-4">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-brand-black">
             Lignes
@@ -905,7 +914,7 @@ export default function InvoiceForm({ invoice }: Props) {
           <button
             type="button"
             onClick={() => setLines((previous) => [...previous, newLine()])}
-            className="rounded border border-gray-300 px-3 py-1 text-sm font-medium text-brand-black hover:bg-brand-gray"
+            className="rounded-lg border border-gray-300 px-3 py-1 text-sm font-medium text-brand-black hover:bg-brand-gray"
           >
             Ajouter une ligne
           </button>
@@ -914,7 +923,7 @@ export default function InvoiceForm({ invoice }: Props) {
         {/* Pas d'overflow ici : les listes d'autocomplétion seraient rognées. */}
         <div>
           <table className="w-full text-left text-sm">
-            <thead className="bg-brand-gray text-xs uppercase tracking-wide text-brand-black">
+            <thead className="ui-table-head">
               <tr>
                 <th className="px-2 py-2 font-semibold">Désignation</th>
                 <th className="px-2 py-2 font-semibold">Qté</th>
@@ -989,7 +998,7 @@ export default function InvoiceForm({ invoice }: Props) {
       </section>
 
       <div className="grid gap-6 md:grid-cols-2">
-        <section className="space-y-4 rounded border border-gray-200 bg-brand-white p-4">
+        <section className="space-y-4 ui-card p-4">
           <div>
             <label
               htmlFor="invoice-notes"
@@ -1092,7 +1101,7 @@ export default function InvoiceForm({ invoice }: Props) {
           </div>
         </section>
 
-        <section className="rounded border border-gray-200 bg-brand-white p-4">
+        <section className="ui-card p-4">
           <h2 className="mb-4 text-xs font-semibold uppercase tracking-wide text-brand-black">
             Totaux
           </h2>

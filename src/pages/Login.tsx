@@ -1,3 +1,4 @@
+import AppBrand from '../components/AppBrand'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -69,13 +70,14 @@ export default function Login() {
   }
 
   return (
-    <div className="flex min-h-full items-center justify-center bg-brand-gray p-4">
+    <div className="ui-auth-screen">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-lg bg-brand-white p-8 shadow-md"
+        className="ui-auth-card"
       >
-        <h1 className="mb-8 text-center text-2xl font-bold tracking-wide text-brand-black">
-          FACTURA GCFI-TELECOM
+        <div className="mb-7 border-b border-gray-200 pb-5"><AppBrand /></div>
+        <h1 className="mb-5 text-2xl font-bold tracking-tight text-brand-black">
+          Connexion
         </h1>
 
         <label
@@ -95,7 +97,7 @@ export default function Login() {
             setEmailNotConfirmed(false)
             setError(null)
           }}
-          className="mb-4 w-full rounded border border-gray-300 px-3 py-2 text-brand-black outline-none focus:border-brand-red"
+          className="mb-4 w-full rounded-lg border border-gray-300 px-3 py-2 text-brand-black outline-none focus:border-brand-red"
         />
 
         <label
@@ -111,7 +113,7 @@ export default function Login() {
           required
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          className="w-full rounded border border-gray-300 px-3 py-2 text-brand-black outline-none focus:border-brand-red"
+          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-brand-black outline-none focus:border-brand-red"
         />
 
         <div className="mt-3 text-right">

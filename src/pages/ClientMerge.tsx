@@ -1,3 +1,5 @@
+import PageTitle from '../components/PageTitle'
+import { Combine as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -86,9 +88,9 @@ export default function ClientMerge() {
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-brand-black">
+          <PageTitle icon={TitleIcon}>
             Fusionner des doublons
-          </h1>
+          </PageTitle>
           <p className="mt-1 text-sm text-gray-600">
             Les factures des fiches fusionnées passent sur le client maître. Le
             client figé sur les factures déjà émises n’est pas modifié.
@@ -96,7 +98,7 @@ export default function ClientMerge() {
         </div>
         <Link
           to="/clients"
-          className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+          className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
         >
           Retour aux clients
         </Link>
@@ -113,7 +115,7 @@ export default function ClientMerge() {
       )}
 
       {clients !== undefined && groups.length === 0 && (
-        <p className="rounded border border-gray-200 bg-brand-white px-4 py-6 text-center text-sm text-gray-500">
+        <p className="ui-card px-4 py-6 text-center text-sm text-gray-500">
           Aucun doublon détecté dans le carnet clients.
         </p>
       )}
@@ -124,7 +126,7 @@ export default function ClientMerge() {
           return (
             <section
               key={group.key}
-              className="rounded border border-gray-200 bg-brand-white p-4"
+              className="ui-card p-4"
             >
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs uppercase tracking-wide text-gray-500">
@@ -135,7 +137,7 @@ export default function ClientMerge() {
                 <button
                   type="button"
                   onClick={() => askMerge(group)}
-                  className="rounded bg-brand-red px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                  className="rounded-lg bg-brand-red px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
                 >
                   Fusionner
                 </button>

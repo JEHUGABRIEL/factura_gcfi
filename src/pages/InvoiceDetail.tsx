@@ -1,3 +1,5 @@
+import PageTitle from '../components/PageTitle'
+import { FileText as TitleIcon } from 'lucide-react'
 import { reminderLabel } from '../lib/reminders'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
@@ -391,9 +393,9 @@ export default function InvoiceDetail() {
           >
             ← Retour aux factures
           </Link>
-          <h1 className="mt-2 text-2xl font-bold text-brand-black">
+          <PageTitle icon={TitleIcon}>
             {invoice.number}
-          </h1>
+          </PageTitle>
           <span
             className={`mt-2 inline-block rounded px-2 py-1 text-xs font-semibold ${STATUS_BADGE_CLASS[invoice.status]}`}
           >
@@ -421,14 +423,14 @@ export default function InvoiceDetail() {
                 disabled={isGeneratingPdf || isSendingEmail}
                 aria-expanded={showSendMenu}
                 aria-haspopup="menu"
-                className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
               >
                 {invoice.status === 'sent' ? 'Renvoyer' : 'Envoyer au client'}
               </button>
               {showSendMenu && (
                 <div
                   role="menu"
-                  className="absolute right-0 z-40 mt-1 w-60 rounded border border-gray-200 bg-brand-white py-1 shadow-lg"
+                  className="absolute right-0 z-40 mt-1 w-60 ui-card py-1 shadow-lg"
                 >
                   <button
                     type="button"
@@ -498,7 +500,7 @@ export default function InvoiceDetail() {
             <button
               type="button"
               onClick={() => navigate(`/invoices/${invoice.id}/edit`)}
-              className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
             >
               Modifier
             </button>
@@ -515,7 +517,7 @@ export default function InvoiceDetail() {
           <button
             type="button"
             onClick={() => setShowDuplicate(true)}
-            className="inline-flex items-center gap-2 rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
           >
             <CopyIcon />
             Dupliquer
@@ -546,9 +548,9 @@ export default function InvoiceDetail() {
             onClick={() => void handlePrintPdf()}
             disabled={isGeneratingPdf || signedPdfRestricted}
             title={signedPdfRestricted ? 'PDF signé réservé aux administrateurs.' : undefined}
-            className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
           >
-            Imprimer
+            Aperçu PDF / Imprimer
           </button>
         </div>
       </div>
@@ -588,7 +590,7 @@ export default function InvoiceDetail() {
 
       <div className={activeTab === 'preview' ? 'space-y-6' : 'hidden'}>
       <div className="grid gap-6 md:grid-cols-2">
-        <section className="rounded border border-gray-200 bg-brand-white p-4">
+        <section className="ui-card p-4">
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-brand-black">
             Client
           </h2>
@@ -623,7 +625,7 @@ export default function InvoiceDetail() {
           </dl>
         </section>
 
-        <section className="rounded border border-gray-200 bg-brand-white p-4">
+        <section className="ui-card p-4">
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-brand-black">
             Informations
           </h2>
@@ -731,13 +733,13 @@ export default function InvoiceDetail() {
         </section>
       </div>
 
-      <section className="rounded border border-gray-200 bg-brand-white p-4">
+      <section className="ui-card p-4">
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-brand-black">
           Lignes
         </h2>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-brand-gray text-xs uppercase tracking-wide text-brand-black">
+            <thead className="ui-table-head">
               <tr>
                 <th className="px-2 py-2 font-semibold">Description</th>
                 <th className="px-2 py-2 font-semibold">Qté</th>
@@ -763,7 +765,7 @@ export default function InvoiceDetail() {
       </section>
 
       <div className="grid gap-6 md:grid-cols-2">
-        <section className="rounded border border-gray-200 bg-brand-white p-4">
+        <section className="ui-card p-4">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-black">
             Notes
           </h2>
@@ -772,7 +774,7 @@ export default function InvoiceDetail() {
           </p>
         </section>
 
-        <section className="rounded border border-gray-200 bg-brand-white p-4">
+        <section className="ui-card p-4">
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-brand-black">
             Totaux
           </h2>
@@ -819,7 +821,7 @@ export default function InvoiceDetail() {
         >
           <form
             onSubmit={(event) => void handleSendEmail(event)}
-            className="w-full max-w-md rounded-lg bg-brand-white p-6 shadow-xl"
+            className="w-full max-w-md ui-modal"
           >
             <h2 className="text-lg font-bold text-brand-black">
               Envoyer la facture par email
@@ -851,14 +853,14 @@ export default function InvoiceDetail() {
                 type="button"
                 onClick={() => setShowEmailModal(false)}
                 disabled={isSendingEmail}
-                className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-60"
+                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-60"
               >
                 Annuler
               </button>
               <button
                 type="submit"
                 disabled={isSendingEmail}
-                className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
               >
                 {isSendingEmail ? 'Envoi…' : 'Envoyer'}
               </button>

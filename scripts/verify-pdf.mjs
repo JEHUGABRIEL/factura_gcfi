@@ -117,8 +117,10 @@ try {
   if (watermark) exitCode = 1
 
   // Même facture en brouillon : le filigrane doit y être imprimé.
+  const draftBytes = new Uint8Array(await mod.renderDraftControlPdf())
+  fs.writeFileSync(path.join(root, '.verify', 'controle-brouillon.pdf'), draftBytes)
   const draftTask = pdfjs.getDocument({
-    data: new Uint8Array(await mod.renderDraftControlPdf()),
+    data: draftBytes,
     useSystemFonts: false,
     standardFontDataUrl,
   })
@@ -168,7 +170,7 @@ if (exitCode !== 0) {
   console.log(
     strict
       ? '\n→ injection incomplète : compléter src/config/company.ts et/ou public/logo.svg puis npm run icons.'
-      : '\n→ des champs sont absents du PDF : vérifier src/pdf/InvoicePDF.tsx.',
+      : '\n→ des champs sont absents du PDF : vérifier le gabarit partagé invoice-pdf.ts.',
   )
 }
 process.exitCode = exitCode

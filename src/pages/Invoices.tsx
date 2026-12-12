@@ -1,3 +1,5 @@
+import PageTitle from '../components/PageTitle'
+import { FileText as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -225,17 +227,17 @@ export default function Invoices() {
 
   return (
     <div className={selectedInvoices.length > 0 ? 'pb-28' : undefined}>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold text-brand-black">Factures</h1>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <PageTitle icon={TitleIcon}>Factures</PageTitle>
         <Link
           to="/invoices/new"
-          className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
         >
           Nouvelle facture
         </Link>
       </div>
 
-      <div className="mb-4 flex flex-wrap items-end gap-3">
+      <div className="ui-card mb-2 flex flex-wrap items-end gap-x-3 gap-y-2 p-3">
         <div className="min-w-56 flex-1">
           <label
             htmlFor="invoice-search"
@@ -320,7 +322,7 @@ export default function Invoices() {
         </div>
       </div>
 
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border border-b-0 border-stone-200 bg-[#fffefc] px-3 py-2">
         <label className="flex items-center gap-2 text-sm font-medium text-brand-black">
           <input
             type="checkbox"
@@ -345,9 +347,9 @@ export default function Invoices() {
         )}
       </div>
 
-      <div className="overflow-x-auto rounded border border-gray-200 bg-brand-white">
+      <div className="overflow-x-auto rounded-b-2xl border border-stone-200 bg-[#fffefc] shadow-sm">
         <table className="w-full text-left text-sm">
-          <thead className="bg-brand-gray text-xs uppercase tracking-wide text-brand-black">
+          <thead className="ui-table-head">
             <tr>
               <th className="w-10 px-4 py-3">
                 <span className="sr-only">Sélection</span>
@@ -482,7 +484,7 @@ export default function Invoices() {
         </nav>
 
       {selectedInvoices.length > 0 && (
-        <div className="fixed bottom-0 left-64 right-0 z-40 border-t-2 border-brand-red bg-brand-white px-6 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.12)]">
+        <div className="fixed bottom-0 left-0 right-0 lg:left-64 z-40 border-t-2 border-brand-red bg-brand-white px-6 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.12)]">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-sm font-semibold text-brand-black">
@@ -503,7 +505,7 @@ export default function Invoices() {
                 onClick={() => void handleExportPdf()}
                 disabled={exporting !== null || signedPdfRestricted}
                 title={signedPdfRestricted ? 'PDF signé réservé aux administrateurs.' : undefined}
-                className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
               >
                 {exporting === 'pdf'
                   ? 'Génération…'

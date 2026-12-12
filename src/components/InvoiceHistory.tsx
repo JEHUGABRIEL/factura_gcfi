@@ -76,7 +76,7 @@ export default function InvoiceHistory({ invoiceId }: Props) {
 
   if (data.entries.length === 0) {
     return (
-      <section className="rounded border border-gray-200 bg-brand-white p-4">
+      <section className="ui-card p-4">
         <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-black">
           Historique
         </h2>
@@ -88,7 +88,7 @@ export default function InvoiceHistory({ invoiceId }: Props) {
   }
 
   return (
-    <section className="rounded border border-gray-200 bg-brand-white p-4">
+    <section className="ui-card p-4">
       <h2 className="mb-4 text-xs font-semibold uppercase tracking-wide text-brand-black">
         Historique
       </h2>

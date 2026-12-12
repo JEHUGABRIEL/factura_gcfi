@@ -1,3 +1,5 @@
+import PageTitle from '../components/PageTitle'
+import { Users as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -95,13 +97,13 @@ export default function Clients() {
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold text-brand-black">Clients</h1>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <PageTitle icon={TitleIcon}>Clients</PageTitle>
         <div className="flex flex-wrap items-center gap-3">
           {canMerge ? (
             <Link
               to="/clients/merge"
-              className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
             >
               Fusionner des doublons
             </Link>
@@ -109,7 +111,7 @@ export default function Clients() {
             <button
               type="button"
               onClick={() => setReportOpen(true)}
-              className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
             >
               Signaler un doublon
             </button>
@@ -117,7 +119,7 @@ export default function Clients() {
           <button
             type="button"
             onClick={openCreate}
-            className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+            className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
           >
             Nouveau client
           </button>
@@ -129,12 +131,12 @@ export default function Clients() {
         value={search}
         onChange={(event) => setSearch(event.target.value)}
         placeholder="Rechercher par nom ou téléphone"
-        className={`${fieldClass} mb-4 max-w-sm`}
+        className={`${fieldClass} mb-2 max-w-sm`}
       />
 
-      <div className="overflow-x-auto rounded border border-gray-200 bg-brand-white">
+      <div className="overflow-x-auto ui-card">
         <table className="w-full text-left text-sm">
-          <thead className="bg-brand-gray text-xs uppercase tracking-wide text-brand-black">
+          <thead className="ui-table-head">
             <tr>
               <th className="px-4 py-3 font-semibold">Nom</th>
               <th className="px-4 py-3 font-semibold">Téléphone</th>
@@ -206,7 +208,7 @@ export default function Clients() {
 
       {reportOpen && (
         <div className="fixed inset-0 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg rounded-lg bg-brand-white p-6 shadow-xl">
+          <div className="w-full max-w-lg ui-modal">
             <h2 className="mb-2 text-xl font-bold text-brand-black">
               Signaler un doublon
             </h2>
@@ -245,13 +247,13 @@ export default function Clients() {
               <button
                 type="button"
                 onClick={() => setReportOpen(false)}
-                className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
               >
                 Fermer
               </button>
               <a
                 href={reportMailto}
-                className={`rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 ${
+                className={`rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 ${
                   duplicateGroups.length === 0 ? 'pointer-events-none opacity-50' : ''
                 }`}
               >

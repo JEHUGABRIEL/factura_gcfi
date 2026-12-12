@@ -1,3 +1,5 @@
+import PageTitle from '../components/PageTitle'
+import { ClipboardCheck as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -63,19 +65,19 @@ export default function Approvals() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <div>
-        <h1 className="text-2xl font-bold text-brand-black">
+        <PageTitle icon={TitleIcon}>
           Demandes d’approbation
-        </h1>
+        </PageTitle>
         <p className="mt-1 text-sm text-gray-500">
           Factures soumises par la secrétaire, en attente de votre décision.
         </p>
       </div>
 
-      <div className="overflow-x-auto rounded border border-gray-200 bg-brand-white">
+      <div className="overflow-x-auto ui-card">
         <table className="w-full text-left text-sm">
-          <thead className="bg-brand-gray text-xs uppercase tracking-wide text-brand-black">
+          <thead className="ui-table-head">
             <tr>
               <th className="px-4 py-3 font-semibold">Numéro</th>
               <th className="px-4 py-3 font-semibold">Client</th>

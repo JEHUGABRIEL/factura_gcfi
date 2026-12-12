@@ -1,11 +1,8 @@
-import { pdf } from '@react-pdf/renderer'
 import { db } from '../db/db'
 import type { Invoice } from '../db/db'
 import { needsSignedPdf } from '../lib/invoiceStatus'
 import { supabase } from '../lib/supabase'
 import { syncPending } from '../lib/sync'
-import InvoicePDF from './InvoicePDF'
-import InvoicesPDF from './InvoicesPDF'
 
 type SignedPdfAttempt = {
   pdfBase64?: string
@@ -112,7 +109,8 @@ async function signedPdfFailure(error: unknown): Promise<string> {
 
 export async function invoicePdfBlob(invoice: Invoice): Promise<Blob> {
   if (!needsSignedPdf(invoice.status)) {
-    return pdf(<InvoicePDF invoice={invoice} />).toBlob()
+    const { localPdf } = await import('./localPdf')
+    return localPdf(invoice)
   }
 
   if (!invoice.id) {
@@ -140,9 +138,6 @@ export async function invoicePdfBlob(invoice: Invoice): Promise<Blob> {
 }
 
 export async function selectedPdfBlob(invoices: Invoice[]): Promise<Blob> {
-  if (!invoices.some(invoice => needsSignedPdf(invoice.status))) {
-    return pdf(<InvoicesPDF invoices={invoices} />).toBlob()
-  }
   if (invoices.length === 1) return invoicePdfBlob(invoices[0])
 
   const { PDFDocument } = await import('pdf-lib')

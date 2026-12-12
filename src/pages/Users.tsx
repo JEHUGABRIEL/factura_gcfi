@@ -1,3 +1,5 @@
+import PageTitle from '../components/PageTitle'
+import { UserCog as TitleIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { KeyRound, UserCheck, UserCog, UserX } from 'lucide-react'
@@ -293,9 +295,9 @@ export default function Users() {
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-brand-black">Utilisateurs</h1>
+          <PageTitle icon={TitleIcon}>Utilisateurs</PageTitle>
           <p className="mt-1 text-sm text-gray-500">
             Gérez les accès, les rôles et les mots de passe de votre équipe.
           </p>
@@ -303,7 +305,7 @@ export default function Users() {
         <button
           type="button"
           onClick={openCreate}
-          className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
         >
           Ajouter un utilisateur
         </button>
@@ -314,7 +316,7 @@ export default function Users() {
         value={search}
         onChange={(event) => setSearch(event.target.value)}
         placeholder="Rechercher par nom ou email"
-        className={`${fieldClass} mb-4 max-w-sm`}
+        className={`${fieldClass} mb-2 max-w-sm`}
       />
 
       {notice && (
@@ -341,9 +343,9 @@ export default function Users() {
         </div>
       )}
 
-      <div className="overflow-x-auto rounded border border-gray-200 bg-brand-white">
+      <div className="overflow-x-auto ui-card">
         <table className="w-full text-left text-sm">
-          <thead className="bg-brand-gray text-xs uppercase tracking-wide text-brand-black">
+          <thead className="ui-table-head">
             <tr>
               <th className="px-4 py-3 font-semibold">Email</th>
               <th className="px-4 py-3 font-semibold">Nom complet</th>
@@ -456,7 +458,7 @@ export default function Users() {
         >
           <form
             onSubmit={handleCreate}
-            className="w-full max-w-md rounded-lg bg-brand-white p-6 shadow-xl"
+            className="w-full max-w-md ui-modal"
           >
             <h2
               id="create-user-title"
@@ -535,14 +537,14 @@ export default function Users() {
                 type="button"
                 onClick={closeCreate}
                 disabled={creating}
-                className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
               >
                 Annuler
               </button>
               <button
                 type="submit"
                 disabled={creating}
-                className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
               >
                 {creating ? 'Création…' : 'Créer le compte'}
               </button>
@@ -560,7 +562,7 @@ export default function Users() {
         >
           <form
             onSubmit={handleRole}
-            className="w-full max-w-md rounded-lg bg-brand-white p-6 shadow-xl"
+            className="w-full max-w-md ui-modal"
           >
             <h2 id="edit-role-title" className="text-lg font-bold text-brand-black">
               Modifier le rôle
@@ -604,14 +606,14 @@ export default function Users() {
                 type="button"
                 onClick={closeRole}
                 disabled={savingRole}
-                className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
               >
                 Annuler
               </button>
               <button
                 type="submit"
                 disabled={savingRole}
-                className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
               >
                 {savingRole ? 'Enregistrement…' : 'Enregistrer'}
               </button>
@@ -627,7 +629,7 @@ export default function Users() {
           aria-modal="true"
           aria-labelledby="credentials-title"
         >
-          <div className="w-full max-w-md rounded-lg bg-brand-white p-6 shadow-xl">
+          <div className="w-full max-w-md ui-modal">
             <h2
               id="credentials-title"
               className="text-lg font-bold text-brand-black"
@@ -688,7 +690,7 @@ export default function Users() {
               <button
                 type="button"
                 onClick={() => setCredentials(null)}
-                className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+                className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
               >
                 J&apos;ai noté les identifiants
               </button>

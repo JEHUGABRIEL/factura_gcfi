@@ -1,3 +1,5 @@
+import PageTitle from '../components/PageTitle'
+import { ShieldCheck as TitleIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Factor } from '@supabase/supabase-js'
@@ -176,7 +178,7 @@ export default function Security() {
   return (
     <div>
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-brand-black">Sécurité</h1>
+        <PageTitle icon={TitleIcon}>Sécurité</PageTitle>
         <p className="mt-1 text-sm text-gray-500">
           Protégez votre compte avec une application d&apos;authentification.
         </p>
@@ -248,7 +250,7 @@ export default function Security() {
             type="button"
             onClick={() => void startEnrollment()}
             disabled={busy}
-            className="mt-6 rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+            className="mt-6 rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
           >
             {busy ? 'Activation…' : 'Activer la double authentification'}
           </button>
@@ -293,13 +295,13 @@ export default function Security() {
                     onChange={(event) =>
                       setCode(normalizeTotpCode(event.target.value))
                     }
-                    className="w-full max-w-40 rounded border border-gray-300 px-3 py-2 text-center text-lg tracking-[0.3em] text-brand-black outline-none focus:border-brand-red"
+                    className="w-full max-w-40 rounded-lg border border-gray-300 px-3 py-2 text-center text-lg tracking-[0.3em] text-brand-black outline-none focus:border-brand-red"
                   />
                   <div className="mt-4 flex flex-wrap gap-3">
                     <button
                       type="submit"
                       disabled={busy || code.length !== MFA_CODE_LENGTH}
-                      className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                      className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
                     >
                       {busy ? 'Vérification…' : 'Vérifier et activer'}
                     </button>
@@ -307,7 +309,7 @@ export default function Security() {
                       type="button"
                       onClick={() => void cancelEnrollment()}
                       disabled={busy}
-                      className="rounded border border-gray-300 px-4 py-2 text-sm font-semibold text-brand-black hover:bg-gray-100 disabled:opacity-60"
+                      className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-brand-black hover:bg-gray-100 disabled:opacity-60"
                     >
                       Annuler
                     </button>

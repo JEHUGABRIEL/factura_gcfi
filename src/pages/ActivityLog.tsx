@@ -1,3 +1,5 @@
+import PageTitle from '../components/PageTitle'
+import { History as TitleIcon } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db/db'
@@ -156,16 +158,16 @@ export default function ActivityLog() {
 
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-brand-black">
+      <div className="mb-3">
+        <PageTitle icon={TitleIcon}>
           Journal d&apos;activité
-        </h1>
+        </PageTitle>
         <p className="mt-1 text-sm text-gray-500">
           Retrouvez toutes les actions effectuées sur les factures et proformas.
         </p>
       </div>
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="mb-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
         <div>
           <label
             htmlFor="activity-period"
@@ -296,9 +298,9 @@ export default function ActivityLog() {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded border border-gray-200 bg-brand-white">
+      <div className="overflow-x-auto ui-card">
         <table className="w-full text-left text-sm">
-          <thead className="bg-brand-gray text-xs uppercase tracking-wide text-brand-black">
+          <thead className="ui-table-head">
             <tr>
               <th className="px-4 py-3 font-semibold">Date/heure</th>
               <th className="px-4 py-3 font-semibold">Utilisateur</th>
@@ -379,7 +381,7 @@ export default function ActivityLog() {
             type="button"
             onClick={() => setPage(Math.max(1, currentPage - 1))}
             disabled={currentPage <= 1}
-            className="rounded border border-gray-300 px-3 py-1.5 text-sm font-medium text-brand-black hover:bg-brand-gray disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-brand-black hover:bg-brand-gray disabled:cursor-not-allowed disabled:opacity-40"
           >
             Précédent
           </button>
@@ -387,7 +389,7 @@ export default function ActivityLog() {
             type="button"
             onClick={() => setPage(Math.min(totalPages, currentPage + 1))}
             disabled={currentPage >= totalPages}
-            className="rounded border border-gray-300 px-3 py-1.5 text-sm font-medium text-brand-black hover:bg-brand-gray disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-brand-black hover:bg-brand-gray disabled:cursor-not-allowed disabled:opacity-40"
           >
             Suivant
           </button>

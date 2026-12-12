@@ -1,17 +1,16 @@
+import AppBrand from '../components/AppBrand'
+
 export default function Loading() {
   return (
-    <div className="flex h-full min-h-screen flex-col items-center justify-center gap-6 bg-brand-gray text-brand-black">
-      <img
-        src={`${import.meta.env.BASE_URL}logo.svg`}
-        alt="GCFI Telecom"
-        className="h-16 w-16 object-contain"
-      />
-      <div className="flex flex-col items-center gap-3">
-        <div
-          className="h-8 w-8 animate-spin rounded-full border-4 border-brand-red border-t-transparent"
-          aria-hidden="true"
-        />
-        <p className="text-sm font-medium text-brand-black">Chargement…</p>
+    <div className="grid h-full min-h-64 place-items-center bg-[#f1efeb] p-4 text-brand-black">
+      <div className="ui-card w-full max-w-xs p-6">
+        <AppBrand />
+        <div role="status" className="mt-5 space-y-2.5">
+          <p className="text-sm font-medium text-stone-600">Chargement…</p>
+          <div className="h-1 overflow-hidden rounded-full bg-[#e8efe9]" aria-hidden="true">
+            <div className="h-full w-1/3 rounded-full bg-[#466453] motion-safe:animate-[loading-slide_1.5s_ease-in-out_infinite_alternate]" />
+          </div>
+        </div>
       </div>
     </div>
   )

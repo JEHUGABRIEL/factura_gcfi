@@ -1,3 +1,5 @@
+import PageTitle from '../components/PageTitle'
+import { LayoutDashboard as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -315,28 +317,24 @@ export default function Dashboard() {
     {
       label: 'CA du mois',
       value: formatAmount(data.revenue),
-      border: 'border-l-brand-red',
       icon: TrendingUp,
-      iconClass: 'bg-red-50 text-brand-red',
+      iconClass: 'bg-[#e8efe9] text-[#234536]',
     },
     {
       label: 'Impayés',
       value: formatAmount(data.unpaid),
-      border: 'border-l-orange-500',
       icon: AlertCircle,
       iconClass: 'bg-orange-50 text-orange-600',
     },
     {
       label: 'Factures en cours',
       value: String(data.openInvoices),
-      border: 'border-l-brand-black',
       icon: FileText,
       iconClass: 'bg-gray-100 text-brand-black',
     },
     {
       label: 'Proformas en attente',
       value: String(data.pendingProformas),
-      border: 'border-l-gray-600',
       icon: Clock,
       iconClass: 'bg-gray-100 text-gray-600',
     },
@@ -346,9 +344,9 @@ export default function Dashboard() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-brand-black">
+          <PageTitle icon={TitleIcon}>
             Tableau de bord
-          </h1>
+          </PageTitle>
           <p className="mt-1 text-gray-500">Bienvenue, {greetingName}</p>
         </div>
         <p className="text-sm text-gray-400 sm:pt-2">{todayLabel()}</p>
@@ -379,7 +377,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      <section className="rounded-xl bg-white p-4 shadow-sm">
+      <section className="ui-card p-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">
             Actions rapides
@@ -439,23 +437,23 @@ export default function Dashboard() {
         </div>
       </section>
 
-      <section className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => {
           const Icon = card.icon
 
           return (
             <div
               key={card.label}
-              className={`flex items-start justify-between rounded-xl border-l-4 ${card.border} bg-white p-6 shadow-sm`}
+              className={`flex items-start justify-between ui-card gap-2 p-4 sm:p-5`}
             >
               <div className="min-w-0">
                 <p className="text-sm text-gray-500">{card.label}</p>
-                <p className="mt-2 text-3xl font-bold tracking-tight text-brand-black">
+                <p className="mt-2 break-words text-2xl font-bold tabular-nums tracking-tight text-brand-black">
                   {card.value}
                 </p>
               </div>
               <span
-                className={`ml-4 flex h-12 w-12 shrink-0 items-center justify-center rounded-lg ${card.iconClass}`}
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${card.iconClass}`}
               >
                 <Icon aria-hidden="true" className="h-6 w-6" />
               </span>
@@ -464,7 +462,7 @@ export default function Dashboard() {
         })}
       </section>
 
-      <section className="rounded-xl bg-white p-6 shadow-sm">
+      <section className="ui-card p-5 sm:p-6">
         <div className="mb-6">
           <h2 className="text-lg font-semibold text-brand-black">
             Évolution du chiffre d&apos;affaires{' '}
@@ -530,7 +528,7 @@ export default function Dashboard() {
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-xl bg-white shadow-sm">
+      <section className="ui-card overflow-hidden">
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-5">
           <h2 className="text-lg font-semibold text-brand-black">
             Dernières factures

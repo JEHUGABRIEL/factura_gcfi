@@ -57,7 +57,7 @@ export default function RejectInvoiceModal({
     >
       <form
         onSubmit={(event) => void handleSubmit(event)}
-        className="w-full max-w-md rounded-lg bg-brand-white p-6 shadow-xl"
+        className="w-full max-w-md ui-modal"
       >
         <h2 className="text-lg font-bold text-brand-black">
           Rejeter la facture {invoiceNumber}
@@ -87,14 +87,14 @@ export default function RejectInvoiceModal({
             type="button"
             onClick={close}
             disabled={busy}
-            className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-60"
+            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-60"
           >
             Annuler
           </button>
           <button
             type="submit"
             disabled={busy || !reason.trim()}
-            className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+            className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
           >
             {busy ? 'Rejet…' : 'Rejeter la facture'}
           </button>

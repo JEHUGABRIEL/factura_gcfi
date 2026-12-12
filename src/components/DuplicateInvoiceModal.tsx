@@ -72,7 +72,7 @@ export default function DuplicateInvoiceModal({
     >
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-lg rounded-lg bg-brand-white p-6 shadow-xl"
+        className="w-full max-w-lg ui-modal"
       >
         <div className="flex items-start gap-3">
           <span className="mt-0.5 rounded bg-brand-gray p-2 text-brand-red">
@@ -174,14 +174,14 @@ export default function DuplicateInvoiceModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
+            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100"
           >
             Annuler
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+            className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
           >
             {saving ? 'Duplication…' : 'Dupliquer'}
           </button>

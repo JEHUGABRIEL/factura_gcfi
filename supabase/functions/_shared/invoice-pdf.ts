@@ -1,0 +1,120 @@
+import { company, numberToFrenchWords } from './company.ts'
+import { needsSignedPdf } from './signed-status.ts'
+
+export interface InvoiceRow {
+  status: string
+  number: string
+  document_type: string
+  date: string
+  client_type: string
+  client_snapshot: { name: string }
+  walkin_client: { name: string } | null
+  reference: string | null
+  object_label: string | null
+  lines: { description: string; quantity: number; unitPrice: number; total: number }[]
+  subtotal: number
+  discount: number
+  vat_rate: number
+  vat_amount: number
+  total: number
+  notes: string | null
+  payment_method: string | null
+  payment_details: string | null
+}
+
+export const paperFonts = { Papier: { normal: 'Times-Roman', bold: 'Times-Bold', italics: 'Times-Italic', bolditalics: 'Times-BoldItalic' } }
+// Logo vectoriel GCFI utilisé sur le papier à en-tête (public/logo.svg).
+const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <path fill="#C8102E" d="M179.9 26.0 L385.2 40.2 L395.8 43.7 L381.6 50.8 L417.0 57.8 L371.0 132.2 L225.9 132.2 L187.0 164.0 L187.0 365.7 L169.3 386.9 L95.0 316.2 L91.5 107.4 L151.6 40.2 Z" />
+  <path fill="#0A0A0A" d="M268.4 185.2 L420.5 192.3 L420.5 358.6 L378.1 401.1 L300.2 397.5 L257.8 486.0 L250.7 319.7 L342.7 312.6 L339.2 263.1 L300.2 256.0 Z" />
+</svg>`
+
+const amount = (value: number) => Math.round(value).toLocaleString('fr-FR').replace(/[\u202f ]/g, '\u00a0')
+
+/**
+ * Compose la signature et le cachet dans un seul SVG : pdfmake sait faire
+ * tourner un groupe SVG, mais ignore une propriété de rotation sur une image.
+ * La signature reste au-dessus de « LE DIRECTEUR » ; le cachet la chevauche
+ * légèrement avec une rotation de 5° pour un rendu naturel.
+ */
+function signatureStamp({ signature, cachet }: SigningImages) {
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="230" height="95" viewBox="0 0 230 95">
+    <g transform="rotate(5 145 51)">
+      <image href="data:image/png;base64,${cachet}" x="77" y="13" width="136" height="76" preserveAspectRatio="xMidYMid meet"/>
+    </g>
+    <image href="data:image/png;base64,${signature}" x="45" y="0" width="143" height="89" preserveAspectRatio="xMidYMid meet"/>
+  </svg>`
+}
+
+type SigningImages = { signature: string; cachet: string }
+
+export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
+  const signed = needsSignedPdf(row.status)
+  if (signed && !images) throw new Error('Signature et cachet requis pour ce document.')
+  const draft = ['draft', 'pending_approval', 'rejected'].includes(row.status)
+  const date = row.date.split('-').reverse().join('/')
+  const title = (row.document_type === 'proforma' ? 'PROFORMA : ' : 'FACTURE : ') + row.number
+  const name = row.client_type === 'walkin' ? row.walkin_client?.name ?? row.client_snapshot.name : row.client_snapshot.name
+  const red = '#C8102E'
+  const totalRow = (label: string, value: number, highlighted = false) => [
+    { text: label, colSpan: 4, alignment: 'right', bold: true, italics: highlighted, color: highlighted ? red : 'black' },
+    {}, {}, {},
+    { text: amount(value), alignment: 'right', bold: true, italics: highlighted, color: highlighted ? red : 'black' },
+  ]
+  const legal = { fontSize: 6.5, table: { widths: [314, 202], body: [[
+    company.legalMentions,
+    [company.bankCode + ' ' + company.bankName + ' – ' + company.bankAccount,
+      'Tél. : ' + company.phone, 'Email : ' + company.email, 'RCCM : ' + company.rccm + '    NIF : ' + company.nif],
+  ]] } }
+  const signatureBlock = { columns: [{ text: '', width: '*' }, { width: signed ? 215 : 180, alignment: 'right', stack: [
+    { text: 'Fait à Bangui, le ' + date, bold: true }, { text: 'Directeur Général', italics: true },
+    { margin: [0, 3], table: { widths: ['*'], body: [[{ stack: [
+      ...(signed && images ? [{ svg: signatureStamp(images), width: 205, alignment: 'center' }] : []),
+      { text: 'LE DIRECTEUR', alignment: 'center', bold: true },
+      ...(draft ? [{ text: 'En attente de signature', alignment: 'center', color: '#777777', italics: true }] : []),
+    ] }]] }, ...(signed ? { layout: 'noBorders' } : {}) },
+    { text: company.directorName, bold: true },
+  ] }] }
+  return {
+    info: { title, author: company.name }, pageSize: 'A4', pageMargins: [30, 30, 30, 132],
+    defaultStyle: { font: 'Papier', fontSize: 10 },
+    background: { absolutePosition: { x: 126, y: 258 },
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" width="340" height="320">
+        <g transform="rotate(-45 170 160)" opacity="0.18">
+          <g transform="translate(4 101) scale(0.27)">${logo.replace('#C8102E', '#999999').replace('#0A0A0A', '#777777')}</g>
+          <text x="120" y="171" font-size="76" font-weight="bold" fill="#888888"><tspan fill="#999999">C</tspan>FI</text>
+          <text x="120" y="207" font-size="38" fill="#888888">Telecom</text>
+        </g></svg>` },
+    watermark: draft ? { text: 'BROUILLON', color: '#888888', opacity: 0.15, angle: -45, fontSize: 52 } : undefined,
+    footer: (page: number, pages: number) => ({ margin: [30, 8], stack: [
+      ...(page === pages ? [{ text: company.thanks, alignment: 'center', margin: [0, 6] }] : []),
+      { absolutePosition: { x: 26, y: 63 }, table: { widths: [535], body: [[legal]] }, layout: { hLineColor: () => red, vLineColor: () => red, hLineWidth: () => 1.4, vLineWidth: () => 1.4 } },
+    ] }),
+    content: [
+      { columns: [{ svg: logo, width: 40 }, { width: 435, stack: [
+        { text: [{ text: company.name.split(' ')[0] + ' ' }, { text: company.name.split(' ').slice(1).join(' '), color: red }], fontSize: 16, bold: true },
+        { text: company.subtitle, fontSize: 12, bold: true },
+        { canvas: [{ type: 'rect', x: 0, y: 0, w: 435, h: 1.5, color: red }], margin: [0, 0, 0, 1] },
+        { table: { widths: ['*'], body: [[{ text: company.isoMention, color: 'white', fillColor: 'black', italics: true }]] }, layout: 'noBorders' },
+      ] }] },
+      { margin: [0, 23, 0, 0], stack: ['Réf. : ' + (row.reference?.trim() || row.number), 'Date : ' + date, 'Client : ' + name, 'Objet : ' + (row.object_label || '—')] },
+      { margin: [45, 16], table: { widths: ['*'], body: [[{ text: title, alignment: 'center', fontSize: 14, bold: true }]] } },
+      { table: { headerRows: 1, dontBreakRows: true, widths: ['5%', '55%', '15%', '10%', '15%'], body: [
+        ['N°', 'DESIGNATION', 'P.U. HT', 'QTE', 'MONTANT TOTAL HT'].map(text => ({ text, alignment: 'center', bold: true })),
+        ...row.lines.map((l, i) => [String(i + 1), l.description || '—', { text: amount(l.unitPrice), alignment: 'right' },
+          { text: String(l.quantity).padStart(2, '0'), alignment: 'center' }, { text: amount(l.total), alignment: 'right' }]),
+        totalRow('TOTAL HT', row.subtotal, true),
+        ...(row.discount ? [totalRow('Remise', -row.discount), totalRow('Net HT', row.subtotal - row.discount)] : []),
+        ...(row.vat_amount ? [totalRow('TVA (' + row.vat_rate + ' %)', row.vat_amount)] : []),
+        totalRow('Net à payer', row.total),
+      ] } },
+      { margin: [0, 10], bold: true, text: 'Arrêté la présente facture à la somme de : ' + numberToFrenchWords(Math.round(row.total)) + ' Francs CFA' },
+      row.notes ? 'NB : ' + row.notes : '',
+      { text: 'Conditions et modalités de paiement', bold: true, margin: [0, 10, 0, 2] },
+      { table: { widths: [130, 112], body: [['SECRETARIAT', 'GCFI Telecom'], [row.payment_method || company.defaultPaymentMethod,
+        row.payment_method ? row.payment_details ?? '' : company.defaultPaymentDetails]] } },
+      { ...signatureBlock, margin: [0, 55, 0, 0], unbreakable: true },
+    ],
+  }
+}

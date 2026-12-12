@@ -1,3 +1,4 @@
+import AppBrand from '../components/AppBrand'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -46,9 +47,10 @@ export default function ResetPassword() {
 
   if (!session) {
     return (
-      <div className="flex min-h-full items-center justify-center bg-brand-gray p-4">
-        <div className="w-full max-w-sm rounded-lg bg-brand-white p-8 shadow-md">
-          <h1 className="text-xl font-bold text-brand-black">
+      <div className="ui-auth-screen">
+        <div className="ui-auth-card">
+          <div className="mb-7 border-b border-gray-200 pb-5"><AppBrand /></div>
+        <h1 className="text-xl font-bold text-brand-black">
             Lien invalide ou expiré
           </h1>
           <p className="mt-2 text-sm text-gray-600">
@@ -73,12 +75,13 @@ export default function ResetPassword() {
   }
 
   return (
-    <div className="flex min-h-full items-center justify-center bg-brand-gray p-4">
+    <div className="ui-auth-screen">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-lg bg-brand-white p-8 shadow-md"
+        className="ui-auth-card"
       >
-        <h1 className="mb-2 text-2xl font-bold tracking-wide text-brand-black">
+        <div className="mb-7 border-b border-gray-200 pb-5"><AppBrand /></div>
+        <h1 className="mb-2 text-2xl font-bold tracking-tight text-brand-black">
           Nouveau mot de passe
         </h1>
         <p className="mb-6 text-sm text-gray-600">
@@ -98,7 +101,7 @@ export default function ResetPassword() {
           required
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          className="mb-4 w-full rounded border border-gray-300 px-3 py-2 text-brand-black outline-none focus:border-brand-red"
+          className="mb-4 w-full rounded-lg border border-gray-300 px-3 py-2 text-brand-black outline-none focus:border-brand-red"
         />
 
         <label
@@ -114,7 +117,7 @@ export default function ResetPassword() {
           required
           value={confirmation}
           onChange={(event) => setConfirmation(event.target.value)}
-          className="w-full rounded border border-gray-300 px-3 py-2 text-brand-black outline-none focus:border-brand-red"
+          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-brand-black outline-none focus:border-brand-red"
         />
 
         {error && <p className="mt-4 text-sm text-brand-red">{error}</p>}
