@@ -13,6 +13,8 @@ Deno.test('contrôle du profil et du statut avant la lecture des deux PNG', asyn
   const previous = new Map(Object.keys(env).map(k => [k, Deno.env.get(k)]))
   for (const [k, v] of Object.entries(env)) Deno.env.set(k, v)
   const originalFetch = globalThis.fetch
+  const tokenFor = (aal: string) => 'header.' + btoa(JSON.stringify({ aal })).replace(/=+$/, '') + '.signature'
+  const mfaToken = tokenFor('aal2')
   let role = 'guest'
   let status = 'approved'
   let missingStamp = false
@@ -31,7 +33,7 @@ Deno.test('contrôle du profil et du statut avant la lecture des deux PNG', asyn
       }
     }
     if (path === '/auth/v1/user') {
-      if (req.headers.get('authorization') !== 'Bearer test-token') return Response.json({ message: 'invalid' }, {status: 401})
+      if (![mfaToken, tokenFor('aal1')].some(token => req.headers.get('authorization') === 'Bearer ' + token)) return Response.json({ message: 'invalid' }, {status: 401})
       return Response.json({ id: 'user-test', aud: 'authenticated' })
     }
     if (path.startsWith('/rest/v1/')) {
@@ -46,7 +48,7 @@ Deno.test('contrôle du profil et du statut avant la lecture des deux PNG', asyn
     if (path.endsWith('/cachet.png') && !missingStamp) return new Response(new Uint8Array(stamp))
     return Response.json({ message: 'missing' }, {status: 404})
   }
-  function request(token = 'test-token') {
+  function request(token = mfaToken) {
     return handleRequest(new Request('https://example.invalid/generate-signed-pdf', {
       method: 'POST', headers: { Authorization: 'Bearer ' + token },
       body: JSON.stringify({ invoiceId: 'test', role: 'admin', status: 'approved' }),
@@ -59,13 +61,14 @@ Deno.test('contrôle du profil et du statut avant la lecture des deux PNG', asyn
     assert.equal((await request()).status, 403)
     for (const endpoint of [markSent, sendEmail]) {
       const response = await endpoint(new Request('https://example.invalid', {
-        method: 'POST', headers: {Authorization: 'Bearer test-token'},
+        method: 'POST', headers: {Authorization: 'Bearer ' + mfaToken},
         body: JSON.stringify({invoiceId: 'test', channel: 'download', to: 'test@example.invalid'}),
       }))
       assert.equal(response.status, 403)
     }
     assert.ok(!reads.some(p => p.endsWith('invoices') || p.includes('/storage/')))
     role = 'admin'
+    assert.equal((await request(tokenFor('aal1'))).status, 403)
     reads.length = 0
     disabled = true
     assert.equal((await request()).status, 403)
@@ -85,6 +88,7 @@ Deno.test('contrôle du profil et du statut avant la lecture des deux PNG', asyn
     assert.equal((await request()).status, 403)
     assert.ok(!reads.some(p => p.includes('/storage/')))
     role = 'admin'
+    assert.equal((await request(tokenFor('aal1'))).status, 403)
     for (status of ['approved', 'sent', 'paid']) {
       const response = await request()
       assert.equal(response.status, 200)

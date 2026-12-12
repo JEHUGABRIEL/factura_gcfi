@@ -385,7 +385,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select exists (
+  select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'aal', '') = 'aal2' and exists (
     select 1
     from public.profiles
     where id = auth.uid()
@@ -494,7 +494,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select exists (
+  select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'aal', '') = 'aal2' and exists (
     select 1
     from public.profiles
     where id = auth.uid()

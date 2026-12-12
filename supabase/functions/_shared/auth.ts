@@ -27,6 +27,16 @@ export type StaffContext = AdminContext & {
 
 type Access = 'staff' | 'admin' | 'superadmin'
 
+function hasVerifiedSecondFactor(authorization: string): boolean {
+  try {
+    const payload = authorization.replace(/^Bearer\s+/i, '').split('.')[1]
+    const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))
+    return claims.aal === 'aal2'
+  } catch {
+    return false
+  }
+}
+
 function allows(profile: CallerProfile, access: Access): boolean {
   if (profile.disabled === true) return false
   if (access === 'staff') {
@@ -143,6 +153,11 @@ async function requireAccess(
       }
     }
     throw new HttpError(403, forbiddenMessage)
+  }
+
+  // Le service Auth a déjà validé le JWT présenté à getUser.
+  if (access !== 'staff' && !hasVerifiedSecondFactor(authorization)) {
+    throw new HttpError(403, 'Vérifiez votre second facteur pour continuer.')
   }
 
   return { user, caller, admin, profile: callerProfile }

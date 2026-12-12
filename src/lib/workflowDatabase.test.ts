@@ -36,7 +36,10 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     await db.query('update public.profiles set disabled = false')
     await db.query("update public.profiles set role='admin' where id=$1", [admin])
     await db.exec('set role authenticated')
-    const login = (id: string) => db.query("select set_config('request.jwt.claim.sub',$1,false)", [id])
+    const login = (id: string, aal = id === admin ? 'aal2' : 'aal1') => db.query(
+      "select set_config('request.jwt.claim.sub',$1,false), set_config('request.jwt.claims',$2,false)",
+      [id, JSON.stringify({ aal })],
+    )
     const transition = (status: string) => db.query("update invoices set status=$1 where id='fixture' returning status", [status])
     const denied = (operation: Promise<unknown>) => assert.rejects(operation, {code: '42501'})
     await login(secretary)
@@ -85,6 +88,8 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     await denied(transition('approved'))
     await login(secretary)
     await transition('pending_approval')
+    assert.equal((await transition('approved')).rows.length, 0)
+    await login(admin, 'aal1')
     assert.equal((await transition('approved')).rows.length, 0)
     await denied(db.query("insert into invoice_history(invoice_id,action) values ('fixture','status_changed')"))
     await login(admin)

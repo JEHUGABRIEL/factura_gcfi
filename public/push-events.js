@@ -1,3 +1,8 @@
+self.addEventListener('activate', event => {
+  // Retire les réponses Supabase conservées par les anciennes versions.
+  event.waitUntil(caches.delete('supabase-cache'))
+})
+
 self.addEventListener('push', event => {
   if (!event.data) return
   const { title, body, url, tag } = event.data.json()

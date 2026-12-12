@@ -67,16 +67,6 @@ export default defineConfig({
         importScripts: ['/push-events.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         navigateFallbackDenylist: [/^\/\.env/, /^\/\.git/],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/[a-z0-9-]+\.supabase\.co\/.*/i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'supabase-cache',
-              networkTimeoutSeconds: 5,
-            },
-          },
-        ],
       },
     }),
   ],
