@@ -791,9 +791,10 @@ npm run auth:configure -- --apply    # applique
 
 Vérifications automatisées ou en ligne de commande :
 
-- `VITE_VAPID_PUBLIC_KEY` : présente dans Vercel **Production**
-  (`vercel env ls --environment production`). **Absente de Preview** : à créer
-  depuis le dashboard Vercel avec la même clé publique.
+- `VITE_VAPID_PUBLIC_KEY` : présente dans Vercel **Production** et
+  **Preview** (`vercel env ls --environment production|preview`). La valeur
+  Preview a été ajoutée le 12 décembre 2026 pour toutes les branches, à partir
+  de la clé publique de Production.
 - Secrets Supabase (`npx supabase secrets list`) : `VAPID_PUBLIC_KEY` et
   `VAPID_PRIVATE_KEY` présents.
 - `npm test` (166 tests) : schéma PGlite (RLS, `push_subscriptions`,
@@ -815,7 +816,10 @@ navigation privée), avec un compte de test et la base déployée :
   secrétaire voit `approved`, PDF refusé, « Envoyer au client » selon droits.
 - [ ] `invoice_history` contient chaque transition avec `userId`, horodatage
   et action.
-- [ ] Après déploiement de la migration : `cron.job` affiche `0 8,17 * * *`
+- [x] Migration `20261212008200_push_reminders_hours.sql` appliquée en
+  production le 12 décembre 2026 (`npx supabase db push --remote <ref>`),
+  historique distant aligné sur les trois migrations.
+- [ ] Après le premier passage planifié : `cron.job` affiche `0 8,17 * * *`
   et `cron.job_run_details` ne remonte aucune erreur.
 
 ### Envoi de la facture au client (ticket 73.F)
