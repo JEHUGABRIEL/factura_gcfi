@@ -55,7 +55,7 @@ export default function PushSettings({ userId }: { userId: string }) {
         if (permission !== 'granted') throw new Error(permissionMessage)
         await enablePush(supabase, await pushManager(), userId, key)
         setEnabled(true)
-        setMessage('Notifications activées. Vous recevrez un rappel à 5h00 les jours de rappel.')
+        setMessage('Notifications activées. Vous recevrez un rappel à 9h00 et 18h00 les jours de rappel.')
       }
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Modification des notifications impossible.')

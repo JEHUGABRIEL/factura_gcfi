@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { db } from '../db/db.ts'
 import { reminderSettings, invoiceReminders, banguiDate } from './reminders.ts'
@@ -46,4 +47,26 @@ test('cloche et onglets : J-1, aujourd’hui, J+2 et lecture personnelle persist
   assert.equal(invoiceReminders(invoices, reads, 'secretaire', '2026-12-18')[0].offset, 6)
   assert.deepEqual(invoiceReminders([{...invoices[0], remindersEnabled: false}], reads, 'admin', '2026-12-11'), [])
   await db.delete()
+})
+
+test('planification push : 9h et 18h à Bangui, plus de passage à 5h', () => {
+  const scripts = [
+    readFileSync(new URL('../../supabase/push-cron.sql', import.meta.url), 'utf8'),
+    readFileSync(
+      new URL(
+        '../../supabase/migrations/20261212008200_push_reminders_hours.sql',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  ]
+
+  for (const sql of scripts) {
+    // 9h et 18h à Bangui (UTC+1) = 08:00 et 17:00 UTC.
+    assert.match(
+      sql,
+      /cron\.schedule\('send-push-reminders-daily','0 8,17 \* \* \*'/,
+    )
+    assert.doesNotMatch(sql, /'0 4 \* \* \*'/, 'plus aucune planification à 5h')
+  }
 })

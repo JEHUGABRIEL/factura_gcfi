@@ -765,6 +765,59 @@ npm run auth:configure -- --apply    # applique
   Approuver ⇒ toast « Facture approuvée et signée » et email à la secrétaire
   (si Resend configuré).
 
+### Rappels d'échéance et Web Push (tickets 79, 80 et 83)
+
+- Planification : le job pg_cron `send-push-reminders-daily` appelle l'Edge
+  Function `send-push-reminders` à **9h00 et 18h00** (Africa/Bangui, UTC+1),
+  soit `0 8,17 * * *` en UTC. `supabase/push-cron.sql` contient la définition
+  complète ; la migration `20261212008200_push_reminders_hours.sql` replanifie
+  une base existante (suppression du job puis `cron.schedule`). Application :
+  `npx supabase db push` ou coller la migration dans le SQL Editor.
+- Idempotence : `push_deliveries` a une clé primaire
+  `(invoice_id, due_date, offset_days, subscription_id)` ; un second passage le
+  même jour ne réclame plus rien (`claim_push_reminders`) et
+  `reminders_sent` n'accepte qu'une entrée par canal/offset/échéance. Un rappel
+  déjà envoyé ne repart donc jamais, même si le cron tourne deux fois.
+- Abonnement : `push_subscriptions` est personnel (policy `push_personnel`,
+  `user_id = auth.uid()`). « Désactiver les notifications » supprime la ligne
+  de l'utilisateur ; le prochain passage ne trouve plus d'abonnement.
+- VAPID : clé publique côté client (`VITE_VAPID_PUBLIC_KEY`, Vercel
+  **Production et Preview**) et paire `VAPID_PUBLIC_KEY` /
+  `VAPID_PRIVATE_KEY` dans les secrets Supabase des Edge Functions. Toute
+  modification impose un redéploiement (`vercel --prod`, `npx supabase
+  functions deploy send-push-reminders`).
+
+#### Rapport de recette (ticket 83, 12 décembre 2026, v0.2.0)
+
+Vérifications automatisées ou en ligne de commande :
+
+- `VITE_VAPID_PUBLIC_KEY` : présente dans Vercel **Production**
+  (`vercel env ls --environment production`). **Absente de Preview** : à créer
+  depuis le dashboard Vercel avec la même clé publique.
+- Secrets Supabase (`npx supabase secrets list`) : `VAPID_PUBLIC_KEY` et
+  `VAPID_PRIVATE_KEY` présents.
+- `npm test` (166 tests) : schéma PGlite (RLS, `push_subscriptions`,
+  `push_deliveries`, workflow) et planification `0 8,17 * * *` verrouillée par
+  `src/lib/reminders.test.ts`.
+
+Recette manuelle restant à cocher sur un navigateur réel (Chrome, pas en
+navigation privée), avec un compte de test et la base déployée :
+
+- [ ] Facture à échéance demain, rappels activés avec l'offset `[-1]` seul.
+- [ ] « Activer les notifications » ⇒ une ligne dans `push_subscriptions`.
+- [ ] `send-push-reminders` appelée une fois ⇒ notification bureau, clic vers
+  `/invoices/{id}` ; seconde exécution ⇒ aucune notification, un seul offset
+  `-1` dans `reminders_sent`.
+- [ ] Désactivation ⇒ ligne supprimée, aucune notification au passage suivant.
+- [ ] Secrétaire : bouton « Approuver » absent, `update({status:'approved'})`
+  refusé par la RLS, PDF signé refusé (403).
+- [ ] Admin : approbation dans `/approvals`, PDF signé téléchargeable ;
+  secrétaire voit `approved`, PDF refusé, « Envoyer au client » selon droits.
+- [ ] `invoice_history` contient chaque transition avec `userId`, horodatage
+  et action.
+- [ ] Après déploiement de la migration : `cron.job` affiche `0 8,17 * * *`
+  et `cron.job_run_details` ne remonte aucune erreur.
+
 ### Envoi de la facture au client (ticket 73.F)
 
 - Sur la fiche, une facture `approved` (ou `sent` pour un renvoi) affiche
