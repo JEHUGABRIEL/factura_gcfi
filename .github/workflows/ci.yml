@@ -15,7 +15,7 @@ jobs:
 
       # Node 22 LTS : `npm test` exécute des fichiers .ts via `node --test`,
       # ce que Node 20 ne sait pas faire (dépassement de types arrivé en 22.6).
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: 'npm'
