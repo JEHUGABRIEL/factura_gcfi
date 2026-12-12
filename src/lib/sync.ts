@@ -1,6 +1,6 @@
 import { readId, reminderSettings } from './reminders'
 import type { Table } from 'dexie'
-import { db } from '../db/db'
+import { claimLocalWorkspace, db } from '../db/db'
 import type {
   Client,
   ClientType,
@@ -489,6 +489,12 @@ export async function syncPending(): Promise<SyncOutcome> {
   const { data: { session }, error: sessionError } = await supabase.auth.getSession()
   if (!session || sessionError) {
     return { ok: false, synced: 0, pulled: 0, failed: 0, message: 'Reconnectez-vous pour synchroniser les données en attente.' }
+  }
+  if (!(await claimLocalWorkspace(session.user.id))) {
+    return {
+      ok: false, synced: 0, pulled: 0, failed: 0,
+      message: 'Les données locales appartiennent à un autre compte Factura.',
+    }
   }
   const clients = await pushPending(db.clients, 'clients', clientPayload)
   const products = await pushPending(db.products, 'products', productPayload)

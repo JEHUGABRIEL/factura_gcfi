@@ -176,6 +176,7 @@ export interface Invoice {
 export const DB_NAME = 'factura-rca'
 
 export class FacturaDB extends Dexie {
+  declare local_settings: Table<{ key: string; userId: string }, string>
   declare reminder_reads: Table<ReminderRead, string>
   declare clients: Table<Client, string>
   declare products: Table<Product, string>
@@ -273,10 +274,21 @@ export class FacturaDB extends Dexie {
       }),
     )
     this.version(8).stores({ reminder_reads: 'id, userId, syncStatus' })
+    this.version(9).stores({ local_settings: 'key' })
   }
 }
 
 export const db = new FacturaDB()
+
+/** Attribue la base existante au premier compte qui l'ouvre après la mise à jour. */
+export function claimLocalWorkspace(userId: string): Promise<boolean> {
+  return db.transaction('rw', db.local_settings, async () => {
+    const owner = await db.local_settings.get('owner')
+    if (owner) return owner.userId === userId
+    await db.local_settings.add({ key: 'owner', userId })
+    return true
+  })
+}
 
 /**
  * Identifiant unique pour les enregistrements hors ligne.
