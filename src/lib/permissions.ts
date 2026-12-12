@@ -24,13 +24,34 @@ export function canDeleteInvoice(role: Role): boolean {
   return isAdmin(role)
 }
 
-/** La secrétaire peut faire évoluer un brouillon ou une facture envoyée. */
+/** La secrétaire ne fait évoluer que les brouillons ; une facture envoyée est verrouillée. */
 export function canChangeStatus(invoice: InvoiceStatus, role: Role): boolean {
   if (isAdmin(role)) return true
-  return (
-    role === 'secretary' &&
-    (invoice.status === 'draft' || invoice.status === 'sent')
-  )
+  return role === 'secretary' && invoice.status === 'draft'
+}
+
+/**
+ * Soumission au circuit de validation (ticket 73) : depuis un brouillon
+ * uniquement, par la secrétaire comme par un administrateur. Après un rejet,
+ * un administrateur repasse d'abord la facture en brouillon pour correction.
+ */
+export function canSubmitForApproval(invoice: InvoiceStatus, role: Role): boolean {
+  if (invoice.status !== 'draft') return false
+  return isAdmin(role) || role === 'secretary'
+}
+
+/** La page des demandes d'approbation est réservée aux administrateurs. */
+export function canViewApprovals(role: Role): boolean {
+  return isAdmin(role)
+}
+
+/**
+ * Approuver ou rejeter est une décision d'administrateur, et seulement tant
+ * que la facture attend une décision (même règle que la RLS
+ * `invoices_update_by_role` côté Supabase).
+ */
+export function canDecideApproval(invoice: InvoiceStatus, role: Role): boolean {
+  return isAdmin(role) && invoice.status === 'pending_approval'
 }
 
 /** La conversion d'une proforma est réservée aux administrateurs. */
@@ -45,6 +66,30 @@ export function canViewActivityLog(role: Role): boolean {
 
 /** L'export et l'import des données sont réservés aux administrateurs. */
 export function canExportData(role: Role): boolean {
+  return isAdmin(role)
+}
+
+/** Le PDF signé est réservé aux administrateurs actifs. */
+export function canDownloadSignedPdf(role: Role): boolean {
+  return isAdmin(role)
+}
+
+/** Envoi ou renvoi par un administrateur actif. */
+export function canSendInvoice(invoice: InvoiceStatus, role: Role): boolean {
+  if (!isAdmin(role)) return false
+  return invoice.status === 'approved' || invoice.status === 'sent'
+}
+
+/**
+ * Créer un client malgré un doublon détecté (ticket 76) : la dérogation est
+ * réservée aux administrateurs, la secrétaire reste bloquée.
+ */
+export function canForceClientCreation(role: Role): boolean {
+  return isAdmin(role)
+}
+
+/** La fusion de fiches clients est réservée aux administrateurs (ticket 76). */
+export function canMergeClients(role: Role): boolean {
   return isAdmin(role)
 }
 

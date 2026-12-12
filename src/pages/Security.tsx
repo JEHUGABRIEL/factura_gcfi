@@ -1,0 +1,333 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import type { Factor } from '@supabase/supabase-js'
+import { formatDate } from '../lib/format'
+import {
+  mfaErrorMessage,
+  MFA_CODE_LENGTH,
+  normalizeTotpCode,
+} from '../lib/mfa'
+import { supabase } from '../lib/supabase'
+import { showToast } from '../lib/toast'
+import { useAuthStore } from '../store/auth'
+
+type Enrollment = {
+  factorId: string
+  qrCode: string
+  secret: string
+}
+
+async function loadTotpFactors(): Promise<Factor[]> {
+  const { data, error } = await supabase.auth.mfa.listFactors()
+  if (error) throw error
+  return (data?.all ?? []).filter((factor) => factor.factor_type === 'totp')
+}
+
+function setupErrorMessage(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message
+  return 'Opération de sécurité impossible. Réessayez.'
+}
+
+export default function Security() {
+  const userProfile = useAuthStore((state) => state.userProfile)
+
+  const [factors, setFactors] = useState<Factor[]>([])
+  const [enrollment, setEnrollment] = useState<Enrollment | null>(null)
+  const [code, setCode] = useState('')
+  const [notice, setNotice] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+
+  const activeFactors = factors.filter((factor) => factor.status === 'verified')
+
+  async function refreshFactors() {
+    const next = await loadTotpFactors()
+    setFactors(next)
+  }
+
+  useEffect(() => {
+    let cancelled = false
+
+    loadTotpFactors()
+      .then((next) => {
+        if (cancelled) return
+        setFactors(next)
+        setLoading(false)
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        showToast({ type: 'error', message: setupErrorMessage(err) })
+        setLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  async function startEnrollment() {
+    setBusy(true)
+    setNotice(null)
+
+    try {
+      const pending = factors.filter((factor) => factor.status === 'unverified')
+      for (const factor of pending) {
+        await supabase.auth.mfa
+          .unenroll({ factorId: factor.id })
+          .catch(() => undefined)
+      }
+
+      const { data, error: enrollError } = await supabase.auth.mfa.enroll({
+        factorType: 'totp',
+        friendlyName: `Factura GCFI-Telecom ${new Date().toISOString().slice(0, 10)}`,
+      })
+      if (enrollError) throw enrollError
+
+      setEnrollment({
+        factorId: data.id,
+        qrCode: data.totp.qr_code,
+        secret: data.totp.secret,
+      })
+      await refreshFactors()
+    } catch (err) {
+      showToast({ type: 'error', message: setupErrorMessage(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function verifyEnrollment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!enrollment) return
+    if (code.length !== MFA_CODE_LENGTH) {
+      showToast({ type: 'error', message: 'Saisissez le code à six chiffres.' })
+      return
+    }
+
+    setBusy(true)
+    setNotice(null)
+
+    try {
+      const { error: verifyError } =
+        await supabase.auth.mfa.challengeAndVerify({
+          factorId: enrollment.factorId,
+          code,
+        })
+      if (verifyError) throw verifyError
+
+      setEnrollment(null)
+      setCode('')
+      setNotice(
+        'La double authentification est activée. Le prochain login demandera un code.',
+      )
+      await refreshFactors()
+    } catch (err) {
+      showToast({ type: 'error', message: mfaErrorMessage(err) })
+      setCode('')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function cancelEnrollment() {
+    if (!enrollment) return
+
+    setBusy(true)
+
+    try {
+      await supabase.auth.mfa.unenroll({ factorId: enrollment.factorId })
+      setEnrollment(null)
+      setCode('')
+      await refreshFactors()
+    } catch (err) {
+      showToast({ type: 'error', message: setupErrorMessage(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function disableFactor(factor: Factor) {
+    if (
+      !window.confirm(
+        'Désactiver la double authentification ? Votre compte sera moins protégé.',
+      )
+    ) {
+      return
+    }
+
+    setBusy(true)
+    setNotice(null)
+
+    try {
+      const { error: unenrollError } = await supabase.auth.mfa.unenroll({
+        factorId: factor.id,
+      })
+      if (unenrollError) throw unenrollError
+
+      setNotice('La double authentification est désactivée.')
+      await refreshFactors()
+    } catch (err) {
+      showToast({ type: 'error', message: setupErrorMessage(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div>
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold text-brand-black">Sécurité</h1>
+        <p className="mt-1 text-sm text-gray-500">
+          Protégez votre compte avec une application d&apos;authentification.
+        </p>
+      </div>
+
+      <section className="max-w-2xl rounded-lg border border-gray-200 bg-brand-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-bold text-brand-black">
+              Double authentification (TOTP)
+            </h2>
+            <p className="mt-1 text-sm text-gray-600">
+              Un code à six chiffres sera demandé après votre mot de passe.
+            </p>
+          </div>
+          <span
+            className={`rounded px-2 py-1 text-xs font-semibold ${
+              activeFactors.length > 0
+                ? 'bg-green-100 text-green-800'
+                : 'bg-amber-100 text-amber-800'
+            }`}
+          >
+            {activeFactors.length > 0 ? 'Activée' : 'Désactivée'}
+          </span>
+        </div>
+
+        {userProfile &&
+          (userProfile.role === 'admin' ||
+            userProfile.role === 'superadmin') &&
+          activeFactors.length === 0 &&
+          !enrollment && (
+            <p className="mt-4 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              Recommandée pour les comptes administrateur et superadmin.
+            </p>
+          )}
+
+        {loading && <p className="mt-6 text-sm text-gray-500">Chargement…</p>}
+
+        {!loading && activeFactors.length > 0 && (
+          <ul className="mt-6 divide-y divide-gray-200 rounded border border-gray-200">
+            {activeFactors.map((factor) => (
+              <li
+                key={factor.id}
+                className="flex flex-wrap items-center justify-between gap-3 p-3"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-brand-black">
+                    {factor.friendly_name || 'Application d’authentification'}
+                  </p>
+                  <p className="text-xs text-gray-500">
+                    Activée le {formatDate(factor.created_at)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void disableFactor(factor)}
+                  disabled={busy}
+                  className="rounded border border-brand-red px-3 py-1.5 text-sm font-semibold text-brand-red hover:bg-red-50 disabled:opacity-60"
+                >
+                  Désactiver
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {!loading && activeFactors.length === 0 && !enrollment && (
+          <button
+            type="button"
+            onClick={() => void startEnrollment()}
+            disabled={busy}
+            className="mt-6 rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+          >
+            {busy ? 'Activation…' : 'Activer la double authentification'}
+          </button>
+        )}
+
+        {enrollment && (
+          <div className="mt-6 rounded border border-gray-200 p-4">
+            <p className="text-sm font-semibold text-brand-black">
+              Scannez ce QR code avec votre application
+              d&apos;authentification.
+            </p>
+            <div className="mt-4 flex flex-wrap items-start gap-6">
+              <img
+                src={enrollment.qrCode}
+                width={192}
+                height={192}
+                alt="QR code de configuration TOTP"
+                className="rounded border border-gray-200 bg-white p-2"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm text-gray-600">
+                  Impossible de scanner ? Saisissez cette clé :
+                </p>
+                <code className="mt-1 block break-all rounded bg-gray-100 px-2 py-1 text-sm text-brand-black">
+                  {enrollment.secret}
+                </code>
+
+                <form onSubmit={verifyEnrollment} className="mt-4">
+                  <label
+                    htmlFor="enrollment-code"
+                    className="mb-1 block text-sm font-medium text-brand-black"
+                  >
+                    Code à six chiffres
+                  </label>
+                  <input
+                    id="enrollment-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={MFA_CODE_LENGTH}
+                    value={code}
+                    onChange={(event) =>
+                      setCode(normalizeTotpCode(event.target.value))
+                    }
+                    className="w-full max-w-40 rounded border border-gray-300 px-3 py-2 text-center text-lg tracking-[0.3em] text-brand-black outline-none focus:border-brand-red"
+                  />
+                  <div className="mt-4 flex flex-wrap gap-3">
+                    <button
+                      type="submit"
+                      disabled={busy || code.length !== MFA_CODE_LENGTH}
+                      className="rounded bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                    >
+                      {busy ? 'Vérification…' : 'Vérifier et activer'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void cancelEnrollment()}
+                      disabled={busy}
+                      className="rounded border border-gray-300 px-4 py-2 text-sm font-semibold text-brand-black hover:bg-gray-100 disabled:opacity-60"
+                    >
+                      Annuler
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {notice && (
+          <p
+            role="status"
+            className="mt-4 rounded border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800"
+          >
+            {notice}
+          </p>
+        )}
+
+      </section>
+    </div>
+  )
+}

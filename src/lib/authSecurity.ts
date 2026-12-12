@@ -1,0 +1,82 @@
+export const EMAIL_NOT_CONFIRMED_MESSAGE =
+  "Confirmez votre adresse email avant de vous connecter. Vérifiez votre boîte de réception, puis réessayez."
+
+type EmailConfirmationUser = {
+  email_confirmed_at?: string | null
+}
+
+type AuthErrorLike = {
+  code?: string | null
+  message?: string | null
+}
+
+function authErrorLike(error: unknown): AuthErrorLike {
+  if (typeof error !== 'object' || error === null) return {}
+
+  const code =
+    'code' in error && typeof error.code === 'string' ? error.code : null
+  const message =
+    'message' in error && typeof error.message === 'string'
+      ? error.message
+      : null
+
+  return { code, message }
+}
+
+export function isEmailConfirmed(
+  user: EmailConfirmationUser | null | undefined,
+): boolean {
+  return Boolean(user?.email_confirmed_at)
+}
+
+export function isEmailNotConfirmedError(
+  error: AuthErrorLike | null | undefined,
+): boolean {
+  const code = error?.code?.toLowerCase() ?? ''
+  const message = error?.message?.toLowerCase() ?? ''
+
+  return (
+    code === 'email_not_confirmed' ||
+    message.includes('email not confirmed') ||
+    message.includes('email_not_confirmed')
+  )
+}
+
+export function isAuthRateLimitError(
+  error: AuthErrorLike | null | undefined,
+): boolean {
+  const code = error?.code?.toLowerCase() ?? ''
+  const message = error?.message?.toLowerCase() ?? ''
+
+  return (
+    code.includes('rate_limit') ||
+    message.includes('rate limit') ||
+    message.includes('too many')
+  )
+}
+
+export const AUTH_RATE_LIMIT_MESSAGE =
+  'Trop de tentatives. Patientez une minute avant de réessayer.'
+
+export const INVALID_CREDENTIALS_MESSAGE =
+  'Connexion impossible. Vérifiez vos identifiants.'
+
+/**
+ * Message de connexion en français. L'email non confirmé et la limite de
+débit ont chacun leur texte ; tout le reste reste volontairement neutre pour
+ne pas révéler si l'adresse existe.
+ */
+export function signInErrorMessage(error: unknown): string {
+  const like = authErrorLike(error)
+  if (isEmailNotConfirmedError(like)) return EMAIL_NOT_CONFIRMED_MESSAGE
+  if (isAuthRateLimitError(like)) return AUTH_RATE_LIMIT_MESSAGE
+  return INVALID_CREDENTIALS_MESSAGE
+}
+
+export function passwordResetErrorMessage(error: unknown): string {
+  if (isAuthRateLimitError(authErrorLike(error))) {
+    return 'Trop de demandes de réinitialisation. Patientez avant de réessayer.'
+  }
+
+  return 'Demande de réinitialisation impossible pour le moment. Réessayez.'
+}
