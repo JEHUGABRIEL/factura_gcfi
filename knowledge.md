@@ -801,26 +801,52 @@ Vérifications automatisées ou en ligne de commande :
   `push_deliveries`, workflow) et planification `0 8,17 * * *` verrouillée par
   `src/lib/reminders.test.ts`.
 
-Recette manuelle restant à cocher sur un navigateur réel (Chrome, pas en
-navigation privée), avec un compte de test et la base déployée :
+Recette navigateur exécutée le 12 décembre 2026 (Chrome piloté, production,
+compte admin `jehubing@gmail.com`, facture `N°10/1212/26-GCFI` « Recette
+rappel Web Push 83 », échéance 13/12/2026, rappels `[-1]` seuls, référence
+`N°0001/D-GCFI/26`) :
 
-- [ ] Facture à échéance demain, rappels activés avec l'offset `[-1]` seul.
-- [ ] « Activer les notifications » ⇒ une ligne dans `push_subscriptions`.
-- [ ] `send-push-reminders` appelée une fois ⇒ notification bureau, clic vers
-  `/invoices/{id}` ; seconde exécution ⇒ aucune notification, un seul offset
-  `-1` dans `reminders_sent`.
-- [ ] Désactivation ⇒ ligne supprimée, aucune notification au passage suivant.
+- [x] Facture à échéance demain, rappels activés avec l'offset `[-1]` seul.
+- [x] « Activer les notifications » ⇒ une ligne dans `push_subscriptions`
+  (endpoint `fcm.googleapis.com`) et message « 9h00 et 18h00 ».
+- [x] Notification affichée par le service worker avec le titre, le corps
+  (`85 000 FCFA, échéance dans 1 jour`) et l'URL `/invoices/{id}` attendus.
+  Livraison simulée par CDP (`ServiceWorker.deliverPushMessage`) : la
+  livraison FCM réelle reste à confirmer au prochain passage planifié.
+- [x] Idempotence des rappels : `prepare_push_reminders` puis
+  `claim_push_reminders` ⇒ un job par abonnement ; second `claim` immédiat
+  ⇒ 0 ; `finish_push_reminder` ⇒ un seul offset `-1` dans `reminders_sent` ;
+  nouvelle préparation ⇒ 0. La fonction Edge n'a pas été appelée
+  manuellement (`PUSH_CRON_TOKEN` lisible seulement dans Vault).
+- [x] Désactivation ⇒ ligne supprimée ; les abonnements de recette ont été
+  purgés et `prepare`/`claim` ne renvoient plus rien.
+- [x] Approbation : `draft` → `pending_approval` → `approved` par l'admin.
+- [x] `invoice_history` contient `created` et deux `status_changed` avec
+  `user_id`, `user_email` et horodatage.
 - [ ] Secrétaire : bouton « Approuver » absent, `update({status:'approved'})`
-  refusé par la RLS, PDF signé refusé (403).
-- [ ] Admin : approbation dans `/approvals`, PDF signé téléchargeable ;
-  secrétaire voit `approved`, PDF refusé, « Envoyer au client » selon droits.
-- [ ] `invoice_history` contient chaque transition avec `userId`, horodatage
-  et action.
+  refusé par la RLS, PDF signé refusé (403) — **non exécuté** : le compte
+  `jehushogun@gmail.com` est refusé par l'API Auth
+  (`invalid_credentials`, testé en production et en développement).
+- [x] Admin : PDF signé téléchargeable — **corrigé le 12 décembre 2026**.
+  `generate-signed-pdf` répondait 500 « Lecture de la facture impossible » :
+  `service_role` n'avait pas `SELECT` sur `public.invoices` (erreur 42501).
+  Le GRANT `select, update` est ajouté au schéma et appliqué par la migration
+  `20261212008300_service_role_invoices.sql`. Après application, le PDF
+  signé revient en 200 (256 ko) : DESIGNATION, référence et numéro présents,
+  aucun filigrane BROUILLON. `notify-approval`, qui échouait au moment de
+  l'approbation, n'a pas été retestée après le correctif.
 - [x] Migration `20261212008200_push_reminders_hours.sql` appliquée en
   production le 12 décembre 2026 (`npx supabase db push --remote <ref>`),
   historique distant aligné sur les trois migrations.
+- [x] Migration `20261212008300_service_role_invoices.sql` appliquée en
+  production le 12 décembre 2026 (droits `select, update` de `service_role`
+  sur `public.invoices`, testés dans `workflowDatabase.test.ts`).
 - [ ] Après le premier passage planifié : `cron.job` affiche `0 8,17 * * *`
-  et `cron.job_run_details` ne remonte aucune erreur.
+  et `cron.job_run_details` ne remonte aucune erreur — non consultables
+  sans accès SQL direct.
+
+La facture de recette reste en base (statut `approved`) pour inspection ;
+les abonnements push créés pendant la recette ont été supprimés.
 
 ### Envoi de la facture au client (ticket 73.F)
 

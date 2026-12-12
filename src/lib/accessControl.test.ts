@@ -96,6 +96,13 @@ test('schéma : anon ne reçoit aucun accès aux tables métier', () => {
   assert.doesNotMatch(schema, /grant [^;]+ on public\.\w+ to anon/i)
 })
 
+test('schéma : service_role peut lire et mettre à jour les factures (ticket 83)', () => {
+  assert.match(
+    schema,
+    /grant select, update on public\.invoices to service_role;/i,
+  )
+})
+
 test('schéma : les droits qui contournent la RLS sont révoqués', () => {
   assert.match(
     schema,

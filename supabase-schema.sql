@@ -288,6 +288,10 @@ grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.clients to authenticated;
 grant select, insert, update, delete on public.products to authenticated;
 grant select, insert, update, delete on public.invoices to authenticated;
+-- Les Edge Functions (service_role) lisent et mettent à jour les factures
+-- pour le PDF signé, l'email et les notifications d'approbation (ticket 83).
+-- Sans ce GRANT, PostgREST répond 42501 même avec la clé service_role.
+grant select, update on public.invoices to service_role;
 
 -- Moindre privilège (audit ticket 64). Supabase accorde par défaut des droits
 -- larges aux rôles `anon` et `authenticated` sur les nouvelles tables :

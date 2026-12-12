@@ -21,6 +21,13 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     const schema = readFileSync(new URL('../../supabase-schema.sql', import.meta.url), 'utf8')
     await db.exec(schema)
     await db.exec(schema)
+    // Ticket 83 : les Edge Functions lisent et mettent à jour les factures
+    // avec service_role ; sans GRANT, PostgREST répond 42501 (PDF signé, email).
+    await db.exec('set role service_role')
+    const readable = await db.query<{ n: number }>('select count(*)::int as n from public.invoices')
+    assert.equal(readable.rows[0].n, 0)
+    await db.exec('update public.invoices set status = status')
+    await db.exec('reset role')
     const secretary = '00000000-0000-4000-8000-000000000001'
     const admin = '00000000-0000-4000-8000-000000000002'
     await db.query("insert into auth.users(id,email) values ($1,'sec@example.test'),($2,'admin@example.test')", [secretary, admin])
