@@ -28,7 +28,7 @@ function amount(value: number): string {
 
 const lines = [
   {
-    description: 'Kit starlink',
+    description: 'Kit Starlink',
     quantity: 1,
     unitPrice: 200000,
     total: 200000,
@@ -81,6 +81,13 @@ export const controlInvoice: Invoice = {
 
 export async function renderControlPdf(): Promise<Uint8Array> {
   return renderToBuffer(<InvoicePDF invoice={controlInvoice} />)
+}
+
+/** Même facture en brouillon : le filigrane doit y apparaître (ticket 85). */
+export async function renderDraftControlPdf(): Promise<Uint8Array> {
+  return renderToBuffer(
+    <InvoicePDF invoice={{ ...controlInvoice, status: 'draft' }} />,
+  )
 }
 
 export type ExpectedField = { section: string; label: string; value: string }

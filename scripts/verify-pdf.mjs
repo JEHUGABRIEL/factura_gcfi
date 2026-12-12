@@ -60,13 +60,14 @@ try {
   const outFile = path.join(root, '.verify', 'controle.pdf')
   fs.writeFileSync(outFile, pdf)
 
+  // pdfjs exige une URL avec barre oblique finale (pas un chemin Windows).
+  const standardFontDataUrl = `${pathToFileURL(
+    path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'standard_fonts'),
+  ).href}/`
   const loadingTask = pdfjs.getDocument({
     data: new Uint8Array(pdf),
     useSystemFonts: false,
-    // pdfjs exige une URL avec barre oblique finale (pas un chemin Windows).
-    standardFontDataUrl: `${pathToFileURL(
-      path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'standard_fonts'),
-    ).href}/`,
+    standardFontDataUrl,
   })
   const doc = await loadingTask.promise
 
@@ -106,6 +107,34 @@ try {
 
   console.log(`\nChamps : ${fields.length - missing}/${fields.length} trouvés`)
   if (missing) exitCode = 1
+
+  // La facture de contrôle est envoyée : le filigrane des brouillons ne doit
+  // pas apparaître (ticket 85).
+  const watermark = flat.includes('brouillon')
+  console.log(
+    `\nFiligrane « BROUILLON » : ${watermark ? 'PRÉSENT (inattendu)' : 'absent'}`,
+  )
+  if (watermark) exitCode = 1
+
+  // Même facture en brouillon : le filigrane doit y être imprimé.
+  const draftTask = pdfjs.getDocument({
+    data: new Uint8Array(await mod.renderDraftControlPdf()),
+    useSystemFonts: false,
+    standardFontDataUrl,
+  })
+  const draftDoc = await draftTask.promise
+  let draftText = ''
+  for (let pageNumber = 1; pageNumber <= draftDoc.numPages; pageNumber += 1) {
+    const page = await draftDoc.getPage(pageNumber)
+    const content = await page.getTextContent()
+    draftText += content.items.map((item) => item.str).join(' ') + ' '
+  }
+  await draftTask.destroy()
+  const draftWatermark = draftText.replace(/\s+/g, '').toLowerCase().includes('brouillon')
+  console.log(
+    `Filigrane du brouillon : ${draftWatermark ? 'présent' : 'ABSENT (inattendu)'}`,
+  )
+  if (!draftWatermark) exitCode = 1
 
   const placeholders = mod.placeholderValues()
   console.log(

@@ -10,6 +10,7 @@ import {
   documentLabel,
   formatShortDate,
   pdfFileName,
+  showsDraftWatermark,
   taxSummary,
 } from './document.ts'
 
@@ -287,6 +288,17 @@ test('date JJ/MM/AA', () => {
 test('titre du document selon le type', () => {
   assert.equal(documentLabel(facture()), 'FACTURE')
   assert.equal(documentLabel(facture({ documentType: 'proforma' })), 'PROFORMA')
+})
+
+test('filigrane BROUILLON : brouillon, en attente et rejeté seulement', () => {
+  for (const status of ['draft', 'pending_approval', 'rejected'] as const) {
+    assert.equal(showsDraftWatermark(facture({ status })), true, status)
+  }
+  for (const status of ['approved', 'sent', 'paid'] as const) {
+    assert.equal(showsDraftWatermark(facture({ status })), false, status)
+  }
+  // Documents hors circuit de validation : jamais de filigrane.
+  assert.equal(showsDraftWatermark(facture({ status: 'converted' })), false)
 })
 
 test('document 100 % HT : aucune ligne de TVA', () => {

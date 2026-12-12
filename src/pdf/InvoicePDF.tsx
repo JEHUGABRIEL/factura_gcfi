@@ -5,6 +5,7 @@ import {
   clientName,
   documentLabel,
   formatShortDate,
+  showsDraftWatermark,
   taxSummary,
 } from '../lib/document'
 
@@ -488,7 +489,7 @@ export function InvoicePage({ invoice }: Props) {
         {/* `fixed` : le filigrane est repris sur chaque page du document. */}
         <View style={styles.watermarkLayer} fixed>
           <View style={styles.watermarkContent}>
-            {(invoice.status === 'draft' || invoice.status === 'rejected') && (
+            {showsDraftWatermark(invoice) && (
               <Text style={styles.draftWatermark}>BROUILLON</Text>
             )}
             <View style={styles.watermarkRow}>

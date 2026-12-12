@@ -7,6 +7,7 @@ import { Pencil } from 'lucide-react'
 import Autocomplete from './Autocomplete'
 import type { AutocompleteOption } from './Autocomplete'
 import ClientFormModal from './ClientFormModal'
+import DesignationAutocomplete from './DesignationAutocomplete'
 import { company, paymentMethodOptions } from '../config/company'
 import { db, uuid } from '../db/db'
 import type {
@@ -33,6 +34,7 @@ import {
 import type { InvoiceDraft } from '../lib/invoiceDraft'
 import { canCreateInvoice, canEditInvoice } from '../lib/permissions'
 import { nextInvoiceNumber } from '../lib/invoices'
+import { generateInvoiceReference } from '../lib/references'
 import {
   CUSTOM_PAYMENT_METHOD_ID,
   isPaymentDetailsLocked,
@@ -170,6 +172,11 @@ export default function InvoiceForm({ invoice }: Props) {
   const [reference, setReference] = useState(
     restoredDraft?.reference ?? initial.reference,
   )
+  // Référence générée automatiquement à l'ouverture (ticket 84) : elle sert
+  // aussi à ne pas conserver un brouillon juste pour elle.
+  const [autoReference, setAutoReference] = useState('')
+  const [referenceLocked, setReferenceLocked] = useState(true)
+  const openingDateRef = useRef(date)
   const [lines, setLines] = useState<LineState[]>(
     restoredDraft?.lines ?? initial.lines,
   )
@@ -208,6 +215,32 @@ export default function InvoiceForm({ invoice }: Props) {
     [lines, discountInput, vatRateInput],
   )
 
+  // Création : la référence de l'année est préremplie une seule fois, à
+  // l'ouverture de la page. Un brouillon restauré garde la sienne.
+  const needsGeneratedReference = !invoice && !restoredDraft?.reference
+
+  useEffect(() => {
+    if (!needsGeneratedReference) return
+
+    let cancelled = false
+    const year = Number(openingDateRef.current.slice(0, 4))
+
+    generateInvoiceReference(year)
+      .then((generated) => {
+        if (cancelled) return
+        setAutoReference(generated)
+        setReference((current) => current || generated)
+      })
+      .catch(() => {
+        // Génération impossible (base fermée…) : le champ reste modifiable.
+        setReferenceLocked(false)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [needsGeneratedReference])
+
   /** Vrai tant que le brouillon courant n'a pas été enregistré en base. */
   const unsavedRef = useRef(false)
   // Le brouillon est lu au montage : si le composant était réutilisé pour une
@@ -231,7 +264,9 @@ export default function InvoiceForm({ invoice }: Props) {
       remindersEnabled,
       reminderOffsets,
       objectLabel,
-      reference,
+      // Une référence encore automatique n'est pas une saisie : elle ne doit
+      // pas créer de brouillon ni masquer la régénération à la visite suivante.
+      reference: reference === autoReference ? '' : reference,
       lines,
       discount: discountInput,
       vatRate: vatRateInput,
@@ -252,6 +287,7 @@ export default function InvoiceForm({ invoice }: Props) {
       reminderOffsets,
       objectLabel,
       reference,
+      autoReference,
       lines,
       discountInput,
       vatRateInput,
@@ -307,7 +343,8 @@ export default function InvoiceForm({ invoice }: Props) {
     setRemindersEnabled(invoice?.remindersEnabled ?? Boolean(initial.dueDate))
     setReminderOffsets(invoice?.reminderOffsets ?? [...reminderDays])
     setObjectLabel(initial.objectLabel)
-    setReference(initial.reference)
+    setReference(autoReference || initial.reference)
+    setReferenceLocked(true)
     setLines(initial.lines)
     setDiscountInput(initial.discount)
     setVatRateInput(initial.vatRate)
@@ -344,7 +381,16 @@ export default function InvoiceForm({ invoice }: Props) {
   }, [clients, invoice])
 
   const productOptions: AutocompleteOption[] = (products ?? []).flatMap(
-    (product) => (product.id ? [{ id: product.id, label: product.name }] : []),
+    (product) =>
+      product.id
+        ? [
+            {
+              id: product.id,
+              label: product.name,
+              hint: formatAmount(product.unitPrice),
+            },
+          ]
+        : [],
   )
 
   /**
@@ -430,8 +476,8 @@ export default function InvoiceForm({ invoice }: Props) {
       return
     }
 
-    // La description est facultative : une ligne peut ne porter qu’un montant
-    // (elle s’imprime alors avec « — »). Seule la quantité doit être positive.
+    // La quantité doit être positive ; la désignation est vérifiée juste
+    // après (ticket 85 : plus aucune ligne sans description).
     const invalidQuantity = lines.findIndex(
       (line) => !(toNumber(line.quantity) > 0),
     )
@@ -443,18 +489,15 @@ export default function InvoiceForm({ invoice }: Props) {
       return
     }
 
-    // Une ligne totalement vide (ni désignation, ni produit, ni montant) est
-    // une ligne ajoutée par erreur : on la refuse plutôt que d'imprimer un 0.
-    const emptyLine = lines.findIndex(
-      (line) =>
-        !line.description.trim() &&
-        !line.productId &&
-        !(toNumber(line.unitPrice) > 0),
+    // Sans désignation, le PDF imprimerait « — » : une ligne sans texte est
+    // refusée (ticket 85), comme une ligne ajoutée par erreur.
+    const missingDesignation = lines.findIndex(
+      (line) => !line.description.trim(),
     )
-    if (emptyLine >= 0) {
+    if (missingDesignation >= 0) {
       showToast({
         type: 'error',
-        message: `Ligne ${emptyLine + 1} : renseignez une description ou un montant.`,
+        message: `Ligne ${missingDesignation + 1} : renseignez une désignation.`,
       })
       return
     }
@@ -488,7 +531,11 @@ export default function InvoiceForm({ invoice }: Props) {
         clientSnapshot: identity.clientSnapshot,
         walkinClient: identity.walkinClient,
         objectLabel: objectLabel.trim(),
-        reference: reference.trim() || undefined,
+        reference:
+          reference.trim() ||
+          (invoice
+            ? undefined
+            : await generateInvoiceReference(Number(date.slice(0, 4)))),
         date,
         dueDate: dueDate || undefined,
         ...reminderSettings(dueDate, remindersEnabled, reminderOffsets),
@@ -704,15 +751,36 @@ export default function InvoiceForm({ invoice }: Props) {
               htmlFor="invoice-reference"
               className="mb-1 block text-sm font-medium text-brand-black"
             >
-              Réf. <span className="font-normal text-gray-500">(facultatif)</span>
+              Réf.
             </label>
-            <input
-              id="invoice-reference"
-              value={reference}
-              onChange={(event) => setReference(event.target.value)}
-              placeholder="N°0073/D-GCFI/26"
-              className={`${inputClass} w-full`}
-            />
+            <div className="flex items-center gap-2">
+              <input
+                id="invoice-reference"
+                value={reference}
+                onChange={(event) => setReference(event.target.value)}
+                readOnly={referenceLocked}
+                placeholder="N°0073/D-GCFI/26"
+                className={`${inputClass} w-full ${
+                  referenceLocked ? 'bg-brand-gray text-gray-600' : ''
+                }`}
+              />
+              {referenceLocked && (
+                <button
+                  type="button"
+                  onClick={() => setReferenceLocked(false)}
+                  title="Modifier la référence"
+                  aria-label="Modifier la référence"
+                  className="rounded border border-gray-300 p-1.5 text-brand-black hover:bg-brand-gray"
+                >
+                  <Pencil size={14} />
+                </button>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-gray-500">
+              {referenceLocked
+                ? 'Générée automatiquement. Cliquez sur « Modifier » pour la changer.'
+                : 'Saisie libre : la référence ne sera plus régénérée.'}
+            </p>
           </div>
         </div>
 
@@ -848,8 +916,7 @@ export default function InvoiceForm({ invoice }: Props) {
           <table className="w-full text-left text-sm">
             <thead className="bg-brand-gray text-xs uppercase tracking-wide text-brand-black">
               <tr>
-                <th className="px-2 py-2 font-semibold">Produit</th>
-                <th className="px-2 py-2 font-semibold">Description</th>
+                <th className="px-2 py-2 font-semibold">Désignation</th>
                 <th className="px-2 py-2 font-semibold">Qté</th>
                 <th className="px-2 py-2 font-semibold">Prix unitaire</th>
                 <th className="px-2 py-2 font-semibold">Total</th>
@@ -859,25 +926,19 @@ export default function InvoiceForm({ invoice }: Props) {
             <tbody>
               {totals.computedLines.map((line) => (
                 <tr key={line.key} className="align-top">
-                  <td className="w-56 px-2 py-2">
-                    <Autocomplete
+                  <td className="min-w-72 px-2 py-2">
+                    <DesignationAutocomplete
                       options={productOptions}
-                      value={line.productId}
-                      onChange={(productId) =>
+                      value={line.description}
+                      onChange={(text) =>
+                        // Texte libre : la ligne cesse d'être liée au produit,
+                        // mais garde son prix déjà saisi.
+                        updateLine(line.key, { description: text, productId: '' })
+                      }
+                      onSelect={(productId) =>
                         handleProductSelect(line.key, productId)
                       }
-                      placeholder="Produit…"
-                    />
-                  </td>
-                  <td className="min-w-48 px-2 py-2">
-                    <input
-                      value={line.description}
-                      onChange={(event) =>
-                        updateLine(line.key, {
-                          description: event.target.value,
-                        })
-                      }
-                      className={`${inputClass} w-full`}
+                      placeholder="Produit ou texte libre…"
                     />
                   </td>
                   <td className="px-2 py-2">

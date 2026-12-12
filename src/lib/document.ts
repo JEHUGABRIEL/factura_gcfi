@@ -222,6 +222,19 @@ export function pdfFileName(number: string): string {
   return `${number.replace(/\//g, '-')}.pdf`
 }
 
+/**
+ * Filigrane « BROUILLON » (ticket 85) : il marque les documents qui ne sont
+ * pas encore approuvés (brouillon, en attente de validation, rejeté) et
+ * disparaît dès que le document est approuvé, envoyé ou réglé.
+ */
+export function showsDraftWatermark(invoice: Invoice): boolean {
+  return (
+    invoice.status === 'draft' ||
+    invoice.status === 'pending_approval' ||
+    invoice.status === 'rejected'
+  )
+}
+
 /** Titre de l'encadré : « FACTURE » ou « PROFORMA ». */
 export function documentLabel(invoice: Invoice): 'FACTURE' | 'PROFORMA' {
   return invoice.documentType === 'proforma' ? 'PROFORMA' : 'FACTURE'
