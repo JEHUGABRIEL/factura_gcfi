@@ -14,8 +14,13 @@ dev-dist
 
 # Sortie de `npm run verify:pdf`
 .verify
+# Rapport d'audit des doublons clients (ticket 76) : données clients, jamais versionné
+duplicates-report.json
+# Variables locales (dev et prod) : jamais versionnées
 *.local
 .env.local
+.env.development.local
+.env.production.local
 
 # Editor directories and files
 .vscode/*
@@ -35,3 +40,6 @@ Images/
 # `.env*` a été retiré : .env.example doit rester versionné.
 # État local du CLI Supabase (jamais versionné)
 supabase/.temp/
+# Images de l'entreprise envoyées dans le bucket privé `company-assets`
+# (ticket 73) : la source de vérité est le bucket, pas le dépôt.
+supabase/company-assets/

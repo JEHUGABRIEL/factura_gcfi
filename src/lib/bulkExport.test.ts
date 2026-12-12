@@ -11,6 +11,7 @@ function document(extra: Partial<Invoice> = {}): Invoice {
   return {
     id: 'aaaa1111-0000-4000-8000-000000000001',
     number: 'N°1/1808/26-GCFI',
+    remindersEnabled: false,
     documentType: 'invoice',
     clientType: 'registered',
     clientSnapshot: {

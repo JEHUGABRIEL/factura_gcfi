@@ -10,7 +10,9 @@ export default defineConfig([
   // stubs d'outillage), pas du code applicatif. Les Edge Functions sont du
   // Deno (global `Deno`, imports `npm:`) : elles ne suivent pas la config
   // navigateur/Node du reste du projet.
-  globalIgnores(['dist', 'dev-dist', '.agents', 'supabase/functions']),
+  // `.verify` ne contient que des scripts de mesure jetables (`npm run
+  // verify:pdf` y écrit aussi le PDF) : ils ne sont pas du code applicatif.
+  globalIgnores(['dist', 'dev-dist', '.agents', '.verify', 'supabase/functions']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

@@ -1,0 +1,123 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { PGlite } from '@electric-sql/pglite'
+
+// PostgreSQL éphémère. Seules les tables système Supabase et la résolution
+// du sub du JWT sont simulées ; les triggers, grants et RLS sont ceux du projet.
+test('workflow PostgreSQL : décisions, soumissions et journal atomique', async () => {
+  const db = new PGlite()
+  try {
+    await db.exec(`
+      create role anon; create role authenticated; create role service_role bypassrls;
+      create schema auth; grant usage on schema auth to authenticated;
+      create function auth.uid() returns uuid language sql stable as
+        $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+      create table auth.users (id uuid primary key,email text,raw_user_meta_data jsonb);
+      create schema storage; create table storage.buckets (
+        id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+      create table storage.objects(bucket_id text);
+    `)
+    const schema = readFileSync(new URL('../../supabase-schema.sql', import.meta.url), 'utf8')
+    await db.exec(schema)
+    await db.exec(schema)
+    const secretary = '00000000-0000-4000-8000-000000000001'
+    const admin = '00000000-0000-4000-8000-000000000002'
+    await db.query("insert into auth.users(id,email) values ($1,'sec@example.test'),($2,'admin@example.test')", [secretary, admin])
+    // Ticket 66 : le trigger crée les profils désactivés (anti auto-inscription) ;
+    // `create-user` les réactive, ce que rejoue le fixture.
+    await db.query('update public.profiles set disabled = false')
+    await db.query("update public.profiles set role='admin' where id=$1", [admin])
+    await db.exec('set role authenticated')
+    const login = (id: string) => db.query("select set_config('request.jwt.claim.sub',$1,false)", [id])
+    const transition = (status: string) => db.query("update invoices set status=$1 where id='fixture' returning status", [status])
+    const denied = (operation: Promise<unknown>) => assert.rejects(operation, {code: '42501'})
+    await login(secretary)
+    await db.exec("insert into invoices(id,number,client_snapshot,date) values ('fixture','TEST','{}',current_date)")
+    await db.exec("insert into invoices(id,number,client_snapshot,date,due_date) values ('rappel','TEST-R','{}',current_date,current_date+5)")
+    await db.query("insert into reminder_reads(user_id,invoice_id,offset_days) values ($1,'rappel',-1)", [secretary])
+    await denied(db.query("insert into reminder_reads(user_id,invoice_id,offset_days) values ($1,'rappel',-1)", [admin]))
+    assert.equal((await db.query("select * from reminder_reads")).rows.length, 1)
+    await login(admin)
+    assert.equal((await db.query("select * from reminder_reads")).rows.length, 0)
+    await login(secretary)
+    await db.exec("insert into invoices(id,number,client_snapshot,date,due_date) values ('push-test','TEST-PUSH','{}',current_date,(now() at time zone 'Africa/Bangui')::date-1)")
+    const subscriptions = await db.query<{id:string}>("insert into push_subscriptions(user_id,endpoint,keys) values ($1,'https://example.invalid/test','{\"auth\":\"test\",\"p256dh\":\"test\"}') returning id", [secretary])
+    await login(admin)
+    assert.equal((await db.query('select id from push_subscriptions')).rows.length, 0)
+    await denied(db.query("select public.prepare_push_reminders('push-test')"))
+    await db.exec('reset role; set role service_role')
+    await db.query("select public.prepare_push_reminders('push-test')")
+    const claim = () => db.query<{offset_days:number;due_date:string}>("select offset_days,due_date::text from public.claim_push_reminders('push-test')")
+    const jobs = (await claim()).rows
+    assert.equal(jobs.length, 1)
+    assert.equal(jobs[0].offset_days, 1)
+    assert.equal((await claim()).rows.length, 0)
+    await db.query("select public.finish_push_reminder('push-test',$1,1,$2)", [jobs[0].due_date,subscriptions.rows[0].id])
+    await db.query("select public.prepare_push_reminders('push-test')")
+    assert.equal((await claim()).rows.length, 0)
+    await db.exec('reset role; set role authenticated')
+    await login(secretary)
+    const sent = await db.query<{reminders_sent:{offset:number;channel:string;sentAt:string}[]}>("select reminders_sent from invoices where id='push-test'")
+    assert.equal(sent.rows[0].reminders_sent.length, 1)
+    assert.equal(sent.rows[0].reminders_sent[0].channel, 'push')
+    assert.equal(sent.rows[0].reminders_sent[0].offset, 1)
+    assert.ok(sent.rows[0].reminders_sent[0].sentAt)
+    const removed = await db.query('delete from push_subscriptions where id=$1 returning id', [subscriptions.rows[0].id])
+    assert.equal(removed.rows.length, 1)
+    assert.equal((await db.query('select id from push_subscriptions')).rows.length, 0)
+    const settings = () => db.query("select reminders_enabled, reminder_offsets from invoices where id='rappel'")
+    assert.deepEqual((await settings()).rows, [{ reminders_enabled: true, reminder_offsets: [-2,-1,1,2] }])
+    await db.exec("update invoices set reminders_enabled=false, reminder_offsets='[-1,2]' where id='rappel'")
+    assert.deepEqual((await settings()).rows, [{ reminders_enabled: false, reminder_offsets: [-1,2] }])
+    for (const status of ['approved', 'rejected', 'sent', 'paid']) {
+      await assert.rejects(transition(status), {code: '42501', message: /permission denied/i})
+    }
+    await login(admin)
+    await denied(transition('sent'))
+    await denied(transition('approved'))
+    await login(secretary)
+    await transition('pending_approval')
+    assert.equal((await transition('approved')).rows.length, 0)
+    await denied(db.query("insert into invoice_history(invoice_id,action) values ('fixture','status_changed')"))
+    await login(admin)
+    await transition('approved')
+    await login(secretary)
+    assert.equal((await transition('sent')).rows.length, 0)
+    await login(admin)
+    await transition('sent')
+    await transition('sent')
+    await denied(db.query("delete from invoice_history where action='status_changed' returning id"))
+    await denied(db.query("update invoice_history set action='updated' where action='status_changed' returning id"))
+    const log = await db.query(`select changes->'status'->>'before' as before,
+      changes->'status'->>'after' as after,user_email from invoice_history order by id`)
+    assert.deepEqual(log.rows, [
+      {before: 'draft', after: 'pending_approval', user_email: 'sec@example.test'},
+      {before: 'pending_approval', after: 'approved', user_email: 'admin@example.test'},
+      {before: 'approved', after: 'sent', user_email: 'admin@example.test'},
+    ])
+    await db.exec("reset role; update profiles set role='superadmin' where role='admin'; set role authenticated")
+    await transition('draft')
+    await transition('pending_approval')
+    await transition('rejected')
+    await denied(transition('sent'))
+    const rejected = await db.query("select user_email from invoice_history where changes->'status'->>'after'='rejected'")
+    assert.deepEqual(rejected.rows, [{user_email: 'admin@example.test'}])
+
+    // Ticket 70 : le reset superadmin reste la seule voie de purge du journal.
+    await db.exec('select public.reset_demo_database()')
+    const remaining = await db.query<{ count: number }>(
+      'select count(*)::int as count from invoice_history',
+    )
+    assert.equal(remaining.rows[0].count, 0)
+
+    // Le client ne peut pas écrire dans security_events ; le service_role oui,
+    // mais la table reste immuable après insertion.
+    await denied(db.query("insert into security_events(event_type) values ('test')"))
+    await db.exec('set role service_role')
+    await db.query("insert into security_events(event_type) values ('test')")
+    await denied(db.query('delete from security_events'))
+  } finally {
+    await db.close()
+  }
+})

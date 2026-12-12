@@ -12,6 +12,7 @@ function facture(extra: Partial<Invoice> = {}): Invoice {
   return {
     id: 'aaaa1111-0000-4000-8000-000000000001',
     number: 'N°42/0112/26-GCFI',
+    remindersEnabled: false,
     documentType: 'invoice',
     clientType: 'registered',
     clientId: 'bbbb2222-0000-4000-8000-000000000002',

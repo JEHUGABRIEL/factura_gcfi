@@ -21,6 +21,8 @@ jobs:
           cache: 'npm'
 
       - run: npm ci
+      # Échoue uniquement sur les vulnérabilités hautes ou critiques.
+      - run: npm audit --audit-level=high
       - run: npx tsc -b
       - run: npm test
       # Rendu réel du PDF de contrôle + vérification de chaque champ.

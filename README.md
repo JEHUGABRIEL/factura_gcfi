@@ -15,12 +15,13 @@ TVA et remise, export PDF A4, synchronisation Supabase quand le réseau revient.
 
 ```bash
 npm install
-cp .env.example .env.local     # Windows : copy .env.example .env.local
+cp .env.example .env.development.local   # Windows : copy .env.example .env.development.local
 ```
 
-Renseigner ensuite les deux variables dans `.env.local` (voir plus bas). Sans
-elles, l'application démarre en local (IndexedDB) mais la synchronisation
-échoue et l'écran de connexion Supabase est inutilisable.
+Renseigner ensuite les deux variables du projet Supabase de **développement**
+(`factura-rca-dev`, voir plus bas). Sans elles, l'application démarre en local
+(IndexedDB) avec la session de test et la synchronisation est désactivée :
+le développement ne touche jamais la base de production.
 
 ## Scripts
 
@@ -41,9 +42,17 @@ elles, l'application démarre en local (IndexedDB) mais la synchronisation
 | `VITE_SUPABASE_URL` | URL du projet Supabase, `https://<ref>.supabase.co` |
 | `VITE_SUPABASE_ANON_KEY` | clé publishable (ou anon) du projet |
 
-`.env.local` n'est jamais versionné ; `.env.example` sert de modèle. La clé
-publishable est visible côté navigateur : les droits réels sont dans les
-policies RLS de `supabase-schema.sql`.
+Deux fichiers locaux, jamais versionnés, séparent les environnements :
+
+- `.env.development.local` : projet Supabase de développement `factura-rca-dev` ;
+- `.env.production.local` : projet de production `factura-rca`, uniquement pour
+  un build local (`npm run build`). Vercel ne lit pas ce fichier : il injecte
+  ses propres variables par environnement (Production vs Preview).
+
+`.env.example` sert de modèle. La clé publishable est visible côté navigateur :
+les droits réels sont dans les policies RLS de `supabase-schema.sql`. En
+développement, `src/lib/supabase.ts` refuse de démarrer si l'URL pointe vers le
+projet de production (sauf override explicite, voir `knowledge.md`).
 
 ## Structure de `src/`
 
@@ -79,7 +88,27 @@ utilisation : il contient les policies RLS par rôle et la RPC
 dans Supabase Auth puis exécuter
 `update public.profiles set role = 'superadmin' where email = '...';`.
 Le lien de réinitialisation ouvre `/reset-password` : ajouter cette URL dans
-Authentication → URL Configuration → Redirect URLs.
+Authentication → URL Configuration → Redirect URLs. Le login propose aussi
+« Mot de passe oublié ? » (`/forgot-password`). Les admins activent la double
+authentification TOTP dans `/security` ; voir la section ticket 66 de
+`knowledge.md` et `npm run auth:configure`.
+
+## Journalisation et alertes
+
+Le journal des factures est append-only et les événements sensibles
+(connexions échouées, accès admin refusés, suppressions, PDF signés) sont
+enregistrés dans `security_events`. Déployer la fonction d'alerte sans
+vérification JWT à la passerelle (elle contrôle elle-même le rôle admin pour
+les événements authentifiés) et configurer si besoin le destinataire :
+
+```bash
+npx supabase functions deploy security-alert --no-verify-jwt
+npx supabase secrets set SECURITY_ALERT_EMAIL=securite@example.com
+```
+
+Sans `RESEND_API_KEY`/`NOTIFY_FROM_EMAIL`, les événements restent consultables
+dans Supabase → Logs et `security_events`. La procédure de vérification et la
+rétention des logs Auth sont décrites dans `knowledge.md` (ticket 70).
 
 ## Notes projet
 
@@ -89,6 +118,12 @@ procédure de vérification. À lire avant de modifier le PDF ou la synchronisat
 
 ## Intégration continue et déploiement
 
-`.github/workflows/ci.yml` exécute `npm ci`, `npx tsc -b`, `npm test` et
-`npm run build` sur chaque push et pull request vers `main`. Le déploiement
-Vercel s'appuie sur `vercel.json` (build Vite, rewrite SPA vers `index.html`).
+`.github/workflows/ci.yml` exécute `npm ci`, `npm audit --audit-level=high`,
+`npx tsc -b`, `npm test`, `npm run verify:pdf` et `npm run build` sur chaque
+push et pull request vers `main`. Le déploiement
+Vercel s'appuie sur `vercel.json` : build Vite, en-têtes de sécurité/CSP, rewrite
+SPA vers `index.html` en excluant `/.env` et `/.git` (404). Les polices Montserrat
+(et Inter pour l'en-tête de la sidebar) sont auto-hébergées pour rester
+compatibles avec la CSP. Après déploiement, vérifier
+les en-têtes et le score sur securityheaders.com (voir ticket 67 dans
+`knowledge.md`).
