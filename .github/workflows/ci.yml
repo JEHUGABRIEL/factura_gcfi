@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Node 22 LTS : `npm test` exécute des fichiers .ts via `node --test`,
       # ce que Node 20 ne sait pas faire (dépassement de types arrivé en 22.6).
