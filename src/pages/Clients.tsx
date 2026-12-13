@@ -139,38 +139,38 @@ export default function Clients() {
       />
 
       <div className="overflow-x-auto ui-card">
-        <table className="w-full text-left text-sm">
-          <thead className="ui-table-head">
-            <tr>
-              <th className="px-4 py-3 font-semibold">Nom</th>
-              <th className="px-4 py-3 font-semibold">Téléphone</th>
-              <th className="px-4 py-3 font-semibold">Email</th>
-              <th className="px-4 py-3 text-right font-semibold">Actions</th>
+        <table role="table" className="mobile-card-table w-full text-left text-sm">
+          <thead role="rowgroup" className="ui-table-head">
+            <tr role="row">
+              <th scope="col" className="px-4 py-3 font-semibold">Nom</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Téléphone</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Email</th>
+              <th scope="col" className="px-4 py-3 text-right font-semibold">Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {clients === undefined && (
-              <tr>
-                <td colSpan={4} className="px-4 py-6 text-center text-gray-500">
+              <tr role="row">
+                <td role="cell" colSpan={4} className="px-4 py-6 text-center text-gray-500">
                   Chargement…
                 </td>
               </tr>
             )}
 
             {clients !== undefined && visibleClients.length === 0 && (
-              <tr>
-                <td colSpan={4} className="px-4 py-6 text-center text-gray-500">
+              <tr role="row">
+                <td role="cell" colSpan={4} className="px-4 py-6 text-center text-gray-500">
                   Aucun client pour le moment.
                 </td>
               </tr>
             )}
 
             {pagination.items.map((client) => (
-              <tr
+              <tr role="row"
                 key={client.id}
                 className="border-t border-gray-100 text-brand-black"
               >
-                <td className="px-4 py-3 font-medium">
+                <td role="cell" data-label="Nom" className="px-4 py-3 font-medium">
                   <Link
                     to={`/clients/${client.id}`}
                     className="hover:text-brand-red hover:underline"
@@ -178,9 +178,9 @@ export default function Clients() {
                     {client.name}
                   </Link>
                 </td>
-                <td className="px-4 py-3">{client.phone ?? '—'}</td>
-                <td className="px-4 py-3">{client.email ?? '—'}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-right">
+                <td role="cell" data-label="Téléphone" className="px-4 py-3">{client.phone ?? '—'}</td>
+                <td role="cell" data-label="Email" className="px-4 py-3">{client.email ?? '—'}</td>
+                <td role="cell" data-label="Actions" className="whitespace-nowrap px-4 py-3 text-right">
                   <button
                     type="button"
                     onClick={() => openEdit(client)}

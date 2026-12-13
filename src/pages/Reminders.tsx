@@ -28,7 +28,7 @@ export default function Reminders() {
       <h1 className="text-3xl font-bold tracking-tight">Rappels</h1>
     </header>
     <div className="ui-card overflow-hidden">
-      <div className="flex overflow-x-auto border-b border-gray-200 px-3 sm:px-6">
+      <div className="flex flex-wrap border-b border-gray-200 px-2 sm:px-6">
         {periods.map(period => <button key={period} aria-pressed={tab === period} onClick={() => setTab(period)}
           className={'flex shrink-0 items-center gap-2 border-b-2 px-2 py-4 text-sm font-semibold sm:px-4 ' + (tab === period ? 'border-brand-red text-brand-red' : 'border-transparent text-gray-600 hover:text-brand-black')}>
           {period}<span className={'rounded-full px-2 text-xs leading-5 ' + (tab === period ? 'bg-red-50' : 'bg-gray-100')}>{filtered.filter(r => periodOf(r.offset) === period).length}</span>

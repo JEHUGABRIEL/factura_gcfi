@@ -338,28 +338,28 @@ export default function ActivityLog() {
       </div>
 
       <div className="overflow-x-auto ui-card">
-        <table className="w-full text-left text-sm">
-          <thead className="ui-table-head">
-            <tr>
-              <th className="px-4 py-3 font-semibold">Date/heure</th>
-              <th className="px-4 py-3 font-semibold">Utilisateur</th>
-              <th className="px-4 py-3 font-semibold">Facture</th>
-              <th className="px-4 py-3 font-semibold">Action</th>
-              <th className="px-4 py-3 font-semibold">Détails</th>
+        <table role="table" className="mobile-card-table w-full text-left text-sm">
+          <thead role="rowgroup" className="ui-table-head">
+            <tr role="row">
+              <th scope="col" className="px-4 py-3 font-semibold">Date/heure</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Utilisateur</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Facture</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Action</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Détails</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {data === undefined && (
-              <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-gray-500">
+              <tr role="row">
+                <td role="cell" colSpan={5} className="px-4 py-6 text-center text-gray-500">
                   Chargement…
                 </td>
               </tr>
             )}
 
             {data !== undefined && pageItems.length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-gray-500">
+              <tr role="row">
+                <td role="cell" colSpan={5} className="px-4 py-6 text-center text-gray-500">
                   Aucune action ne correspond aux filtres.
                 </td>
               </tr>
@@ -373,18 +373,18 @@ export default function ActivityLog() {
                   : describeChanges(entry, data.invoiceById)
 
               return (
-                <tr
+                <tr role="row"
                   key={entry.id}
                   onClick={() => openInvoice(entry.invoiceId)}
                   className="cursor-pointer border-t border-gray-100 text-brand-black hover:bg-brand-gray/60"
                 >
-                  <td className="whitespace-nowrap px-4 py-3">
+                  <td role="cell" data-label="Date et heure" className="whitespace-nowrap px-4 py-3">
                     {formatDateTime(entry.timestamp)}
                   </td>
-                  <td className="px-4 py-3">
+                  <td role="cell" data-label="Utilisateur" className="px-4 py-3">
                     {entry.userEmail ?? 'Utilisateur inconnu'}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3">
+                  <td role="cell" data-label="Facture" className="whitespace-nowrap px-4 py-3">
                     <a
                       href={`/invoices/${entry.invoiceId}`}
                       target="_blank"
@@ -395,10 +395,10 @@ export default function ActivityLog() {
                       {invoice?.number ?? '—'}
                     </a>
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3">
+                  <td role="cell" data-label="Action" className="whitespace-nowrap px-4 py-3">
                     {ACTION_LABELS[entry.action]}
                   </td>
-                  <td
+                  <td role="cell" data-label="Détails"
                     className="max-w-md truncate px-4 py-3 text-gray-600"
                     title={details}
                   >

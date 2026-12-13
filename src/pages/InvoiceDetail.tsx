@@ -751,25 +751,25 @@ export default function InvoiceDetail() {
           Lignes
         </h2>
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="ui-table-head">
-              <tr>
-                <th className="px-2 py-2 font-semibold">Description</th>
-                <th className="px-2 py-2 font-semibold">Qté</th>
-                <th className="px-2 py-2 font-semibold">Prix unitaire</th>
-                <th className="px-2 py-2 font-semibold">Total</th>
+          <table role="table" className="mobile-card-table w-full text-left text-sm">
+            <thead role="rowgroup" className="ui-table-head">
+              <tr role="row">
+                <th scope="col" className="px-2 py-2 font-semibold">Description</th>
+                <th scope="col" className="px-2 py-2 font-semibold">Qté</th>
+                <th scope="col" className="px-2 py-2 font-semibold">Prix unitaire</th>
+                <th scope="col" className="px-2 py-2 font-semibold">Total</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {invoice.lines.map((line, index) => (
-                <tr
+                <tr role="row"
                   key={`${line.description}-${index}`}
                   className="border-t border-gray-100 text-brand-black"
                 >
-                  <td className="px-2 py-2">{line.description}</td>
-                  <td className="px-2 py-2">{line.quantity}</td>
-                  <td className="px-2 py-2">{formatAmount(line.unitPrice)}</td>
-                  <td className="px-2 py-2">{formatAmount(line.total)}</td>
+                  <td role="cell" data-label="Désignation" className="px-2 py-2">{line.description}</td>
+                  <td role="cell" data-label="Qté" className="px-2 py-2">{line.quantity}</td>
+                  <td role="cell" data-label="Prix unitaire" className="px-2 py-2">{formatAmount(line.unitPrice)}</td>
+                  <td role="cell" data-label="Total" className="px-2 py-2">{formatAmount(line.total)}</td>
                 </tr>
               ))}
             </tbody>

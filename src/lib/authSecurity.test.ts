@@ -41,6 +41,7 @@ test('isAuthRateLimitError : reconnaît les limites Supabase', () => {
     true,
   )
   assert.equal(isAuthRateLimitError({ message: 'Too many requests' }), true)
+  assert.match(signInErrorMessage({ status: 429 }), /Trop de tentatives/)
   assert.equal(isAuthRateLimitError({ message: 'Invalid login credentials' }), false)
 })
 

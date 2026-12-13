@@ -741,7 +741,7 @@ export default function InvoiceForm({ invoice }: Props) {
               </>}
             </fieldset>}
           </div>
-          <div className="min-w-56 flex-1">
+          <div className="w-full min-w-0 sm:min-w-56 sm:flex-1">
             <label
               htmlFor="invoice-reference"
               className="mb-1 block text-sm font-medium text-brand-black"
@@ -822,7 +822,7 @@ export default function InvoiceForm({ invoice }: Props) {
 
         {clientType === 'registered' ? (
           <div className="flex flex-wrap items-end gap-3">
-            <div className="min-w-64 flex-1">
+            <div className="w-full min-w-0 sm:flex-1">
               <label className="mb-1 block text-sm font-medium text-brand-black">
                 Client *
               </label>
@@ -843,7 +843,7 @@ export default function InvoiceForm({ invoice }: Props) {
           </div>
         ) : (
           <div className="flex flex-wrap gap-4">
-            <div className="min-w-64 flex-1">
+            <div className="w-full min-w-0 sm:flex-1">
               <label
                 htmlFor="walkin-name"
                 className="mb-1 block text-sm font-medium text-brand-black"
@@ -908,20 +908,21 @@ export default function InvoiceForm({ invoice }: Props) {
 
         {/* Pas d'overflow ici : les listes d'autocomplétion seraient rognées. */}
         <div>
-          <table className="w-full text-left text-sm">
-            <thead className="ui-table-head">
+          <table className="block w-full text-left text-sm xl:table xl:table-fixed">
+            <thead className="ui-table-head hidden xl:table-header-group">
               <tr>
                 <th className="px-2 py-2 font-semibold">Désignation</th>
-                <th className="px-2 py-2 font-semibold">Qté</th>
-                <th className="px-2 py-2 font-semibold">Prix unitaire</th>
-                <th className="px-2 py-2 font-semibold">Total</th>
-                <th className="px-2 py-2" />
+                <th className="w-20 px-2 py-2 font-semibold">Qté</th>
+                <th className="w-28 px-2 py-2 font-semibold">Prix unitaire</th>
+                <th className="w-32 px-2 py-2 font-semibold">Total</th>
+                <th className="w-28 px-2 py-2" />
               </tr>
             </thead>
-            <tbody>
+            <tbody className="block space-y-3 xl:table-row-group xl:space-y-0">
               {totals.computedLines.map((line) => (
-                <tr key={line.key} className="align-top">
-                  <td className="min-w-72 px-2 py-2">
+                <tr key={line.key} className="grid grid-cols-2 gap-3 rounded-xl border border-stone-200 p-3 align-top xl:table-row xl:rounded-none xl:border-0 xl:p-0">
+                  <td className="col-span-2 block min-w-0 xl:table-cell xl:p-2">
+                    <span className="mb-1 block text-xs font-semibold text-stone-600 xl:hidden">Désignation</span>
                     <DesignationAutocomplete
                       options={productOptions}
                       value={line.description}
@@ -936,8 +937,10 @@ export default function InvoiceForm({ invoice }: Props) {
                       placeholder="Produit ou texte libre…"
                     />
                   </td>
-                  <td className="px-2 py-2">
+                  <td className="block min-w-0 xl:table-cell xl:p-2">
+                    <label htmlFor={`line-quantity-${line.key}`} className="mb-1 block text-xs font-semibold text-stone-600 xl:sr-only">Qté</label>
                     <input
+                      id={`line-quantity-${line.key}`}
                       type="number"
                       min="0"
                       step="any"
@@ -945,11 +948,13 @@ export default function InvoiceForm({ invoice }: Props) {
                       onChange={(event) =>
                         updateLine(line.key, { quantity: event.target.value })
                       }
-                      className={`${inputClass} w-20`}
+                      className={`${inputClass} w-full min-w-0`}
                     />
                   </td>
-                  <td className="px-2 py-2">
+                  <td className="block min-w-0 xl:table-cell xl:p-2">
+                    <label htmlFor={`line-price-${line.key}`} className="mb-1 block text-xs font-semibold text-stone-600 xl:sr-only">Prix unitaire</label>
                     <input
+                      id={`line-price-${line.key}`}
                       type="number"
                       min="0"
                       step="any"
@@ -957,13 +962,14 @@ export default function InvoiceForm({ invoice }: Props) {
                       onChange={(event) =>
                         updateLine(line.key, { unitPrice: event.target.value })
                       }
-                      className={`${inputClass} w-32`}
+                      className={`${inputClass} w-full min-w-0`}
                     />
                   </td>
-                  <td className="whitespace-nowrap px-2 py-2 text-brand-black">
+                  <td className="block min-w-0 break-words text-brand-black xl:table-cell xl:p-2">
+                    <span className="mb-1 block text-xs font-semibold text-stone-600 xl:hidden">Total</span>
                     {formatAmount(line.total)}
                   </td>
-                  <td className="px-2 py-2 text-right">
+                  <td className="block min-w-0 self-end text-right xl:table-cell xl:p-2">
                     <button
                       type="button"
                       onClick={() =>
@@ -1007,7 +1013,7 @@ export default function InvoiceForm({ invoice }: Props) {
               Paiement
             </h2>
             <div className="flex flex-wrap gap-3">
-              <div className="min-w-56 flex-1">
+              <div className="min-w-0 flex-1 basis-48">
                 <label
                   htmlFor="invoice-payment-method"
                   className="mb-1 block text-sm font-medium text-brand-black"
@@ -1035,7 +1041,7 @@ export default function InvoiceForm({ invoice }: Props) {
               </div>
 
               {paymentMethodId === CUSTOM_PAYMENT_METHOD_ID && (
-                <div className="min-w-56 flex-1">
+                <div className="min-w-0 flex-1 basis-48">
                   <label
                     htmlFor="invoice-payment-label"
                     className="mb-1 block text-sm font-medium text-brand-black"

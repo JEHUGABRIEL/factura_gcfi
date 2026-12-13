@@ -184,49 +184,49 @@ export default function ClientDetail() {
       </div>
 
       <div className="mt-2 overflow-x-auto ui-card">
-        <table className="w-full text-left text-sm">
-          <thead className="ui-table-head">
-            <tr>
-              <th className="px-4 py-3 font-semibold">Numéro</th>
-              <th className="px-4 py-3 font-semibold">Date</th>
-              <th className="px-4 py-3 font-semibold">Objet</th>
-              <th className="px-4 py-3 font-semibold">Montant HT</th>
-              <th className="px-4 py-3 font-semibold">Statut</th>
-              <th className="px-4 py-3 text-right font-semibold">Action</th>
+        <table role="table" className="mobile-card-table w-full text-left text-sm">
+          <thead role="rowgroup" className="ui-table-head">
+            <tr role="row">
+              <th scope="col" className="px-4 py-3 font-semibold">Numéro</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Date</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Objet</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Montant HT</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Statut</th>
+              <th scope="col" className="px-4 py-3 text-right font-semibold">Action</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {visibleInvoices.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-gray-500">
+              <tr role="row">
+                <td role="cell" colSpan={6} className="px-4 py-6 text-center text-gray-500">
                   Aucun document pour ce client.
                 </td>
               </tr>
             )}
 
             {pagination.items.map((invoice) => (
-              <tr
+              <tr role="row"
                 key={invoice.id}
                 className="border-t border-gray-100 text-brand-black"
               >
-                <td className="whitespace-nowrap px-4 py-3 font-medium">
+                <td role="cell" data-label="Numéro" className="whitespace-nowrap px-4 py-3 font-medium">
                   {invoice.number}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3">
+                <td role="cell" data-label="Date" className="whitespace-nowrap px-4 py-3">
                   {formatDate(invoice.date)}
                 </td>
-                <td className="px-4 py-3">{invoice.objectLabel ?? '—'}</td>
-                <td className="whitespace-nowrap px-4 py-3">
+                <td role="cell" data-label="Objet" className="px-4 py-3">{invoice.objectLabel ?? '—'}</td>
+                <td role="cell" data-label="Montant HT" className="whitespace-nowrap px-4 py-3">
                   {formatAmount(invoice.subtotal - invoice.discount)}
                 </td>
-                <td className="px-4 py-3">
+                <td role="cell" data-label="Statut" className="px-4 py-3">
                   <span
                     className={`inline-block rounded px-2 py-1 text-xs font-semibold ${STATUS_BADGE_CLASS[invoice.status]}`}
                   >
                     {statusLabel(invoice.status)}
                   </span>
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right">
+                <td role="cell" data-label="Action" className="whitespace-nowrap px-4 py-3 text-right">
                   <Link
                     to={`/invoices/${invoice.id}`}
                     aria-label={`Voir la facture ${invoice.number}`}

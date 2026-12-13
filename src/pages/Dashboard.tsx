@@ -202,21 +202,21 @@ export default function Dashboard() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-gray-100 text-xs uppercase tracking-wide text-gray-400">
-                <th className="px-6 py-3 font-semibold">N°</th>
-                <th className="px-6 py-3 font-semibold">Client</th>
-                <th className="px-6 py-3 font-semibold">Date</th>
-                <th className="px-6 py-3 font-semibold">Type</th>
-                <th className="px-6 py-3 font-semibold">Statut</th>
-                <th className="px-6 py-3 text-right font-semibold">Action</th>
+          <table role="table" className="mobile-card-table w-full text-left text-sm">
+            <thead role="rowgroup">
+              <tr role="row" className="border-b border-gray-100 text-xs uppercase tracking-wide text-gray-400">
+                <th scope="col" className="px-6 py-3 font-semibold">N°</th>
+                <th scope="col" className="px-6 py-3 font-semibold">Client</th>
+                <th scope="col" className="px-6 py-3 font-semibold">Date</th>
+                <th scope="col" className="px-6 py-3 font-semibold">Type</th>
+                <th scope="col" className="px-6 py-3 font-semibold">Statut</th>
+                <th scope="col" className="px-6 py-3 text-right font-semibold">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody role="rowgroup" className="divide-y divide-gray-100">
               {data.latest.length === 0 && (
-                <tr>
-                  <td
+                <tr role="row">
+                  <td role="cell"
                     colSpan={6}
                     className="px-6 py-10 text-center text-gray-500"
                   >
@@ -226,28 +226,28 @@ export default function Dashboard() {
               )}
 
               {data.latest.map((invoice) => (
-                <tr
+                <tr role="row"
                   key={invoice.id}
                   className="text-brand-black transition-colors hover:bg-gray-50"
                 >
-                  <td className="whitespace-nowrap px-6 py-4 font-medium">
+                  <td role="cell" data-label="N°" className="whitespace-nowrap px-6 py-4 font-medium">
                     {invoice.number}
                   </td>
-                  <td className="px-6 py-4">{invoice.clientSnapshot.name}</td>
-                  <td className="whitespace-nowrap px-6 py-4">
+                  <td role="cell" data-label="Client" className="px-6 py-4">{invoice.clientSnapshot.name}</td>
+                  <td role="cell" data-label="Date" className="whitespace-nowrap px-6 py-4">
                     {formatDate(invoice.date)}
                   </td>
-                  <td className="whitespace-nowrap px-6 py-4">
+                  <td role="cell" data-label="Type" className="whitespace-nowrap px-6 py-4">
                     {invoice.documentType === 'proforma' ? 'Proforma' : 'Facture'}
                   </td>
-                  <td className="px-6 py-4">
+                  <td role="cell" data-label="Statut" className="px-6 py-4">
                     <span
                       className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${DASHBOARD_STATUS_BADGE_CLASS[invoice.status]}`}
                     >
                       {statusLabel(invoice.status)}
                     </span>
                   </td>
-                  <td className="whitespace-nowrap px-6 py-4 text-right">
+                  <td role="cell" data-label="Action" className="whitespace-nowrap px-6 py-4 text-right">
                     <Link
                       to={`/invoices/${invoice.id}`}
                       aria-label={`Voir le document ${invoice.number}`}

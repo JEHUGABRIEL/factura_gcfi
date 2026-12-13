@@ -307,7 +307,7 @@ export default function Layout() {
             <footer className="border-t border-gray-200 p-5"><Link to="/reminders" className="block rounded-lg bg-brand-black px-4 py-3 text-center text-sm font-semibold text-white hover:bg-gray-800" onClick={() => { drawer.current?.close(); setOpenPath(null) }}>Tous les rappels</Link></footer>
           </div>
         </dialog>
-        <div className="mx-auto w-full max-w-[1440px]"><Outlet /></div>
+        <div className="mx-auto w-full max-w-[1440px] [overflow-wrap:anywhere]"><Outlet /></div>
       </main>
 
       {toast && (

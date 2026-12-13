@@ -161,45 +161,45 @@ export default function Products() {
       />
 
       <div className="overflow-x-auto ui-card">
-        <table className="w-full text-left text-sm">
-          <thead className="ui-table-head">
-            <tr>
-              <th className="px-4 py-3 font-semibold">Nom</th>
-              <th className="px-4 py-3 font-semibold">Description</th>
-              <th className="px-4 py-3 font-semibold">Prix unitaire (XAF)</th>
-              <th className="px-4 py-3 font-semibold">Unité</th>
-              <th className="px-4 py-3 text-right font-semibold">Actions</th>
+        <table role="table" className="mobile-card-table w-full text-left text-sm">
+          <thead role="rowgroup" className="ui-table-head">
+            <tr role="row">
+              <th scope="col" className="px-4 py-3 font-semibold">Nom</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Description</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Prix unitaire (XAF)</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Unité</th>
+              <th scope="col" className="px-4 py-3 text-right font-semibold">Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {products === undefined && (
-              <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-gray-500">
+              <tr role="row">
+                <td role="cell" colSpan={5} className="px-4 py-6 text-center text-gray-500">
                   Chargement…
                 </td>
               </tr>
             )}
 
             {products !== undefined && visibleProducts.length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-gray-500">
+              <tr role="row">
+                <td role="cell" colSpan={5} className="px-4 py-6 text-center text-gray-500">
                   Aucun produit pour le moment.
                 </td>
               </tr>
             )}
 
             {pagination.items.map((product) => (
-              <tr
+              <tr role="row"
                 key={product.id}
                 className="border-t border-gray-100 text-brand-black"
               >
-                <td className="px-4 py-3 font-medium">{product.name}</td>
-                <td className="px-4 py-3">{product.description ?? '—'}</td>
-                <td className="px-4 py-3 whitespace-nowrap">
+                <td role="cell" data-label="Nom" className="px-4 py-3 font-medium">{product.name}</td>
+                <td role="cell" data-label="Description" className="px-4 py-3">{product.description ?? '—'}</td>
+                <td role="cell" data-label="Prix unitaire" className="px-4 py-3 whitespace-nowrap">
                   {formatPrice(product.unitPrice)}
                 </td>
-                <td className="px-4 py-3">{product.unit ?? '—'}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-right">
+                <td role="cell" data-label="Unité" className="px-4 py-3">{product.unit ?? '—'}</td>
+                <td role="cell" data-label="Actions" className="whitespace-nowrap px-4 py-3 text-right">
                   <button
                     type="button"
                     onClick={() => openEdit(product)}

@@ -348,33 +348,33 @@ export default function Invoices() {
       </div>
 
       <div className="overflow-x-auto rounded-b-2xl border border-stone-200 bg-[#fffefc] shadow-sm">
-        <table className="w-full text-left text-sm">
-          <thead className="ui-table-head">
-            <tr>
-              <th className="w-10 px-4 py-3">
+        <table role="table" className="mobile-card-table w-full text-left text-sm">
+          <thead role="rowgroup" className="ui-table-head">
+            <tr role="row">
+              <th scope="col" className="w-10 px-4 py-3">
                 <span className="sr-only">Sélection</span>
               </th>
-              <th className="px-4 py-3 font-semibold">Numéro</th>
-              <th className="px-4 py-3 font-semibold">Date</th>
-              <th className="px-4 py-3 font-semibold">Échéance</th>
-              <th className="px-4 py-3 font-semibold">Client</th>
-              <th className="px-4 py-3 font-semibold">Total</th>
-              <th className="px-4 py-3 font-semibold">Statut</th>
-              <th className="px-4 py-3 text-right font-semibold">Actions</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Numéro</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Date</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Échéance</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Client</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Total</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Statut</th>
+              <th scope="col" className="px-4 py-3 text-right font-semibold">Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {invoices === undefined && (
-              <tr>
-                <td colSpan={8} className="px-4 py-6 text-center text-gray-500">
+              <tr role="row">
+                <td role="cell" colSpan={8} className="px-4 py-6 text-center text-gray-500">
                   Chargement…
                 </td>
               </tr>
             )}
 
             {invoices !== undefined && visibleInvoices.length === 0 && (
-              <tr>
-                <td colSpan={8} className="px-4 py-6 text-center text-gray-500">
+              <tr role="row">
+                <td role="cell" colSpan={8} className="px-4 py-6 text-center text-gray-500">
                   Aucune facture pour le moment.
                 </td>
               </tr>
@@ -384,13 +384,13 @@ export default function Invoices() {
               const canEdit = canEditInvoice(invoice, role)
 
               return (
-              <tr
+              <tr role="row"
                 key={invoice.id}
                 className={`group border-t border-gray-100 text-brand-black ${
                   canEdit ? '' : 'bg-gray-50/70'
                 }`}
               >
-                <td className="px-4 py-3">
+                <td role="cell" data-label="Sélection" className="px-4 py-3">
                   <input
                     type="checkbox"
                     checked={
@@ -404,27 +404,27 @@ export default function Invoices() {
                     className="h-4 w-4 accent-brand-red disabled:opacity-40"
                   />
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 font-medium">
+                <td role="cell" data-label="Numéro" className="whitespace-nowrap px-4 py-3 font-medium">
                   {invoice.number}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3">
+                <td role="cell" data-label="Date" className="whitespace-nowrap px-4 py-3">
                   {formatDate(invoice.date)}
                 </td>
-                <td className="px-4 py-3">{formatDate(invoice.dueDate)}
+                <td role="cell" data-label="Échéance" className="px-4 py-3">{formatDate(invoice.dueDate)}
                   {invoice.remindersEnabled && <span className="ml-2 rounded bg-green-100 px-2 py-1 text-xs text-green-800">Rappel actif</span>}
                 </td>
-                <td className="px-4 py-3">{invoice.clientSnapshot.name}</td>
-                <td className="whitespace-nowrap px-4 py-3">
+                <td role="cell" data-label="Client" className="px-4 py-3">{invoice.clientSnapshot.name}</td>
+                <td role="cell" data-label="Total" className="whitespace-nowrap px-4 py-3">
                   {formatAmount(invoice.total)}
                 </td>
-                <td className="px-4 py-3">
+                <td role="cell" data-label="Statut" className="px-4 py-3">
                   <span
                     className={`inline-block rounded px-2 py-1 text-xs font-semibold ${STATUS_BADGE_CLASS[invoice.status]}`}
                   >
                     {statusLabel(invoice.status)}
                   </span>
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right">
+                <td role="cell" data-label="Actions" className="whitespace-nowrap px-4 py-3 text-right">
                   <button
                     type="button"
                     onClick={() => setDuplicateTarget(invoice)}

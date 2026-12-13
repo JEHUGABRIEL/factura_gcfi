@@ -80,40 +80,40 @@ export default function Approvals() {
       </div>
 
       <div className="overflow-x-auto ui-card">
-        <table className="w-full text-left text-sm">
-          <thead className="ui-table-head">
-            <tr>
-              <th className="px-4 py-3 font-semibold">Numéro</th>
-              <th className="px-4 py-3 font-semibold">Client</th>
-              <th className="px-4 py-3 font-semibold">Montant</th>
-              <th className="px-4 py-3 font-semibold">Demandée le</th>
-              <th className="px-4 py-3 font-semibold">Demandée par</th>
-              <th className="px-4 py-3 text-right font-semibold">Actions</th>
+        <table role="table" className="mobile-card-table w-full text-left text-sm">
+          <thead role="rowgroup" className="ui-table-head">
+            <tr role="row">
+              <th scope="col" className="px-4 py-3 font-semibold">Numéro</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Client</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Montant</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Demandée le</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Demandée par</th>
+              <th scope="col" className="px-4 py-3 text-right font-semibold">Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {requests === undefined && (
-              <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-gray-500">
+              <tr role="row">
+                <td role="cell" colSpan={6} className="px-4 py-6 text-center text-gray-500">
                   Chargement…
                 </td>
               </tr>
             )}
 
             {requests !== undefined && requests.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-gray-500">
+              <tr role="row">
+                <td role="cell" colSpan={6} className="px-4 py-6 text-center text-gray-500">
                   Aucune facture en attente d’approbation.
                 </td>
               </tr>
             )}
 
             {pagination.items.map(({ invoice, requestedBy }) => (
-              <tr
+              <tr role="row"
                 key={invoice.id}
                 className="border-t border-gray-100 text-brand-black"
               >
-                <td className="whitespace-nowrap px-4 py-3 font-medium">
+                <td role="cell" data-label="Numéro" className="whitespace-nowrap px-4 py-3 font-medium">
                   <Link
                     to={`/invoices/${invoice.id}`}
                     className="hover:underline"
@@ -121,15 +121,15 @@ export default function Approvals() {
                     {invoice.number}
                   </Link>
                 </td>
-                <td className="px-4 py-3">{invoice.clientSnapshot.name}</td>
-                <td className="whitespace-nowrap px-4 py-3">
+                <td role="cell" data-label="Client" className="px-4 py-3">{invoice.clientSnapshot.name}</td>
+                <td role="cell" data-label="Montant" className="whitespace-nowrap px-4 py-3">
                   {formatAmount(invoice.total)}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3">
+                <td role="cell" data-label="Demandée le" className="whitespace-nowrap px-4 py-3">
                   {formatDateTime(invoice.approvalRequestedAt)}
                 </td>
-                <td className="px-4 py-3">{requestedBy ?? '—'}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-right">
+                <td role="cell" data-label="Demandée par" className="px-4 py-3">{requestedBy ?? '—'}</td>
+                <td role="cell" data-label="Actions" className="whitespace-nowrap px-4 py-3 text-right">
                   <button
                     type="button"
                     onClick={() => void handleApprove(invoice)}

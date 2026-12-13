@@ -42,3 +42,57 @@ body,
     outline-offset: 2px;
   }
 }
+
+/* Les listes restent des tableaux sur ordinateur et se lisent par fiche sur mobile. */
+@media (max-width: 767px) {
+  .mobile-card-table,
+  .mobile-card-table tbody {
+    display: block;
+  }
+
+  .mobile-card-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .mobile-card-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0.375rem 0.5rem;
+  }
+
+  .mobile-card-table td {
+    display: block;
+    min-width: 0;
+    padding: 0.5rem;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .mobile-card-table td[data-label]::before {
+    display: block;
+    margin-bottom: 0.125rem;
+    color: #57534e;
+    font-size: 0.75rem;
+    font-weight: 600;
+    content: attr(data-label);
+  }
+
+  .mobile-card-table td[colspan],
+  .mobile-card-table td[data-label="Désignation"],
+  .mobile-card-table td[data-label="Détails"],
+  .mobile-card-table td[data-label="Action"]:last-child,
+  .mobile-card-table td[data-label="Actions"]:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .mobile-card-table td[colspan] {
+    padding: 1rem 0.5rem;
+    text-align: center;
+  }
+}

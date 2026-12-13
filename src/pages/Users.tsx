@@ -353,29 +353,29 @@ export default function Users() {
       )}
 
       <div className="overflow-x-auto ui-card">
-        <table className="w-full text-left text-sm">
-          <thead className="ui-table-head">
-            <tr>
-              <th className="px-4 py-3 font-semibold">Email</th>
-              <th className="px-4 py-3 font-semibold">Nom complet</th>
-              <th className="px-4 py-3 font-semibold">Rôle</th>
-              <th className="px-4 py-3 font-semibold">Créé le</th>
-              <th className="px-4 py-3 font-semibold">Statut</th>
-              <th className="px-4 py-3 text-right font-semibold">Actions</th>
+        <table role="table" className="mobile-card-table w-full text-left text-sm">
+          <thead role="rowgroup" className="ui-table-head">
+            <tr role="row">
+              <th scope="col" className="px-4 py-3 font-semibold">Email</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Nom complet</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Rôle</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Créé le</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Statut</th>
+              <th scope="col" className="px-4 py-3 text-right font-semibold">Actions</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {loading && users === null && (
-              <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-gray-500">
+              <tr role="row">
+                <td role="cell" colSpan={6} className="px-4 py-6 text-center text-gray-500">
                   Chargement…
                 </td>
               </tr>
             )}
 
             {!loading && !loadError && visibleUsers.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-gray-500">
+              <tr role="row">
+                <td role="cell" colSpan={6} className="px-4 py-6 text-center text-gray-500">
                   {users && users.length > 0
                     ? 'Aucun utilisateur ne correspond à la recherche.'
                     : 'Aucun utilisateur pour le moment.'}
@@ -384,25 +384,25 @@ export default function Users() {
             )}
 
             {pagination.items.map((user) => (
-              <tr
+              <tr role="row"
                 key={user.id}
                 className="border-t border-gray-100 text-brand-black"
               >
-                <td className="px-4 py-3 font-medium">
+                <td role="cell" data-label="Email" className="px-4 py-3 font-medium">
                   {user.email || '—'}
                 </td>
-                <td className="px-4 py-3">{user.fullName}</td>
-                <td className="whitespace-nowrap px-4 py-3">
+                <td role="cell" data-label="Nom complet" className="px-4 py-3">{user.fullName}</td>
+                <td role="cell" data-label="Rôle" className="whitespace-nowrap px-4 py-3">
                   <span
                     className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${ROLE_BADGE_CLASS[user.role]}`}
                   >
                     {ROLE_LABELS[user.role]}
                   </span>
                 </td>
-                <td className="whitespace-nowrap px-4 py-3">
+                <td role="cell" data-label="Créé le" className="whitespace-nowrap px-4 py-3">
                   {formatDate(user.createdAt)}
                 </td>
-                <td className="whitespace-nowrap px-4 py-3">
+                <td role="cell" data-label="Statut" className="whitespace-nowrap px-4 py-3">
                   <span
                     className={`inline-flex rounded-full px-2 py-1 text-xs font-semibold ${
                       user.disabled
@@ -413,7 +413,7 @@ export default function Users() {
                     {user.disabled ? 'Désactivé' : 'Actif'}
                   </span>
                 </td>
-                <td className="whitespace-nowrap px-4 py-3">
+                <td role="cell" data-label="Actions" className="whitespace-nowrap px-4 py-3">
                   <div className="flex flex-wrap justify-end gap-2">
                     <button
                       type="button"

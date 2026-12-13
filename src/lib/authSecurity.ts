@@ -8,6 +8,7 @@ type EmailConfirmationUser = {
 type AuthErrorLike = {
   code?: string | null
   message?: string | null
+  status?: number
 }
 
 function authErrorLike(error: unknown): AuthErrorLike {
@@ -20,7 +21,8 @@ function authErrorLike(error: unknown): AuthErrorLike {
       ? error.message
       : null
 
-  return { code, message }
+  const status = 'status' in error && typeof error.status === 'number' ? error.status : undefined
+  return { code, message, status }
 }
 
 export function isEmailConfirmed(
@@ -49,6 +51,7 @@ export function isAuthRateLimitError(
   const message = error?.message?.toLowerCase() ?? ''
 
   return (
+    error?.status === 429 ||
     code.includes('rate_limit') ||
     message.includes('rate limit') ||
     message.includes('too many')
@@ -56,7 +59,7 @@ export function isAuthRateLimitError(
 }
 
 export const AUTH_RATE_LIMIT_MESSAGE =
-  'Trop de tentatives. Patientez une minute avant de réessayer.'
+  'Trop de tentatives. Patientez avant de réessayer.'
 
 export const INVALID_CREDENTIALS_MESSAGE =
   'Connexion impossible. Vérifiez vos identifiants.'
