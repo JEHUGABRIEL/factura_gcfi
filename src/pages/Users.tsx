@@ -5,6 +5,9 @@ import PageTitle from '../components/PageTitle'
 import { UserCog as TitleIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { mfaErrorMessage, normalizeTotpCode, verifiedTotpFactors } from '../lib/mfa'
+import { supabase } from '../lib/supabase'
 import { KeyRound, UserCheck, UserCog, UserX } from 'lucide-react'
 import CopyIcon from '../components/CopyIcon'
 import { formatDate } from '../lib/format'
@@ -51,6 +54,13 @@ const emptyCreateForm: CreateForm = {
   role: 'secretary',
 }
 
+const mfaRequiredMessage = 'Vérifiez votre second facteur pour continuer.'
+let pendingCreate: { userId: string; form: CreateForm } | undefined
+
+useAuthStore.subscribe((state, previous) => {
+  if (state.session?.user.id !== previous.session?.user.id) pendingCreate = undefined
+})
+
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
 }
@@ -68,10 +78,16 @@ export default function Users() {
   const [search, setSearch] = useState('')
   const [notice, setNotice] = useState<Notice | null>(null)
 
-  const [isCreateOpen, setIsCreateOpen] = useState(false)
-  const [createForm, setCreateForm] = useState<CreateForm>(emptyCreateForm)
+  const [resumedCreate] = useState(() =>
+    pendingCreate?.userId === currentProfile?.id ? pendingCreate : undefined,
+  )
+  const [isCreateOpen, setIsCreateOpen] = useState(Boolean(resumedCreate))
+  const [createForm, setCreateForm] = useState<CreateForm>(resumedCreate?.form ?? emptyCreateForm)
   const [createError, setCreateError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [needsMfa, setNeedsMfa] = useState(false)
+  const [mfaCode, setMfaCode] = useState('')
+  const [needsEnrollment, setNeedsEnrollment] = useState(false)
   const [credentials, setCredentials] = useState<Credentials | null>(null)
 
   const [editingUser, setEditingUser] = useState<ManagedUser | null>(null)
@@ -120,20 +136,56 @@ export default function Users() {
     setRefreshToken((value) => value + 1)
   }
 
+  useEffect(() => {
+    if (resumedCreate && pendingCreate === resumedCreate) pendingCreate = undefined
+  }, [resumedCreate])
+
   function openCreate() {
     setCreateForm(emptyCreateForm)
     setCreateError(null)
+    setNeedsMfa(false)
+    setNeedsEnrollment(false)
+    setMfaCode('')
     setIsCreateOpen(true)
   }
 
   function closeCreate() {
     if (creating) return
+    pendingCreate = undefined
     setIsCreateOpen(false)
     setCreateError(null)
   }
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (creating) return
+    if (needsMfa) {
+      if (mfaCode.length !== 6 || !currentProfile) return
+      setCreating(true)
+      setCreateError(null)
+      try {
+        const { data, error } = await supabase.auth.mfa.listFactors()
+        if (error) throw error
+        const [factor] = verifiedTotpFactors(data?.all)
+        if (!factor) {
+          setNeedsEnrollment(true)
+          return
+        }
+        // Le renouvellement du JWT peut remonter la page protégée.
+        pendingCreate = { userId: currentProfile.id, form: createForm }
+        const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: mfaCode })
+        if (verifyError) throw verifyError
+        setNeedsMfa(false)
+      } catch (error) {
+        pendingCreate = undefined
+        setCreateError(mfaErrorMessage(error))
+      } finally {
+        setMfaCode('')
+        setCreating(false)
+      }
+      return
+    }
+    pendingCreate = undefined
 
     const email = createForm.email.trim()
     const fullName = createForm.fullName.trim()
@@ -163,7 +215,9 @@ export default function Users() {
       })
       refresh()
     } catch (err) {
-      setCreateError(errorMessage(err, 'Création impossible.'))
+      const message = errorMessage(err, 'Création impossible.')
+      setNeedsMfa(message === mfaRequiredMessage)
+      setCreateError(message)
     } finally {
       setCreating(false)
     }
@@ -541,6 +595,19 @@ export default function Users() {
             {createError && (
               <p className="mt-4 text-sm text-brand-red">{createError}</p>
             )}
+            {needsMfa && (
+              <div className="mt-4">
+                {needsEnrollment ? (
+                  <Link to="/security" className="text-sm text-brand-red underline">Configurer le MFA dans Sécurité</Link>
+                ) : (
+                  <label className="block text-sm font-medium">
+                    Code MFA à six chiffres
+                    <input className={fieldClass} inputMode="numeric" autoComplete="one-time-code"
+                      value={mfaCode} onChange={event => setMfaCode(normalizeTotpCode(event.target.value))} />
+                  </label>
+                )}
+              </div>
+            )}
 
             <div className="mt-6 flex justify-end gap-3">
               <button
@@ -553,10 +620,10 @@ export default function Users() {
               </button>
               <button
                 type="submit"
-                disabled={creating}
+                disabled={creating || (needsMfa && (needsEnrollment || mfaCode.length !== 6))}
                 className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
               >
-                {creating ? 'Création…' : 'Créer le compte'}
+                {creating ? 'Traitement…' : needsMfa ? 'Vérifier le code' : 'Créer le compte'}
               </button>
             </div>
           </form>
