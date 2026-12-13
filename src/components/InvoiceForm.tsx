@@ -36,7 +36,7 @@ import {
 import type { InvoiceDraft } from '../lib/invoiceDraft'
 import { canCreateInvoice, canEditInvoice } from '../lib/permissions'
 import { nextInvoiceNumber } from '../lib/invoices'
-import { generateInvoiceReference } from '../lib/references'
+import { referenceFromInvoiceNumber } from '../lib/invoiceNumber'
 import {
   CUSTOM_PAYMENT_METHOD_ID,
   isPaymentDetailsLocked,
@@ -178,7 +178,6 @@ export default function InvoiceForm({ invoice }: Props) {
   // aussi à ne pas conserver un brouillon juste pour elle.
   const [autoReference, setAutoReference] = useState('')
   const [referenceLocked, setReferenceLocked] = useState(true)
-  const openingDateRef = useRef(date)
   const [lines, setLines] = useState<LineState[]>(
     restoredDraft?.lines ?? initial.lines,
   )
@@ -217,32 +216,19 @@ export default function InvoiceForm({ invoice }: Props) {
     [lines, discountInput, vatRateInput],
   )
 
-  // Création : la référence de l'année est préremplie une seule fois, à
-  // l'ouverture de la page. Un brouillon restauré garde la sienne.
-  const needsGeneratedReference = !invoice && !restoredDraft?.reference
-
   useEffect(() => {
-    if (!needsGeneratedReference) return
-
+    if (invoice || !date) return
     let cancelled = false
-    const year = Number(openingDateRef.current.slice(0, 4))
-
-    generateInvoiceReference(year)
-      .then((generated) => {
-        if (cancelled) return
-        setAutoReference(generated)
-        setReference((current) => current || generated)
-      })
-      .catch(() => {
-        // Génération impossible (base fermée…) : le champ reste modifiable.
-        setReferenceLocked(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [needsGeneratedReference])
-
+    void nextInvoiceNumber(date).then(number => {
+      if (cancelled) return
+      const generated = referenceFromInvoiceNumber(number)
+      setAutoReference(generated)
+      setReference(generated)
+    }).catch(() => {
+      if (!cancelled) setReference('')
+    })
+    return () => { cancelled = true }
+  }, [invoice, date])
   /** Vrai tant que le brouillon courant n'a pas été enregistré en base. */
   const unsavedRef = useRef(false)
   // Le brouillon est lu au montage : si le composant était réutilisé pour une
@@ -533,11 +519,7 @@ export default function InvoiceForm({ invoice }: Props) {
         clientSnapshot: identity.clientSnapshot,
         walkinClient: identity.walkinClient,
         objectLabel: objectLabel.trim(),
-        reference:
-          reference.trim() ||
-          (invoice
-            ? undefined
-            : await generateInvoiceReference(Number(date.slice(0, 4)))),
+        reference: reference.trim() || undefined,
         date,
         dueDate: dueDate || undefined,
         ...reminderSettings(dueDate, remindersEnabled, reminderOffsets),
@@ -571,15 +553,19 @@ export default function InvoiceForm({ invoice }: Props) {
         showToast({ type: 'success', message: 'Modifications enregistrées sur cet appareil.' })
         navigate(`/invoices/${invoice.id}`)
       } else {
-        const created: Invoice = {
-          ...common,
-          id: uuid(),
-          // Le numéro suit la date d'émission saisie, pas la date du jour.
-          number: await nextInvoiceNumber(date),
-          status: 'draft',
-          createdAt: now,
-        }
-        await db.invoices.put(created)
+        const created = await db.transaction('rw', db.invoices, async () => {
+          const number = await nextInvoiceNumber(date)
+          const draft: Invoice = {
+            ...common,
+            id: uuid(),
+            number,
+            reference: referenceFromInvoiceNumber(number),
+            status: 'draft',
+            createdAt: now,
+          }
+          await db.invoices.add(draft)
+          return draft
+        })
         clearInvoiceDraft(window.localStorage, draftKey)
         unsavedRef.current = false
         if (created.id) await logInvoiceAction(created.id, 'created')
@@ -767,13 +753,13 @@ export default function InvoiceForm({ invoice }: Props) {
                 id="invoice-reference"
                 value={reference}
                 onChange={(event) => setReference(event.target.value)}
-                readOnly={referenceLocked}
-                placeholder="N°0073/D-GCFI/26"
+                readOnly={!invoice || referenceLocked}
+                placeholder="N°73/D-GCFI/26"
                 className={`${inputClass} w-full ${
-                  referenceLocked ? 'bg-brand-gray text-gray-600' : ''
+                  !invoice || referenceLocked ? 'bg-brand-gray text-gray-600' : ''
                 }`}
               />
-              {referenceLocked && (
+              {invoice && referenceLocked && (
                 <button
                   type="button"
                   onClick={() => setReferenceLocked(false)}
@@ -786,7 +772,7 @@ export default function InvoiceForm({ invoice }: Props) {
               )}
             </div>
             <p className="mt-1 text-xs text-gray-500">
-              {referenceLocked
+              {!invoice ? 'Le compteur est celui du numéro de facture.' : referenceLocked
                 ? 'Générée automatiquement. Cliquez sur « Modifier » pour la changer.'
                 : 'Saisie libre : la référence ne sera plus régénérée.'}
             </p>

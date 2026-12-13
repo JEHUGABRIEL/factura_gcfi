@@ -1,3 +1,4 @@
+import { useConfirmation } from '../hooks/useConfirmation'
 import PageTitle from '../components/PageTitle'
 import { FileText as TitleIcon } from 'lucide-react'
 import { reminderLabel } from '../lib/reminders'
@@ -58,6 +59,7 @@ import { showToast } from '../lib/toast'
 import { useAuthStore } from '../store/auth'
 
 export default function InvoiceDetail() {
+  const { confirm, confirmationModal } = useConfirmation()
   const { id } = useParams()
   const navigate = useNavigate()
   const userProfile = useAuthStore((state) => state.userProfile)
@@ -142,9 +144,12 @@ export default function InvoiceDetail() {
       return
     }
     if (
-      !window.confirm(
-        `Soumettre la facture ${invoice.number} à l’approbation ?\n\nElle ne sera plus modifiable jusqu’à la décision d’un administrateur.`,
-      )
+      !await confirm({
+      title: "Soumettre à l’approbation",
+      message: `Soumettre la facture ${invoice.number} à l’approbation ?\n\nElle ne sera plus modifiable jusqu’à la décision d’un administrateur.`,
+      confirmLabel: "Soumettre",
+      variant: "warning",
+    })
     ) {
       return
     }
@@ -326,9 +331,12 @@ export default function InvoiceDetail() {
       return
     }
     if (
-      !window.confirm(
-        `Convertir la proforma ${invoice.number} en facture définitive ?\n\nLa proforma sera marquée « Convertie ».`,
-      )
+      !await confirm({
+      title: "Convertir la proforma",
+      message: `Convertir la proforma ${invoice.number} en facture définitive ?\n\nLa proforma sera marquée « Convertie ».`,
+      confirmLabel: "Convertir",
+      variant: "warning",
+    })
     ) {
       return
     }
@@ -350,7 +358,12 @@ export default function InvoiceDetail() {
       showToast({ type: 'error', message: 'Action non autorisée' })
       return
     }
-    if (!window.confirm(`Supprimer la facture ${invoice.number} ?`)) return
+    if (!await confirm({
+      title: "Supprimer la facture",
+      message: `Supprimer la facture ${invoice.number} ?`,
+      confirmLabel: "Supprimer",
+      variant: "danger",
+    })) return
 
     try {
       await logInvoiceAction(invoice.id, 'deleted')
@@ -879,6 +892,7 @@ export default function InvoiceDetail() {
           }}
         />
       )}
+      {confirmationModal}
     </div>
   )
 }

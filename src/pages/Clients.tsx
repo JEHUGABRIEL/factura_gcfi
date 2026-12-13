@@ -1,3 +1,5 @@
+import Pagination from '../components/Pagination'
+import { usePagination } from '../hooks/usePagination'
 import PageTitle from '../components/PageTitle'
 import { Users as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
@@ -95,6 +97,8 @@ export default function Clients() {
       (client.phone ?? '').toLowerCase().includes(term),
   )
 
+  const pagination = usePagination(visibleClients, search)
+
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -161,7 +165,7 @@ export default function Clients() {
               </tr>
             )}
 
-            {visibleClients.map((client) => (
+            {pagination.items.map((client) => (
               <tr
                 key={client.id}
                 className="border-t border-gray-100 text-brand-black"
@@ -201,6 +205,7 @@ export default function Clients() {
           </tbody>
         </table>
       </div>
+      <Pagination {...pagination} />
 
       {isFormOpen && (
         <ClientFormModal client={editing} onClose={closeForm} />

@@ -6,6 +6,7 @@ import Layout from './components/Layout'
 import MfaGate from './components/MfaGate'
 import ActivityLog from './pages/ActivityLog'
 import Approvals from './pages/Approvals'
+import Backups from './pages/Backups'
 import ClientDetail from './pages/ClientDetail'
 import ClientMerge from './pages/ClientMerge'
 import Clients from './pages/Clients'
@@ -23,6 +24,7 @@ import ResetPassword from './pages/ResetPassword'
 import Security from './pages/Security'
 import Users from './pages/Users'
 import {
+  canExportData,
   canManageUsers,
   canMergeClients,
   canViewActivityLog,
@@ -160,6 +162,7 @@ function App() {
             />
             <Route path="clients/:id" element={<ClientDetail />} />
             <Route path="products" element={<Products />} />
+            <Route path="security/backups" element={<AdminOnly check={canExportData}><Backups /></AdminOnly>} />
             <Route
               path="activity"
               element={

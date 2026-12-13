@@ -1,3 +1,5 @@
+import Pagination from '../components/Pagination'
+import { usePagination } from '../hooks/usePagination'
 import PageTitle from '../components/PageTitle'
 import { Package as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
@@ -135,6 +137,8 @@ export default function Products() {
     (product) => !term || product.name.toLowerCase().includes(term),
   )
 
+  const pagination = usePagination(visibleProducts, search)
+
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -184,7 +188,7 @@ export default function Products() {
               </tr>
             )}
 
-            {visibleProducts.map((product) => (
+            {pagination.items.map((product) => (
               <tr
                 key={product.id}
                 className="border-t border-gray-100 text-brand-black"
@@ -220,6 +224,7 @@ export default function Products() {
           </tbody>
         </table>
       </div>
+      <Pagination {...pagination} />
 
       {isFormOpen && (
         <div className="fixed inset-0 flex items-center justify-center bg-black/50 p-4">

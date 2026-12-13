@@ -1,3 +1,6 @@
+import Pagination from '../components/Pagination'
+import { usePagination } from '../hooks/usePagination'
+import { useConfirmation } from '../hooks/useConfirmation'
 import PageTitle from '../components/PageTitle'
 import { UserCog as TitleIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -53,6 +56,7 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 export default function Users() {
+  const { confirm, confirmationModal } = useConfirmation()
   const currentProfile = useAuthStore((state) => state.userProfile)
   const refreshProfile = useAuthStore((state) => state.refreshProfile)
   const signOut = useAuthStore((state) => state.signOut)
@@ -215,9 +219,12 @@ export default function Users() {
 
     if (
       nextDisabled &&
-      !window.confirm(
-        `Désactiver le compte de ${user.fullName || user.email} ? L'utilisateur ne pourra plus se connecter.`,
-      )
+      !await confirm({
+      title: "Désactiver le compte",
+      message: `Désactiver le compte de ${user.fullName || user.email} ? L'utilisateur ne pourra plus se connecter.`,
+      confirmLabel: "Désactiver",
+      variant: "danger",
+    })
     ) {
       return
     }
@@ -292,6 +299,8 @@ export default function Users() {
       user.email.toLowerCase().includes(term) ||
       user.fullName.toLowerCase().includes(term),
   )
+
+  const pagination = usePagination(visibleUsers, search)
 
   return (
     <div>
@@ -374,7 +383,7 @@ export default function Users() {
               </tr>
             )}
 
-            {visibleUsers.map((user) => (
+            {pagination.items.map((user) => (
               <tr
                 key={user.id}
                 className="border-t border-gray-100 text-brand-black"
@@ -448,6 +457,7 @@ export default function Users() {
           </tbody>
         </table>
       </div>
+      <Pagination {...pagination} />
 
       {isCreateOpen && (
         <div
@@ -698,6 +708,7 @@ export default function Users() {
           </div>
         </div>
       )}
+      {confirmationModal}
     </div>
   )
 }

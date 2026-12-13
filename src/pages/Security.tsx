@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+import { useConfirmation } from '../hooks/useConfirmation'
 import PageTitle from '../components/PageTitle'
 import { ShieldCheck as TitleIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -31,6 +33,7 @@ function setupErrorMessage(error: unknown): string {
 }
 
 export default function Security() {
+  const { confirm, confirmationModal } = useConfirmation()
   const userProfile = useAuthStore((state) => state.userProfile)
 
   const [factors, setFactors] = useState<Factor[]>([])
@@ -150,9 +153,12 @@ export default function Security() {
 
   async function disableFactor(factor: Factor) {
     if (
-      !window.confirm(
-        'Désactiver la double authentification ? Votre compte sera moins protégé.',
-      )
+      !await confirm({
+      title: "Désactiver la double authentification",
+      message: 'Désactiver la double authentification ? Votre compte sera moins protégé.',
+      confirmLabel: "Désactiver",
+      variant: "warning",
+    })
     ) {
       return
     }
@@ -177,14 +183,14 @@ export default function Security() {
 
   return (
     <div>
-      <div className="mb-6">
+      <div className="mb-3">
         <PageTitle icon={TitleIcon}>Sécurité</PageTitle>
         <p className="mt-1 text-sm text-gray-500">
           Protégez votre compte avec une application d&apos;authentification.
         </p>
       </div>
 
-      <section className="max-w-2xl rounded-lg border border-gray-200 bg-brand-white p-6 shadow-sm">
+      <section className="ui-card p-4 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold text-brand-black">
@@ -330,6 +336,10 @@ export default function Security() {
         )}
 
       </section>
+      <Link to="/security/backups" className="mt-4 inline-flex rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-stone-50">
+        Sauvegardes
+      </Link>
+      {confirmationModal}
     </div>
   )
 }

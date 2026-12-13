@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { CalendarDays, CheckCheck } from 'lucide-react'
 import ReminderList from '../components/ReminderList'
+import Pagination from '../components/Pagination'
+import { usePagination } from '../hooks/usePagination'
 import { useReminders } from '../hooks/useReminders'
 import { clientName } from '../lib/document'
 import { INVOICE_STATUSES, WORKFLOW_STATUSES } from '../lib/invoiceStatus'
@@ -19,12 +21,13 @@ export default function Reminders() {
     clientName(invoice).toLocaleLowerCase('fr').includes(client.trim().toLocaleLowerCase('fr')) &&
     (!status || invoice.status === status) && (!amount || invoice.total === Number(amount)))
   const rows = filtered.filter(row => periodOf(row.offset) === tab)
-  return <section className="mx-auto max-w-5xl space-y-3">
+  const pagination = usePagination(rows, JSON.stringify([tab, client, status, amount]))
+  return <section className="space-y-3">
     <header className="flex items-center gap-4">
       <span className="rounded-xl border border-red-100 bg-red-50 p-3 text-brand-red"><CalendarDays size={24} /></span>
       <h1 className="text-3xl font-bold tracking-tight">Rappels</h1>
     </header>
-    <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+    <div className="ui-card overflow-hidden">
       <div className="flex overflow-x-auto border-b border-gray-200 px-3 sm:px-6">
         {periods.map(period => <button key={period} aria-pressed={tab === period} onClick={() => setTab(period)}
           className={'flex shrink-0 items-center gap-2 border-b-2 px-2 py-4 text-sm font-semibold sm:px-4 ' + (tab === period ? 'border-brand-red text-brand-red' : 'border-transparent text-gray-600 hover:text-brand-black')}>
@@ -41,7 +44,8 @@ export default function Reminders() {
         <span className="text-sm font-medium">{rows.length} rappel{rows.length > 1 ? 's' : ''}</span>
         <button className="inline-flex items-center gap-2 rounded-md px-2 py-1.5 text-xs font-semibold hover:bg-gray-100 disabled:text-gray-500" disabled={!rows.some(r => !r.read)} onClick={() => void markRead(rows)}><CheckCheck size={16} />Marquer tous comme lus</button>
       </div>
-      <ReminderList rows={rows} markRead={markRead} />
+      <ReminderList rows={pagination.items} markRead={markRead} />
+      <div className="px-4"><Pagination {...pagination} /></div>
     </div>
   </section>
 }

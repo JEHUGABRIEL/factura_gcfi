@@ -292,14 +292,6 @@ export default function Layout() {
           >
             Déconnexion
           </button>
-
-          {/* Version déployée : identifie le build servi en production. */}
-          <p
-            className="mt-3 border-t border-stone-200 px-1 pt-3 text-xs text-gray-500"
-            title={import.meta.env.VITE_COMMIT_SHA || 'dev'}
-          >
-            v0.2.0 — {(import.meta.env.VITE_COMMIT_SHA || 'dev').slice(0, 7)}
-          </p>
         </div>
       </aside>
 

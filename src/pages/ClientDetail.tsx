@@ -1,3 +1,5 @@
+import Pagination from '../components/Pagination'
+import { usePagination } from '../hooks/usePagination'
 import PageTitle from '../components/PageTitle'
 import { Contact as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
@@ -66,6 +68,15 @@ export default function ClientDetail() {
 
   const [filter, setFilter] = useState<DocumentFilter>('all')
 
+  const visibleInvoices = (data?.invoices ?? []).filter((invoice) => {
+    if (filter === 'invoice') return isInvoiceDocument(invoice)
+    if (filter === 'proforma') return invoice.documentType === 'proforma'
+    if (filter === 'unpaid') return isUnpaid(invoice)
+    return true
+  })
+
+  const pagination = usePagination(visibleInvoices, filter)
+
   if (data === undefined) {
     return <p className="text-sm text-gray-500">Chargement…</p>
   }
@@ -86,13 +97,6 @@ export default function ClientDetail() {
 
   const client: Client = data.client
   const metrics = clientMetrics(data.invoices)
-
-  const visibleInvoices = data.invoices.filter((invoice) => {
-    if (filter === 'invoice') return isInvoiceDocument(invoice)
-    if (filter === 'proforma') return invoice.documentType === 'proforma'
-    if (filter === 'unpaid') return isUnpaid(invoice)
-    return true
-  })
 
   const cards = [
     {
@@ -200,7 +204,7 @@ export default function ClientDetail() {
               </tr>
             )}
 
-            {visibleInvoices.map((invoice) => (
+            {pagination.items.map((invoice) => (
               <tr
                 key={invoice.id}
                 className="border-t border-gray-100 text-brand-black"
@@ -237,6 +241,7 @@ export default function ClientDetail() {
           </tbody>
         </table>
       </div>
+      <Pagination {...pagination} />
     </div>
   )
 }

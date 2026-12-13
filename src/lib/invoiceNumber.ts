@@ -9,6 +9,13 @@
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})/
 const NUMBER_SEQUENCE = /^N°(\d+)\//
 
+/** Référence commerciale issue du même compteur que le numéro GCFI. */
+export function referenceFromInvoiceNumber(number: string): string {
+  const match = /^(N°\d+)\/\d{4}\/(\d{2})-GCFI$/.exec(number)
+  if (!match) throw new Error('Numéro GCFI invalide pour la référence.')
+  return `${match[1]}/D-GCFI/${match[2]}`
+}
+
 /** `N°74/1808/26-GCFI` pour le compteur 74 et la date 2026-08-18. */
 export function buildInvoiceNumber(sequence: number, date: string): string {
   const match = ISO_DATE.exec(date)

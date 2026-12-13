@@ -1,59 +1,28 @@
-import PageTitle from '../components/PageTitle'
-import { LayoutDashboard as TitleIcon } from 'lucide-react'
+
+
 import { useState } from 'react'
-import type { ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  AlertCircle,
+  ClipboardCheck,
   ArrowRight,
   Clock,
-  Download,
   FileText,
+  FilePenLine,
   Plus,
   RefreshCw,
-  TrendingUp,
   TriangleAlert,
-  Upload,
 } from 'lucide-react'
-import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 import { db } from '../db/db'
-import type { Invoice, SyncStatus } from '../db/db'
+import type { Invoice } from '../db/db'
 import { syncPending } from '../lib/sync'
-import { createBackup, downloadBackup, restoreBackup } from '../lib/backup'
-import {
-  dashboardMetrics,
-  overdueInvoiceCount,
-  revenueByMonth,
-} from '../lib/dashboard'
-import {
-  formatAmount,
-  formatCompactAmount,
-  formatDate,
-} from '../lib/format'
+import { overdueInvoiceCount } from '../lib/dashboard'
+import { formatDate } from '../lib/format'
 import { statusLabel } from '../lib/invoiceStatus'
-import {
-  canExportData,
-  canResetDatabase,
-} from '../lib/permissions'
-import { resetDemoDatabase } from '../lib/reset'
 import { FALLBACK_ROLE, ROLE_LABELS } from '../lib/roles'
 import { showToast } from '../lib/toast'
 import { useAuthStore } from '../store/auth'
 import { useSyncStatus } from '../hooks/useSyncStatus'
-
-type Message = {
-  type: 'success' | 'error'
-  text: string
-}
 
 const DASHBOARD_STATUS_BADGE_CLASS: Record<Invoice['status'], string> = {
   draft: 'bg-gray-100 text-gray-700',
@@ -65,19 +34,6 @@ const DASHBOARD_STATUS_BADGE_CLASS: Record<Invoice['status'], string> = {
   pending_approval: 'bg-violet-100 text-violet-800',
   approved: 'bg-emerald-100 text-emerald-800',
   rejected: 'bg-red-100 text-red-800',
-}
-
-function splitDeletable(rows: { id?: string; syncStatus: SyncStatus }[]) {
-  const ready: string[] = []
-  let pending = 0
-
-  for (const row of rows) {
-    if (!row.id) continue
-    if (row.syncStatus === 'pending') pending += 1
-    else ready.push(row.id)
-  }
-
-  return { ready, pending }
 }
 
 function capitalize(value: string): string {
@@ -98,182 +54,28 @@ function todayLabel(): string {
 export default function Dashboard() {
   const userProfile = useAuthStore((state) => state.userProfile)
   const role = userProfile?.disabled ? null : (userProfile?.role ?? FALLBACK_ROLE)
-  const mayExport = canExportData(role)
-  const mayReset = canResetDatabase(role)
   const online = useSyncStatus()
-  const [message, setMessage] = useState<Message | null>(null)
   const [syncing, setSyncing] = useState(false)
 
   const data = useLiveQuery(async () => {
     const invoices = await db.invoices.toArray()
     const now = new Date()
 
-    const latest = invoices
-      .filter(
-        (invoice) => !invoice.deletedAt && invoice.documentType !== 'proforma',
-      )
+    const documents = invoices.filter(invoice => !invoice.deletedAt)
+    const latest = [...documents]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, 5)
 
     return {
-      ...dashboardMetrics(invoices, now),
-      revenueSeries: revenueByMonth(invoices, now),
-      overdueCount: overdueInvoiceCount(invoices, now),
+      invoices: documents.filter(invoice => invoice.documentType !== 'proforma').length,
+      drafts: documents.filter(invoice => invoice.status === 'draft').length,
+      pendingApproval: documents.filter(invoice => invoice.status === 'pending_approval').length,
+      pendingProformas: documents.filter(invoice => invoice.documentType === 'proforma' &&
+        invoice.status !== 'converted' && invoice.status !== 'cancelled').length,
+      overdueCount: overdueInvoiceCount(documents, now),
       latest,
     }
   }, [])
-
-  async function handleExport() {
-    if (!mayExport) {
-      showToast({ type: 'error', message: 'Action non autorisée' })
-      return
-    }
-
-    setMessage(null)
-    try {
-      downloadBackup(await createBackup())
-      setMessage({ type: 'success', text: 'Sauvegarde exportée.' })
-    } catch (err) {
-      setMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Export impossible.',
-      })
-    }
-  }
-
-  async function handleImport(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) return
-
-    if (!mayExport) {
-      showToast({ type: 'error', message: 'Action non autorisée' })
-      return
-    }
-
-    setMessage(null)
-    try {
-      const counts = await restoreBackup(await file.text())
-      setMessage({
-        type: 'success',
-        text: `${counts.clients} client(s), ${counts.products} produit(s) et ${counts.invoices} facture(s) importés.`,
-      })
-    } catch (err) {
-      setMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Import impossible.',
-      })
-    }
-  }
-
-  async function handlePurge() {
-    if (!mayExport) {
-      showToast({ type: 'error', message: 'Action non autorisée' })
-      return
-    }
-
-    setMessage(null)
-    try {
-      const [clientRows, productRows, invoiceRows] = await Promise.all([
-        db.clients.where('deletedAt').above('').toArray(),
-        db.products.where('deletedAt').above('').toArray(),
-        db.invoices.where('deletedAt').above('').toArray(),
-      ])
-
-      const clients = splitDeletable(clientRows)
-      const products = splitDeletable(productRows)
-      const invoices = splitDeletable(invoiceRows)
-
-      const total =
-        clients.ready.length + products.ready.length + invoices.ready.length
-      const pending = clients.pending + products.pending + invoices.pending
-
-      if (pending > 0) {
-        setMessage({
-          type: 'error',
-          text: `${pending} suppression(s) pas encore synchronisée(s) : lancez « Synchroniser maintenant » avant de purger, sinon la ligne reviendrait au prochain pull.`,
-        })
-        return
-      }
-
-      if (total === 0) {
-        setMessage({ type: 'success', text: 'Aucun élément supprimé à purger.' })
-        return
-      }
-
-      if (
-        !window.confirm(
-          `Purger définitivement ${total} élément(s) supprimé(s) de cet appareil ? Cette action est irréversible.`,
-        )
-      ) {
-        return
-      }
-
-      await db.transaction(
-        'rw',
-        db.clients,
-        db.products,
-        db.invoices,
-        async () => {
-          await db.clients.bulkDelete(clients.ready)
-          await db.products.bulkDelete(products.ready)
-          await db.invoices.bulkDelete(invoices.ready)
-        },
-      )
-
-      setMessage({ type: 'success', text: `${total} élément(s) purgé(s).` })
-    } catch (err) {
-      setMessage({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Purge impossible.',
-      })
-    }
-  }
-
-  async function handleReset() {
-    setMessage(null)
-
-    if (!mayReset) {
-      showToast({ type: 'error', message: 'Action non autorisée' })
-      return
-    }
-
-    if (
-      !window.confirm(
-        'Réinitialiser la base de démonstration ? Toutes les factures, proformas, clients et produits seront effacés de cet appareil ET de Supabase. Cette action est irréversible.',
-      )
-    ) {
-      return
-    }
-
-    try {
-      const outcome = await resetDemoDatabase()
-
-      if (!outcome.ok) {
-        setMessage({
-          type: 'error',
-          text: outcome.message ?? 'Réinitialisation impossible.',
-        })
-        return
-      }
-
-      const { invoices, clients, products } = outcome.local
-      setMessage({
-        type: 'success',
-        text: `Base réinitialisée : ${invoices} facture(s)/proforma(s), ${clients} client(s) et ${products} produit(s) supprimés${
-          outcome.remoteCleared
-            ? ', base Supabase vidée'
-            : ' (Supabase non configuré : local uniquement)'
-        }.`,
-      })
-    } catch (err) {
-      setMessage({
-        type: 'error',
-        text:
-          err instanceof Error ? err.message : 'Réinitialisation impossible.',
-      })
-    }
-  }
 
   if (!data) {
     return <p className="text-sm text-gray-500">Chargement…</p>
@@ -314,44 +116,27 @@ export default function Dashboard() {
     firstName || (role ? ROLE_LABELS[role] : 'Utilisateur')
 
   const cards = [
-    {
-      label: 'CA du mois',
-      value: formatAmount(data.revenue),
-      icon: TrendingUp,
-      iconClass: 'bg-[#e8efe9] text-[#234536]',
-    },
-    {
-      label: 'Impayés',
-      value: formatAmount(data.unpaid),
-      icon: AlertCircle,
-      iconClass: 'bg-orange-50 text-orange-600',
-    },
-    {
-      label: 'Factures en cours',
-      value: String(data.openInvoices),
-      icon: FileText,
-      iconClass: 'bg-gray-100 text-brand-black',
-    },
-    {
-      label: 'Proformas en attente',
-      value: String(data.pendingProformas),
-      icon: Clock,
-      iconClass: 'bg-gray-100 text-gray-600',
-    },
+    { label: 'Factures', value: data.invoices, icon: FileText, iconClass: 'bg-[#e8efe9] text-[#234536]' },
+    { label: 'Brouillons', value: data.drafts, icon: FilePenLine, iconClass: 'bg-stone-100 text-stone-700' },
+    { label: 'À approuver', value: data.pendingApproval, icon: ClipboardCheck, iconClass: 'bg-amber-50 text-amber-800' },
+    { label: 'Proformas ouvertes', value: data.pendingProformas, icon: Clock, iconClass: 'bg-blue-50 text-blue-800' },
   ]
-
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <header className="flex flex-col gap-5 rounded-2xl bg-[#244638] px-5 py-6 text-white sm:px-7 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <PageTitle icon={TitleIcon}>
-            Tableau de bord
-          </PageTitle>
-          <p className="mt-1 text-gray-500">Bienvenue, {greetingName}</p>
+          <p className="text-sm font-medium text-[#d1e1d6]">{todayLabel()}</p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Tableau de bord</h1>
+          <p className="mt-2 text-sm text-[#d1e1d6]">Bienvenue, {greetingName}</p>
         </div>
-        <p className="text-sm text-gray-400 sm:pt-2">{todayLabel()}</p>
+        <Link
+          to="/invoices/new"
+          className="inline-flex w-fit items-center gap-2 rounded-xl bg-[#fffefc] px-4 py-2.5 text-sm font-bold text-[#244638] hover:bg-[#e8efe9]"
+        >
+          <Plus size={17} aria-hidden="true" />
+          Nouvelle facture
+        </Link>
       </header>
-
       {data.overdueCount > 0 && (
         <div
           role="alert"
@@ -377,161 +162,36 @@ export default function Dashboard() {
         </div>
       )}
 
-      <section className="ui-card p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-            Actions rapides
-          </span>
-          <Link
-            to="/invoices/new"
-            aria-label="Nouvelle facture"
-            title="Nouvelle facture"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
-          >
-            <Plus aria-hidden="true" className="h-4 w-4" />
-          </Link>
-          <Link
-            to="/invoices"
-            aria-label="Voir toutes les factures"
-            title="Voir toutes les factures"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
-          >
-            <FileText aria-hidden="true" className="h-4 w-4" />
-          </Link>
-          <button
-            type="button"
-            onClick={() => void handleSync()}
-            disabled={syncing || !online}
-            aria-label={syncing ? 'Synchronisation en cours' : 'Synchroniser'}
-            title={syncing ? 'Synchronisation en cours' : 'Synchroniser'}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <RefreshCw
-              aria-hidden="true"
-              className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`}
-            />
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleExport()}
-            disabled={!mayExport}
-            aria-label="Exporter les données"
-            title="Exporter les données"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Download aria-hidden="true" className="h-4 w-4" />
-          </button>
-          <label
-            aria-label="Importer"
-            title="Importer"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg cursor-pointer text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
-          >
-            <Upload aria-hidden="true" className="h-4 w-4" />
-            <input
-              type="file"
-              accept="application/json,.json"
-              onChange={(event) => void handleImport(event)}
-              className="hidden"
-            />
-          </label>
-        </div>
-      </section>
-
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => {
           const Icon = card.icon
 
           return (
             <div
               key={card.label}
-              className={`flex items-start justify-between ui-card gap-2 p-4 sm:p-5`}
+              className="ui-card flex flex-col items-start gap-3 p-4 sm:p-5"
             >
+              <span
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${card.iconClass}`}
+              >
+                <Icon aria-hidden="true" className="h-6 w-6" />
+              </span>
               <div className="min-w-0">
                 <p className="text-sm text-gray-500">{card.label}</p>
                 <p className="mt-2 break-words text-2xl font-bold tabular-nums tracking-tight text-brand-black">
                   {card.value}
                 </p>
               </div>
-              <span
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${card.iconClass}`}
-              >
-                <Icon aria-hidden="true" className="h-6 w-6" />
-              </span>
             </div>
           )
         })}
       </section>
 
-      <section className="ui-card p-5 sm:p-6">
-        <div className="mb-6">
-          <h2 className="text-lg font-semibold text-brand-black">
-            Évolution du chiffre d&apos;affaires{' '}
-            <span className="font-normal text-gray-500">
-              (6 derniers mois)
-            </span>
-          </h2>
-        </div>
-
-        <div className="h-72 w-full sm:h-80">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart
-              data={data.revenueSeries}
-              margin={{ top: 8, right: 12, bottom: 0, left: -8 }}
-            >
-              <CartesianGrid
-                stroke="#E5E7EB"
-                strokeDasharray="3 3"
-                vertical={false}
-              />
-              <XAxis
-                dataKey="label"
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: '#6B7280', fontSize: 12 }}
-                dy={8}
-              />
-              <YAxis
-                axisLine={false}
-                tickLine={false}
-                tick={{ fill: '#6B7280', fontSize: 12 }}
-                tickFormatter={formatCompactAmount}
-                width={56}
-              />
-              <Tooltip
-                cursor={{ stroke: '#E5E7EB' }}
-                contentStyle={{
-                  border: '1px solid #E5E7EB',
-                  borderRadius: 10,
-                  boxShadow: '0 8px 24px rgba(10, 10, 10, 0.08)',
-                }}
-                labelStyle={{ color: '#0A0A0A', fontWeight: 600 }}
-                formatter={(value) => [
-                  formatAmount(Number(value)),
-                  'Chiffre d’affaires',
-                ]}
-              />
-              <Line
-                type="monotone"
-                dataKey="revenue"
-                stroke="#C8102E"
-                strokeWidth={2.5}
-                dot={{ r: 4, fill: '#0A0A0A', strokeWidth: 0 }}
-                activeDot={{
-                  r: 6,
-                  fill: '#0A0A0A',
-                  stroke: '#C8102E',
-                  strokeWidth: 2,
-                }}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      </section>
-
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_17rem]">
       <section className="ui-card overflow-hidden">
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-5">
           <h2 className="text-lg font-semibold text-brand-black">
-            Dernières factures
+            Derniers documents
           </h2>
           <Link
             to="/invoices"
@@ -548,7 +208,7 @@ export default function Dashboard() {
                 <th className="px-6 py-3 font-semibold">N°</th>
                 <th className="px-6 py-3 font-semibold">Client</th>
                 <th className="px-6 py-3 font-semibold">Date</th>
-                <th className="px-6 py-3 font-semibold">Montant</th>
+                <th className="px-6 py-3 font-semibold">Type</th>
                 <th className="px-6 py-3 font-semibold">Statut</th>
                 <th className="px-6 py-3 text-right font-semibold">Action</th>
               </tr>
@@ -560,7 +220,7 @@ export default function Dashboard() {
                     colSpan={6}
                     className="px-6 py-10 text-center text-gray-500"
                   >
-                    Aucune facture pour le moment.
+                    Aucun document pour le moment.
                   </td>
                 </tr>
               )}
@@ -578,7 +238,7 @@ export default function Dashboard() {
                     {formatDate(invoice.date)}
                   </td>
                   <td className="whitespace-nowrap px-6 py-4">
-                    {formatAmount(invoice.total)}
+                    {invoice.documentType === 'proforma' ? 'Proforma' : 'Facture'}
                   </td>
                   <td className="px-6 py-4">
                     <span
@@ -590,7 +250,7 @@ export default function Dashboard() {
                   <td className="whitespace-nowrap px-6 py-4 text-right">
                     <Link
                       to={`/invoices/${invoice.id}`}
-                      aria-label={`Voir la facture ${invoice.number}`}
+                      aria-label={`Voir le document ${invoice.number}`}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-red-50 hover:text-brand-red"
                     >
                       <ArrowRight aria-hidden="true" className="h-4 w-4" />
@@ -603,75 +263,32 @@ export default function Dashboard() {
         </div>
       </section>
 
-      {mayExport && (
-        <section className="border-t border-gray-200 pt-6">
-          <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
-            <div>
-              <h2 className="text-sm font-semibold text-brand-black">
-                Données
-              </h2>
-              <p className="mt-1 max-w-xl text-sm text-gray-500">
-                Exportez une copie JSON de vos données locales ou restaurez une
-                sauvegarde par identifiant.
-              </p>
-              {message && (
-                <p
-                  role="status"
-                  className={`mt-3 text-sm ${
-                    message.type === 'success'
-                      ? 'text-green-700'
-                      : 'text-brand-red'
-                  }`}
-                >
-                  {message.text}
-                </p>
-              )}
-            </div>
+      <section className="ui-card p-5">
+        <h2 className="text-lg font-semibold">Accès rapides</h2>
+        <div className="mt-4 divide-y divide-stone-100">
+          <Link to="/invoices" className="flex items-center gap-3 rounded-lg px-2 py-3 text-sm font-medium hover:bg-stone-50">
+            <FileText size={17} aria-hidden="true" className="text-[#466453]" />
+            Toutes les factures
+            <ArrowRight size={15} aria-hidden="true" className="ml-auto text-stone-500" />
+          </Link>
+          <Link to="/reminders" className="flex items-center gap-3 rounded-lg px-2 py-3 text-sm font-medium hover:bg-stone-50">
+            <Clock size={17} aria-hidden="true" className="text-[#466453]" />
+            Voir les rappels
+            <ArrowRight size={15} aria-hidden="true" className="ml-auto text-stone-500" />
+          </Link>
+          <button type="button" onClick={() => void handleSync()} disabled={syncing || !online}
+            className="flex w-full items-center gap-3 rounded-lg px-2 py-3 text-left text-sm font-medium hover:bg-stone-50 disabled:opacity-50">
+            <RefreshCw size={17} aria-hidden="true" className={syncing ? 'animate-spin text-[#466453]' : 'text-[#466453]'} />
+            {syncing ? 'Synchronisation…' : 'Synchroniser'}
+          </button>
+        </div>
+        <p className="mt-4 flex items-center gap-2 text-xs font-medium text-stone-600">
+          <span aria-hidden="true" className={`h-2 w-2 rounded-full ${online ? 'bg-emerald-600' : 'bg-amber-600'}`} />
+          {online ? 'En ligne' : 'Hors ligne'}
+        </p>
+      </section>
+      </div>
 
-            <div className="flex flex-wrap gap-3">
-              <button
-                type="button"
-                onClick={() => void handleExport()}
-                className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-brand-black shadow-sm hover:bg-gray-50"
-              >
-                <Download aria-hidden="true" className="h-4 w-4" />
-                Exporter les données
-              </button>
-
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-brand-red bg-white px-4 py-2 text-sm font-semibold text-brand-red shadow-sm hover:bg-brand-red hover:text-white">
-                <Upload aria-hidden="true" className="h-4 w-4" />
-                Importer
-                <input
-                  type="file"
-                  accept="application/json,.json"
-                  onChange={(event) => void handleImport(event)}
-                  className="hidden"
-                />
-              </label>
-            </div>
-          </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-gray-100 pt-4 text-xs">
-            <button
-              type="button"
-              onClick={() => void handlePurge()}
-              className="font-medium text-gray-500 hover:text-brand-black hover:underline"
-            >
-              Purger les éléments supprimés
-            </button>
-
-            {mayReset && (
-              <button
-                type="button"
-                onClick={() => void handleReset()}
-                className="font-medium text-brand-red hover:underline"
-              >
-                Réinitialiser la base de démonstration
-              </button>
-            )}
-          </div>
-        </section>
-      )}
     </div>
   )
 }

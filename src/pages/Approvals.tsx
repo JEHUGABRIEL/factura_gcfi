@@ -1,3 +1,5 @@
+import Pagination from '../components/Pagination'
+import { usePagination } from '../hooks/usePagination'
 import PageTitle from '../components/PageTitle'
 import { ClipboardCheck as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
@@ -64,6 +66,8 @@ export default function Approvals() {
     }
   }
 
+  const pagination = usePagination(requests ?? [])
+
   return (
     <div className="space-y-3">
       <div>
@@ -104,7 +108,7 @@ export default function Approvals() {
               </tr>
             )}
 
-            {(requests ?? []).map(({ invoice, requestedBy }) => (
+            {pagination.items.map(({ invoice, requestedBy }) => (
               <tr
                 key={invoice.id}
                 className="border-t border-gray-100 text-brand-black"
@@ -148,6 +152,7 @@ export default function Approvals() {
           </tbody>
         </table>
       </div>
+      <Pagination {...pagination} />
 
       {rejectTarget && (
         <RejectInvoiceModal

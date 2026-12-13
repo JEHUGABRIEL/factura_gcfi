@@ -6,6 +6,9 @@ import { db } from '../db/db'
 import type { Invoice, InvoiceHistory, InvoiceHistoryAction } from '../db/db'
 import { formatDateTime } from '../lib/format'
 import { ACTION_LABELS, describeChanges } from '../lib/historyDisplay'
+import { useConfirmation } from '../hooks/useConfirmation'
+import { useAuthStore } from '../store/auth'
+import { showToast } from '../lib/toast'
 
 const PAGE_SIZE = 50
 
@@ -57,6 +60,34 @@ function userLabel(entry: InvoiceHistory): string {
 }
 
 export default function ActivityLog() {
+  const userId = useAuthStore(state => state.session?.user.id)
+  const resetKey = `factura:journal-depuis:${userId ?? ''}`
+  const [since, setSince] = useState(() => {
+    try { return Number(window.localStorage.getItem(resetKey)) || 0 }
+    catch { return 0 }
+  })
+  const { confirm, confirmationModal } = useConfirmation()
+
+  function updateJournalStart(value: number) {
+    try {
+      if (value) window.localStorage.setItem(resetKey, String(value))
+      else window.localStorage.removeItem(resetKey)
+      setSince(value)
+      setPage(1)
+    } catch {
+      showToast({ type: 'error', message: 'Impossible d’enregistrer la préférence du journal.' })
+    }
+  }
+
+  async function resetJournalView() {
+    if (await confirm({
+      title: 'Réinitialiser la vue du journal',
+      message: 'Les actions déjà enregistrées seront masquées pour votre compte sur ce navigateur. Vous pourrez réafficher l’historique complet à tout moment.',
+      confirmLabel: 'Réinitialiser la vue',
+      variant: 'warning',
+    })) updateJournalStart(Date.now())
+  }
+
   const data = useLiveQuery(async () => {
     const [entries, invoices] = await Promise.all([
       db.invoice_history.toArray(),
@@ -129,6 +160,7 @@ export default function ActivityLog() {
 
     return entries.filter((entry) => {
       const time = new Date(entry.timestamp).getTime()
+      if (time < since) return false
       if (start !== undefined && time < start) return false
       if (end !== undefined && time > end) return false
       if (action !== 'all' && entry.action !== action) return false
@@ -143,7 +175,7 @@ export default function ActivityLog() {
 
       return true
     })
-  }, [data, period, action, user, search, fromDate, toDate])
+  }, [data, period, action, user, search, fromDate, toDate, since])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
@@ -158,14 +190,21 @@ export default function ActivityLog() {
 
   return (
     <div>
-      <div className="mb-3">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+        <div>
         <PageTitle icon={TitleIcon}>
           Journal d&apos;activité
         </PageTitle>
         <p className="mt-1 text-sm text-gray-500">
           Retrouvez toutes les actions effectuées sur les factures et proformas.
         </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {since > 0 && <button type="button" className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm" onClick={() => updateJournalStart(0)}>Réafficher tout l’historique</button>}
+          <button type="button" className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm" onClick={() => void resetJournalView()}>Réinitialiser la vue</button>
+        </div>
       </div>
+      {confirmationModal}
 
       <div className="mb-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
         <div>

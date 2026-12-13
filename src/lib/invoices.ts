@@ -7,7 +7,7 @@ import {
 import type { DuplicateInvoiceOptions } from './document'
 import { stageInvoiceTransition } from './invoiceWorkflow'
 import { logInvoiceAction } from './history'
-import { buildInvoiceNumber, nextSequenceFrom } from './invoiceNumber'
+import { buildInvoiceNumber, nextSequenceFrom, referenceFromInvoiceNumber } from './invoiceNumber'
 
 /**
  * Numéro GCFI suivant pour la date d'émission du document.
@@ -49,15 +49,11 @@ export async function duplicateInvoice(
 ): Promise<string> {
   const now = new Date().toISOString()
   const id = uuid()
-  const draft = buildDuplicateInvoice({
-    invoice,
-    id,
-    number: await nextInvoiceNumber(options.date),
-    now,
-    options,
+  await db.transaction('rw', db.invoices, async () => {
+    const number = await nextInvoiceNumber(options.date)
+    const draft = buildDuplicateInvoice({ invoice, id, number, now, options })
+    await db.invoices.add({ ...draft, reference: referenceFromInvoiceNumber(number) })
   })
-
-  await db.invoices.put(draft)
   await logInvoiceAction(
     id,
     'duplicated',
@@ -80,23 +76,18 @@ export async function convertProforma(proforma: Invoice): Promise<string> {
   const proformaId = proforma.id
 
   const now = new Date().toISOString()
-  // `buildConvertedInvoice` refuse une facture ou une proforma déjà convertie
-  // avant toute écriture.
-  const facture = buildConvertedInvoice({
-    proforma,
-    number: await nextInvoiceNumber(proforma.date),
-    id: uuid(),
-    now,
-  })
+  const factureId = uuid()
 
   await db.transaction('rw', db.invoices, async () => {
-    await db.invoices.put(facture)
+    const number = await nextInvoiceNumber(proforma.date)
+    const facture = buildConvertedInvoice({ proforma, number, id: factureId, now })
+    await db.invoices.add({ ...facture, reference: referenceFromInvoiceNumber(number) })
     await stageInvoiceTransition(proforma, { status: 'converted' })
   })
 
   await logInvoiceAction(proformaId, 'converted', {
-    toInvoiceId: facture.id,
+    toInvoiceId: factureId,
   })
 
-  return facture.id as string
+  return factureId
 }
