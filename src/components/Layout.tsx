@@ -1,5 +1,6 @@
 import AppBrand from './AppBrand'
 import ReminderList from './ReminderList'
+import FacturaHelp from './FacturaHelp'
 import PushSettings from './PushSettings'
 import { useReminders } from '../hooks/useReminders'
 import { useEffect, useRef, useState } from 'react'
@@ -27,6 +28,7 @@ import {
 } from '../lib/permissions'
 import { ROLE_BADGE_CLASS, ROLE_LABELS } from '../lib/roles'
 import { syncPending } from '../lib/sync'
+import { isProductionSupabaseUrl } from '../lib/supabaseEnvironment'
 import { subscribeToToasts } from '../lib/toast'
 import type { AppToast } from '../lib/toast'
 import { useAuthStore } from '../store/auth'
@@ -232,6 +234,9 @@ export default function Layout() {
               {item.label}
             </NavLink>
           ))}
+          {import.meta.env.DEV && !isProductionSupabaseUrl(import.meta.env.VITE_SUPABASE_URL) && (
+            <FacturaHelp key={location.pathname} role={role} closeMenu={() => setOpenPath(null)} />
+          )}
         </nav>
 
         <div className="mt-auto border-t border-stone-200 p-3">
