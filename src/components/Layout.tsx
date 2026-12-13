@@ -234,7 +234,7 @@ export default function Layout() {
               {item.label}
             </NavLink>
           ))}
-          {import.meta.env.DEV && !isProductionSupabaseUrl(import.meta.env.VITE_SUPABASE_URL) && (
+          {(import.meta.env.PROD || !isProductionSupabaseUrl(import.meta.env.VITE_SUPABASE_URL)) && (
             <FacturaHelp key={location.pathname} role={role} closeMenu={() => setOpenPath(null)} />
           )}
         </nav>

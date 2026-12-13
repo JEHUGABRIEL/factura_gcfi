@@ -1,4 +1,4 @@
-// Contenu commun au guide hors ligne et aux réponses de la fonction de recette.
+// Contenu commun au guide hors ligne et aux réponses de l’assistant.
 // Les intitulés sont génériques, indépendants des données de l'utilisateur.
 export const helpGuide = {
   'create-invoice': {
