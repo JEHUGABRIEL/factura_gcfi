@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   activeSuperadminCount,
   canChangeUserRole,
+  canResetUserPassword,
   canToggleUserDisabled,
   parseRole,
 } from './roles.ts'
@@ -44,29 +45,30 @@ test('activeSuperadminCount : ignore les autres rôles et les désactivés', () 
   assert.equal(activeSuperadminCount([]), 0)
 })
 
-test('canChangeUserRole : refuse de rétrograder le dernier superadmin actif', () => {
-  const lastSuperadmin = [user('s1', 'superadmin'), user('u', 'secretary')]
-  assert.equal(canChangeUserRole(lastSuperadmin[0], 'admin', lastSuperadmin), false)
-  assert.equal(
-    canChangeUserRole(lastSuperadmin[0], 'superadmin', lastSuperadmin),
-    true,
-  )
-
-  const twoSuperadmins = [
-    user('s1', 'superadmin'),
-    user('s2', 'superadmin'),
-  ]
-  assert.equal(
-    canChangeUserRole(twoSuperadmins[0], 'secretary', twoSuperadmins),
-    true,
-  )
+test('les modifications de rôle exigent une différence stricte de privilèges', () => {
+  const superadmin = user('s1', 'superadmin')
+  const admin = user('a1', 'admin')
+  const secretary = user('u1', 'secretary')
+  assert.equal(canChangeUserRole(superadmin, secretary, 'admin'), true)
+  assert.equal(canChangeUserRole(superadmin, admin, 'secretary'), true)
+  assert.equal(canChangeUserRole(superadmin, superadmin, 'admin'), false)
+  assert.equal(canChangeUserRole(superadmin, user('s2', 'superadmin'), 'admin'), false)
+  assert.equal(canChangeUserRole(superadmin, admin, 'superadmin'), false)
+  assert.equal(canChangeUserRole(admin, secretary, 'admin'), false)
 })
 
-test('canChangeUserRole : un superadmin désactivé ne bloque pas', () => {
-  const target = user('s1', 'superadmin', true)
-  const users = [target, user('s2', 'superadmin')]
-
-  assert.equal(canChangeUserRole(target, 'secretary', users), true)
+test('la réinitialisation respecte la hiérarchie et le statut du compte', () => {
+  const superadmin = user('s1', 'superadmin')
+  const admin = user('a1', 'admin')
+  const secretary = user('u1', 'secretary')
+  assert.equal(canResetUserPassword(admin, secretary), true)
+  assert.equal(canResetUserPassword(superadmin, admin), true)
+  assert.equal(canResetUserPassword(superadmin, secretary), true)
+  assert.equal(canResetUserPassword(admin, admin), false)
+  assert.equal(canResetUserPassword(admin, user('a2', 'admin')), false)
+  assert.equal(canResetUserPassword(superadmin, user('s2', 'superadmin')), false)
+  assert.equal(canResetUserPassword(secretary, admin), false)
+  assert.equal(canResetUserPassword(admin, user('u2', 'secretary', true)), false)
 })
 
 test('canToggleUserDisabled : refuse de désactiver le dernier superadmin actif', () => {

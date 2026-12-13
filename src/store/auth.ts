@@ -23,6 +23,18 @@ export type { UserProfile, UserRole } from '../lib/roles'
 const FALLBACK_EMAIL = 'test@factura-gcfi-telecom.local'
 const FALLBACK_FULL_NAME = 'Utilisateur de test'
 
+// En mode hors ligne, le marqueur Auth persiste après le changement.
+// Chaque réinitialisation reçoit un nouvel identifiant côté serveur.
+function needsPasswordOffline(user: User): boolean {
+  const resetId = user.app_metadata?.factura_password_reset?.id
+  if (!resetId && !user.app_metadata?.requires_initial_password) return false
+  try {
+    return localStorage.getItem(`factura:mot-de-passe-valide:${user.id}`) !== (resetId ?? 'initial')
+  } catch {
+    return true
+  }
+}
+
 function profileFromUser(user: User): UserProfile {
   const fullName =
     (user.user_metadata?.full_name as string | undefined) ||
@@ -35,20 +47,26 @@ function profileFromUser(user: User): UserProfile {
     fullName,
     role: FALLBACK_ROLE,
     disabled: false,
+    mustChangePassword: needsPasswordOffline(user),
   }
 }
 
-function profileFromRow(
-  row: {
-    id?: string
-    email?: string | null
-    full_name?: string | null
-    role?: string | null
-    disabled?: boolean | null
-  } | null,
-  user: User,
-): UserProfile {
+function profileFromRow(row: ProfileRow | null, user: User): UserProfile {
   if (!row) return profileFromUser(user)
+
+  const resetId = user.app_metadata?.factura_password_reset?.id
+  if (resetId || user.app_metadata?.requires_initial_password) {
+    const key = `factura:mot-de-passe-valide:${user.id}`
+    try {
+      if (row.must_change_password === false && !row.disabled) {
+        localStorage.setItem(key, resetId ?? 'initial')
+      } else {
+        localStorage.removeItem(key)
+      }
+    } catch {
+      // Le profil vérifié en ligne reste prioritaire.
+    }
+  }
 
   return {
     id: row.id ?? user.id,
@@ -60,6 +78,7 @@ function profileFromRow(
       FALLBACK_FULL_NAME,
     role: parseRole(row.role),
     disabled: row.disabled === true,
+    mustChangePassword: row.must_change_password === true,
   }
 }
 
@@ -69,6 +88,7 @@ type ProfileRow = {
   full_name?: string | null
   role?: string | null
   disabled?: boolean | null
+  must_change_password?: boolean | null
 }
 
 /**
@@ -80,7 +100,7 @@ type ProfileRow = {
 async function fetchUserProfile(user: User): Promise<ProfileRow | null> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, email, full_name, role, disabled')
+    .select('id, email, full_name, role, disabled, must_change_password')
     .eq('id', user.id)
     .maybeSingle()
 
@@ -90,11 +110,12 @@ async function fetchUserProfile(user: User): Promise<ProfileRow | null> {
   await new Promise((resolve) => setTimeout(resolve, 400))
   const retry = await supabase
     .from('profiles')
-    .select('id, email, full_name, role, disabled')
+    .select('id, email, full_name, role, disabled, must_change_password')
     .eq('id', user.id)
     .maybeSingle()
 
-  if (!retry.error) return (retry.data as ProfileRow | null) ?? null
+  // Une session révoquée reçoit une réponse valide sans profil visible.
+  if (!retry.error) return (retry.data as ProfileRow | null) ?? { disabled: true }
 
   return null
 }
@@ -163,11 +184,12 @@ export const useAuthStore = create<AuthState>((set) => ({
 
     try {
       const row = await fetchUserProfile(session.user)
+      if (useAuthStore.getState().session !== session) return
       const profile = profileFromRow(row, session.user)
 
       if (profile.disabled) {
         try {
-          await supabase.auth.signOut()
+          await supabase.auth.signOut({ scope: 'local' })
         } catch {
           // Le compte doit rester inaccessible même si le réseau échoue.
         }
@@ -182,6 +204,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
       set({ userProfile: profile, profileLoading: false })
     } catch {
+      if (useAuthStore.getState().session !== session) return
       set({
         userProfile: profileFromRow(null, session.user),
         profileLoading: false,

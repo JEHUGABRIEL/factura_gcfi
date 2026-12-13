@@ -1,3 +1,4 @@
+import { generateTemporaryPassword } from '../_shared/temporary-password.ts'
 import { requireSuperadmin } from '../_shared/auth.ts'
 import { errorResponse, HttpError, json, preflight } from '../_shared/http.ts'
 import {
@@ -15,42 +16,6 @@ type UserRole = 'secretary' | 'admin' | 'superadmin'
 
 const ROLES: readonly UserRole[] = ['secretary', 'admin', 'superadmin']
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-
-const UPPERCASE = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
-const LOWERCASE = 'abcdefghijkmnopqrstuvwxyz'
-const DIGITS = '23456789'
-const SYMBOLS = '!@#$%'
-
-function randomIndex(max: number): number {
-  return crypto.getRandomValues(new Uint32Array(1))[0] % max
-}
-
-function randomChar(chars: string): string {
-  return chars[randomIndex(chars.length)]
-}
-
-function generateTemporaryPassword(): string {
-  const all = `${UPPERCASE}${LOWERCASE}${DIGITS}${SYMBOLS}`
-  const chars = [
-    randomChar(UPPERCASE),
-    randomChar(LOWERCASE),
-    randomChar(DIGITS),
-    randomChar(SYMBOLS),
-  ]
-
-  while (chars.length < 16) {
-    chars.push(randomChar(all))
-  }
-
-  for (let index = chars.length - 1; index > 0; index -= 1) {
-    const swapIndex = randomIndex(index + 1)
-    const current = chars[index]
-    chars[index] = chars[swapIndex]
-    chars[swapIndex] = current
-  }
-
-  return chars.join('')
-}
 
 function isUserRole(value: unknown): value is UserRole {
   return typeof value === 'string' && (ROLES as readonly string[]).includes(value)
@@ -86,12 +51,14 @@ Deno.serve(async (req) => {
       throw new HttpError(400, 'Rôle invalide.')
     }
 
+    const mustChangePassword = role === 'secretary' || role === 'admin'
     const temporaryPassword = generateTemporaryPassword()
     const { data, error } = await admin.auth.admin.createUser({
       email,
       password: temporaryPassword,
       email_confirm: true,
       user_metadata: { full_name: fullName },
+      app_metadata: { requires_initial_password: mustChangePassword },
     })
 
     if (error || !data.user) {
@@ -112,6 +79,7 @@ Deno.serve(async (req) => {
         full_name: fullName,
         role,
         disabled: false,
+        must_change_password: mustChangePassword,
       },
       { onConflict: 'id' },
     )
@@ -147,7 +115,9 @@ Deno.serve(async (req) => {
       )
     }
 
-    return json({ email, temporaryPassword }, 201)
+    const response = json({ email, temporaryPassword }, 201)
+    response.headers.set('Cache-Control', 'no-store')
+    return response
   } catch (error) {
     return errorResponse(error)
   }

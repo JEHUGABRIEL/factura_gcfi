@@ -14,7 +14,8 @@ test('bucket company-assets : privé, inaccessible à tout rôle authenticated (
       grant usage on schema auth to authenticated;
       create function auth.uid() returns uuid language sql stable as
         $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
-      create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb);
+      create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb, encrypted_password text, raw_app_meta_data jsonb);
+      create table auth.sessions (id uuid primary key, user_id uuid not null references auth.users(id));
       create schema storage;
       grant usage on schema storage to authenticated, service_role;
       create table storage.buckets (

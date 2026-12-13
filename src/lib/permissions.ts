@@ -102,3 +102,7 @@ export function canManageUsers(role: Role): boolean {
 export function canResetDatabase(role: Role): boolean {
   return role === 'superadmin'
 }
+
+export function canAccessUsers(role: Role): boolean {
+  return isAdmin(role)
+}

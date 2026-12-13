@@ -21,7 +21,7 @@ import HistoryIcon from './HistoryIcon'
 import { db } from '../db/db'
 import { useSyncStatus } from '../hooks/useSyncStatus'
 import {
-  canManageUsers,
+  canAccessUsers,
   canViewActivityLog,
   canViewApprovals,
 } from '../lib/permissions'
@@ -70,7 +70,7 @@ export default function Layout() {
     }
     return true
   })
-  if (canManageUsers(role)) {
+  if (canAccessUsers(role)) {
     navigation.push({ to: '/users', label: 'Utilisateurs', icon: UserCog })
   }
 

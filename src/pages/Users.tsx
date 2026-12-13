@@ -5,11 +5,15 @@ import PageTitle from '../components/PageTitle'
 import { UserCog as TitleIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { KeyRound, UserCheck, UserCog, UserX } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { mfaErrorMessage, normalizeTotpCode, verifiedTotpFactors } from '../lib/mfa'
+import { supabase } from '../lib/supabase'
+import { KeyRound, Mail, UserCheck, UserCog, UserX } from 'lucide-react'
 import CopyIcon from '../components/CopyIcon'
 import { formatDate } from '../lib/format'
 import {
   canChangeUserRole,
+  canResetUserPassword,
   canToggleUserDisabled,
   ROLE_BADGE_CLASS,
   ROLE_LABELS,
@@ -19,6 +23,7 @@ import type { ManagedUser, UserRole } from '../lib/roles'
 import {
   createManagedUser,
   fetchManagedUsers,
+  resetManagedUserPassword,
   sendPasswordReset,
   setManagedUserDisabled,
   updateManagedUserRole,
@@ -43,6 +48,7 @@ type CreateForm = {
 type Credentials = {
   email: string
   temporaryPassword: string
+  reset?: boolean
 }
 
 const emptyCreateForm: CreateForm = {
@@ -51,6 +57,13 @@ const emptyCreateForm: CreateForm = {
   role: 'secretary',
 }
 
+const mfaRequiredMessage = 'Vérifiez votre second facteur pour continuer.'
+let pendingCreate: { userId: string; form: CreateForm } | undefined
+
+useAuthStore.subscribe((state, previous) => {
+  if (state.session?.user.id !== previous.session?.user.id) pendingCreate = undefined
+})
+
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
 }
@@ -58,7 +71,7 @@ function errorMessage(error: unknown, fallback: string): string {
 export default function Users() {
   const { confirm, confirmationModal } = useConfirmation()
   const currentProfile = useAuthStore((state) => state.userProfile)
-  const refreshProfile = useAuthStore((state) => state.refreshProfile)
+  const isSuperadmin = currentProfile?.role === 'superadmin'
   const signOut = useAuthStore((state) => state.signOut)
 
   const [users, setUsers] = useState<ManagedUser[] | null>(null)
@@ -68,10 +81,16 @@ export default function Users() {
   const [search, setSearch] = useState('')
   const [notice, setNotice] = useState<Notice | null>(null)
 
-  const [isCreateOpen, setIsCreateOpen] = useState(false)
-  const [createForm, setCreateForm] = useState<CreateForm>(emptyCreateForm)
+  const [resumedCreate] = useState(() =>
+    pendingCreate?.userId === currentProfile?.id ? pendingCreate : undefined,
+  )
+  const [isCreateOpen, setIsCreateOpen] = useState(Boolean(resumedCreate))
+  const [createForm, setCreateForm] = useState<CreateForm>(resumedCreate?.form ?? emptyCreateForm)
   const [createError, setCreateError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [needsMfa, setNeedsMfa] = useState(false)
+  const [mfaCode, setMfaCode] = useState('')
+  const [needsEnrollment, setNeedsEnrollment] = useState(false)
   const [credentials, setCredentials] = useState<Credentials | null>(null)
 
   const [editingUser, setEditingUser] = useState<ManagedUser | null>(null)
@@ -120,20 +139,56 @@ export default function Users() {
     setRefreshToken((value) => value + 1)
   }
 
+  useEffect(() => {
+    if (resumedCreate && pendingCreate === resumedCreate) pendingCreate = undefined
+  }, [resumedCreate])
+
   function openCreate() {
     setCreateForm(emptyCreateForm)
     setCreateError(null)
+    setNeedsMfa(false)
+    setNeedsEnrollment(false)
+    setMfaCode('')
     setIsCreateOpen(true)
   }
 
   function closeCreate() {
     if (creating) return
+    pendingCreate = undefined
     setIsCreateOpen(false)
     setCreateError(null)
   }
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (creating) return
+    if (needsMfa) {
+      if (mfaCode.length !== 6 || !currentProfile) return
+      setCreating(true)
+      setCreateError(null)
+      try {
+        const { data, error } = await supabase.auth.mfa.listFactors()
+        if (error) throw error
+        const [factor] = verifiedTotpFactors(data?.all)
+        if (!factor) {
+          setNeedsEnrollment(true)
+          return
+        }
+        // Le renouvellement du JWT peut remonter la page protégée.
+        pendingCreate = { userId: currentProfile.id, form: createForm }
+        const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: mfaCode })
+        if (verifyError) throw verifyError
+        setNeedsMfa(false)
+      } catch (error) {
+        pendingCreate = undefined
+        setCreateError(mfaErrorMessage(error))
+      } finally {
+        setMfaCode('')
+        setCreating(false)
+      }
+      return
+    }
+    pendingCreate = undefined
 
     const email = createForm.email.trim()
     const fullName = createForm.fullName.trim()
@@ -163,7 +218,9 @@ export default function Users() {
       })
       refresh()
     } catch (err) {
-      setCreateError(errorMessage(err, 'Création impossible.'))
+      const message = errorMessage(err, 'Création impossible.')
+      setNeedsMfa(message === mfaRequiredMessage)
+      setCreateError(message)
     } finally {
       setCreating(false)
     }
@@ -185,8 +242,8 @@ export default function Users() {
     event.preventDefault()
     if (!editingUser) return
 
-    if (!canChangeUserRole(editingUser, selectedRole, users ?? [])) {
-      setRoleError('Impossible de rétrograder le dernier superadmin actif.')
+    if (!canChangeUserRole(currentProfile, editingUser, selectedRole)) {
+      setRoleError('Vous ne pouvez pas attribuer ce rôle à cet utilisateur.')
       return
     }
 
@@ -194,11 +251,9 @@ export default function Users() {
     setRoleError(null)
     try {
       await updateManagedUserRole(editingUser.id, selectedRole)
-      const isCurrentUser = editingUser.id === currentProfile?.id
       setEditingUser(null)
       setNotice({ type: 'success', message: 'Rôle mis à jour.' })
       refresh()
-      if (isCurrentUser) await refreshProfile()
     } catch (err) {
       setRoleError(errorMessage(err, 'Modification du rôle impossible.'))
     } finally {
@@ -251,6 +306,29 @@ export default function Users() {
     }
   }
 
+  async function handleTemporaryPassword(user: ManagedUser) {
+    if (!canResetUserPassword(currentProfile, user) || busyUserId) return
+    if (!await confirm({
+      title: 'Réinitialiser le mot de passe',
+      message: `Créer un mot de passe temporaire pour ${user.fullName || user.email} ? Ses sessions actuelles seront révoquées.`,
+      confirmLabel: 'Réinitialiser',
+      variant: 'danger',
+    })) return
+
+    setBusyUserId(user.id)
+    try {
+      const reset = await resetManagedUserPassword(user.id)
+      setCredentials({ ...reset, reset: true })
+    } catch (err) {
+      setNotice({
+        type: 'error',
+        message: errorMessage(err, 'Réinitialisation du mot de passe impossible.'),
+      })
+    } finally {
+      setBusyUserId(null)
+    }
+  }
+
   async function handleResetPassword(user: ManagedUser) {
     if (!user.email) {
       setNotice({
@@ -295,9 +373,8 @@ export default function Users() {
   const term = search.trim().toLowerCase()
   const visibleUsers = (users ?? []).filter(
     (user) =>
-      !term ||
-      user.email.toLowerCase().includes(term) ||
-      user.fullName.toLowerCase().includes(term),
+      (isSuperadmin || user.role === 'secretary') &&
+      (!term || user.email.toLowerCase().includes(term) || user.fullName.toLowerCase().includes(term)),
   )
 
   const pagination = usePagination(visibleUsers, search)
@@ -308,16 +385,18 @@ export default function Users() {
         <div>
           <PageTitle icon={TitleIcon}>Utilisateurs</PageTitle>
           <p className="mt-1 text-sm text-gray-500">
-            Gérez les accès, les rôles et les mots de passe de votre équipe.
+            {isSuperadmin
+              ? 'Gérez les accès, les rôles et les mots de passe de votre équipe.'
+              : 'Réinitialisez le mot de passe des secrétaires.'}
           </p>
         </div>
-        <button
+        {isSuperadmin && <button
           type="button"
           onClick={openCreate}
           className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
         >
           Ajouter un utilisateur
-        </button>
+        </button>}
       </div>
 
       <input
@@ -376,9 +455,12 @@ export default function Users() {
             {!loading && !loadError && visibleUsers.length === 0 && (
               <tr role="row">
                 <td role="cell" colSpan={6} className="px-4 py-6 text-center text-gray-500">
-                  {users && users.length > 0
-                    ? 'Aucun utilisateur ne correspond à la recherche.'
-                    : 'Aucun utilisateur pour le moment.'}
+                  {term ? 'Aucun utilisateur ne correspond à la recherche.' : (
+                    <>
+                      Aucun autre compte visible. Vérifiez votre double authentification dans{' '}
+                      <Link className="font-semibold text-brand-red underline" to="/security">Sécurité</Link>.
+                    </>
+                  )}
                 </td>
               </tr>
             )}
@@ -415,7 +497,7 @@ export default function Users() {
                 </td>
                 <td role="cell" data-label="Actions" className="whitespace-nowrap px-4 py-3">
                   <div className="flex flex-wrap justify-end gap-2">
-                    <button
+                    {canChangeUserRole(currentProfile, user, user.role) && <button
                       type="button"
                       onClick={() => openRole(user)}
                       aria-label={`Modifier le rôle de ${user.fullName}`}
@@ -423,8 +505,8 @@ export default function Users() {
                       className="inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
                     >
                       <UserCog aria-hidden="true" className="h-4 w-4" />
-                    </button>
-                    <button
+                    </button>}
+                    {isSuperadmin && <button
                       type="button"
                       onClick={() => void handleToggleDisabled(user)}
                       disabled={busyUserId === user.id}
@@ -439,17 +521,27 @@ export default function Users() {
                       ) : (
                         <UserX aria-hidden="true" className="h-4 w-4" />
                       )}
-                    </button>
-                    <button
+                    </button>}
+                    {canResetUserPassword(currentProfile, user) && <button
                       type="button"
-                      onClick={() => void handleResetPassword(user)}
-                      disabled={busyUserId === user.id}
-                      aria-label={`Réinitialiser le mot de passe de ${user.fullName}`}
+                      onClick={() => void handleTemporaryPassword(user)}
+                      disabled={busyUserId !== null}
+                      aria-label={`Réinitialiser le mot de passe de ${user.fullName || user.email}`}
                       title="Réinitialiser le mot de passe"
                       className="inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black disabled:opacity-50"
                     >
                       <KeyRound aria-hidden="true" className="h-4 w-4" />
-                    </button>
+                    </button>}
+                    {isSuperadmin && <button
+                      type="button"
+                      onClick={() => void handleResetPassword(user)}
+                      disabled={busyUserId === user.id}
+                      aria-label={`Envoyer un lien de réinitialisation à ${user.fullName || user.email}`}
+                      title="Envoyer un lien de réinitialisation"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black disabled:opacity-50"
+                    >
+                      <Mail aria-hidden="true" className="h-4 w-4" />
+                    </button>}
                   </div>
                 </td>
               </tr>
@@ -541,6 +633,19 @@ export default function Users() {
             {createError && (
               <p className="mt-4 text-sm text-brand-red">{createError}</p>
             )}
+            {needsMfa && (
+              <div className="mt-4">
+                {needsEnrollment ? (
+                  <Link to="/security" className="text-sm text-brand-red underline">Configurer le MFA dans Sécurité</Link>
+                ) : (
+                  <label className="block text-sm font-medium">
+                    Code MFA à six chiffres
+                    <input className={fieldClass} inputMode="numeric" autoComplete="one-time-code"
+                      value={mfaCode} onChange={event => setMfaCode(normalizeTotpCode(event.target.value))} />
+                  </label>
+                )}
+              </div>
+            )}
 
             <div className="mt-6 flex justify-end gap-3">
               <button
@@ -553,10 +658,10 @@ export default function Users() {
               </button>
               <button
                 type="submit"
-                disabled={creating}
+                disabled={creating || (needsMfa && (needsEnrollment || mfaCode.length !== 6))}
                 className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
               >
-                {creating ? 'Création…' : 'Créer le compte'}
+                {creating ? 'Traitement…' : needsMfa ? 'Vérifier le code' : 'Créer le compte'}
               </button>
             </div>
           </form>
@@ -595,17 +700,12 @@ export default function Users() {
               }
               className={fieldClass}
             >
-              {ROLE_OPTIONS.map((option) => (
+              {ROLE_OPTIONS.filter((option) => option.value !== 'superadmin').map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
               ))}
             </select>
-
-            <p className="mt-3 text-xs text-gray-500">
-              Le dernier superadmin actif ne peut être ni rétrogradé ni
-              désactivé.
-            </p>
 
             {roleError && (
               <p className="mt-4 text-sm text-brand-red">{roleError}</p>
@@ -644,7 +744,7 @@ export default function Users() {
               id="credentials-title"
               className="text-lg font-bold text-brand-black"
             >
-              Compte créé
+              {credentials.reset ? 'Mot de passe réinitialisé' : 'Compte créé'}
             </h2>
             <p className="mt-1 text-sm text-gray-500">
               Transmettez ces identifiants à l&apos;utilisateur par un canal

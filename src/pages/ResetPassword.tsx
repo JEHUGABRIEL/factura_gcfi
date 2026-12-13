@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuthStore } from '../store/auth'
 
-export default function ResetPassword() {
+export default function ResetPassword({ initial = false }: { initial?: boolean }) {
   const session = useAuthStore((state) => state.session)
   const navigate = useNavigate()
 
@@ -33,6 +33,7 @@ export default function ResetPassword() {
         password,
       })
       if (updateError) throw updateError
+      if (initial) await useAuthStore.getState().refreshProfile()
       navigate('/', { replace: true })
     } catch (err) {
       setError(
@@ -82,7 +83,7 @@ export default function ResetPassword() {
       >
         <div className="mb-7 border-b border-gray-200 pb-5"><AppBrand /></div>
         <h1 className="mb-2 text-2xl font-bold tracking-tight text-brand-black">
-          Nouveau mot de passe
+          {initial ? 'Changer le mot de passe temporaire' : 'Nouveau mot de passe'}
         </h1>
         <p className="mb-6 text-sm text-gray-600">
           Choisissez un mot de passe d&apos;au moins 8 caractères.

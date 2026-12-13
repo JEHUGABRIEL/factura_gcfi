@@ -95,12 +95,21 @@ async function requireAccess(
 
   const { data: profile, error: profileError } = await admin
     .from('profiles')
-    .select('role, disabled, full_name, email')
+    .select('role, disabled, full_name, email, must_change_password, password_was_reset')
     .eq('id', user.id)
     .maybeSingle()
 
   if (profileError) {
     throw new HttpError(500, 'Impossible de vérifier le profil.')
+  }
+
+  if (profile?.password_was_reset) {
+    const { data: valid, error } = await caller.rpc('has_current_profile_session')
+    if (error || valid !== true) throw new HttpError(401, 'Session révoquée. Reconnectez-vous.')
+  }
+
+  if (profile?.must_change_password) {
+    throw new HttpError(403, 'Changez votre mot de passe temporaire pour continuer.')
   }
 
   const callerProfile: CallerProfile = {
@@ -163,7 +172,7 @@ async function requireAccess(
   return { user, caller, admin, profile: callerProfile }
 }
 
-export function requireSuperadmin(req: Request): Promise<AdminContext> {
+export function requireSuperadmin(req: Request): Promise<StaffContext> {
   return requireAccess(req, 'superadmin', 'Accès réservé aux superadmins.')
 }
 

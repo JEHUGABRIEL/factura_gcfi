@@ -19,6 +19,7 @@ type Enrollment = {
   factorId: string
   qrCode: string
   secret: string
+  uri: string
 }
 
 async function loadTotpFactors(): Promise<Factor[]> {
@@ -44,6 +45,11 @@ export default function Security() {
   const [busy, setBusy] = useState(false)
 
   const activeFactors = factors.filter((factor) => factor.status === 'verified')
+  const pendingFactor = activeFactors.length === 0
+    ? factors.filter(factor => factor.status === 'unverified')
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))[0]
+    : undefined
+  const enrollmentId = enrollment?.factorId ?? pendingFactor?.id
 
   async function refreshFactors() {
     const next = await loadTotpFactors()
@@ -92,6 +98,7 @@ export default function Security() {
         factorId: data.id,
         qrCode: data.totp.qr_code,
         secret: data.totp.secret,
+        uri: data.totp.uri,
       })
       await refreshFactors()
     } catch (err) {
@@ -103,7 +110,7 @@ export default function Security() {
 
   async function verifyEnrollment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!enrollment) return
+    if (!enrollmentId) return
     if (code.length !== MFA_CODE_LENGTH) {
       showToast({ type: 'error', message: 'Saisissez le code à six chiffres.' })
       return
@@ -115,7 +122,7 @@ export default function Security() {
     try {
       const { error: verifyError } =
         await supabase.auth.mfa.challengeAndVerify({
-          factorId: enrollment.factorId,
+          factorId: enrollmentId,
           code,
         })
       if (verifyError) throw verifyError
@@ -135,12 +142,13 @@ export default function Security() {
   }
 
   async function cancelEnrollment() {
-    if (!enrollment) return
+    if (!enrollmentId) return
 
     setBusy(true)
 
     try {
-      await supabase.auth.mfa.unenroll({ factorId: enrollment.factorId })
+      const { error } = await supabase.auth.mfa.unenroll({ factorId: enrollmentId })
+      if (error) throw error
       setEnrollment(null)
       setCode('')
       await refreshFactors()
@@ -251,7 +259,7 @@ export default function Security() {
           </ul>
         )}
 
-        {!loading && activeFactors.length === 0 && !enrollment && (
+        {!loading && activeFactors.length === 0 && !enrollmentId && (
           <button
             type="button"
             onClick={() => void startEnrollment()}
@@ -262,27 +270,48 @@ export default function Security() {
           </button>
         )}
 
-        {enrollment && (
+        {enrollmentId && (
           <div className="mt-6 rounded border border-gray-200 p-4">
             <p className="text-sm font-semibold text-brand-black">
-              Scannez ce QR code avec votre application
-              d&apos;authentification.
+              {enrollment
+                ? 'Scannez ce QR code avec votre application d’authentification.'
+                : 'Configuration en attente. Saisissez le code de l’entrée Factura déjà ajoutée.'}
             </p>
             <div className="mt-4 flex flex-wrap items-start gap-6">
-              <img
+              {enrollment && <img
                 src={enrollment.qrCode}
                 width={192}
                 height={192}
                 alt="QR code de configuration TOTP"
                 className="rounded border border-gray-200 bg-white p-2"
-              />
+              />}
               <div className="min-w-0 flex-1">
+                {enrollment && <>
                 <p className="text-sm text-gray-600">
                   Impossible de scanner ? Saisissez cette clé :
                 </p>
                 <code className="mt-1 block break-all rounded bg-gray-100 px-2 py-1 text-sm text-brand-black">
                   {enrollment.secret}
                 </code>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button type="button" className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(enrollment.secret)
+                        showToast({ type: 'success', message: 'Clé copiée. Collez-la dans votre application d’authentification.' })
+                      } catch {
+                        showToast({ type: 'error', message: 'Copie indisponible. Sélectionnez la clé pour la copier.' })
+                      }
+                    }}>
+                    Copier la clé
+                  </button>
+                  {enrollment.uri?.startsWith('otpauth://totp/') && (
+                    <a href={enrollment.uri} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm">
+                      Ouvrir dans l’application d’authentification
+                    </a>
+                  )}
+                </div>
+                </>}
 
                 <form onSubmit={verifyEnrollment} className="mt-4">
                   <label
