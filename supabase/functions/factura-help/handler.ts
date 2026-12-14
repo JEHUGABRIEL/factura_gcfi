@@ -27,15 +27,24 @@ async function explainTopic(topic: HelpTopic): Promise<string> {
       signal: AbortSignal.timeout(10000),
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { maxOutputTokens: 512 },
+        generationConfig: {
+          maxOutputTokens: 512,
+          responseMimeType: 'text/plain',
+          thinkingConfig: { thinkingLevel: 'MINIMAL' },
+        },
       }),
     })
     if (response.ok) {
       const result = await response.json()
       const candidate = result.candidates?.[0]
-      const text = candidate?.content?.parts?.find(
-        (part: { text?: string; thought?: boolean }) => !part.thought && typeof part.text === 'string',
-      )?.text?.trim()
+      const parts = candidate?.content?.parts
+      const text = Array.isArray(parts)
+        ? parts
+          .filter(part => !part?.thought && typeof part?.text === 'string')
+          .map(part => part.text)
+          .join('')
+          .trim()
+        : ''
       if (candidate?.finishReason === 'STOP' && text && text.length <= 1500) return text
     }
   } catch {

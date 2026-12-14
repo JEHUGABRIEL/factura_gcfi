@@ -57,7 +57,7 @@ function LocalWorkspace({ userId }: { userId: string }) {
   }, [access])
 
   if (access === 'loading') return <Loading />
-  if (access === 'allowed') return <Layout />
+  if (access === 'allowed') return <Layout userId={userId} />
   return (
     <main className="ui-auth-screen">
       <section className="ui-auth-card space-y-4">

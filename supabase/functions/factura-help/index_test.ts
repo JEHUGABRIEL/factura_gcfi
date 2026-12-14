@@ -19,10 +19,21 @@ Deno.test('aide : authentification, sujet fermé et contenu transmis à Gemini',
     if (url.hostname === 'generativelanguage.googleapis.com') {
       assert.equal(req.headers.get('x-goog-api-key'), 'gemini-test')
       assert.equal(req.headers.get('authorization'), null)
-      prompts.push(await req.text())
+      const payload = await req.json()
+      assert.deepEqual(payload.generationConfig, {
+        maxOutputTokens: 512,
+        responseMimeType: 'text/plain',
+        thinkingConfig: { thinkingLevel: 'MINIMAL' },
+      })
+      prompts.push(JSON.stringify(payload.contents))
       if (unavailable) return new Response(null, { status: 429 })
       return Response.json({
-        candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'Ouvrez le brouillon.' }] } }],
+        candidates: [{
+          finishReason: 'STOP',
+          content: {
+            parts: [{ text: 'Réflexion interne', thought: true }, { text: 'Ouvrez ' }, { text: 'le brouillon.' }],
+          },
+        }],
       })
     }
     assert.equal(url.hostname, 'recette.invalid')

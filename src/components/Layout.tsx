@@ -56,10 +56,24 @@ const baseNavigation: {
   },
 ]
 
-export default function Layout() {
+type Panel = 'help' | 'reminders'
+const helpAvailable = import.meta.env.PROD || !isProductionSupabaseUrl(import.meta.env.VITE_SUPABASE_URL)
+
+export default function Layout({ userId }: { userId: string }) {
   const signOut = useAuthStore((state) => state.signOut)
   const userProfile = useAuthStore((state) => state.userProfile)
-  const drawer = useRef<HTMLDialogElement>(null)
+  const reminderDialog = useRef<HTMLDialogElement>(null)
+  const helpDialog = useRef<HTMLDialogElement>(null)
+  const panelStorageKey = `factura:open-panel:${userId}`
+  const [openPanel, setOpenPanel] = useState<Panel | null>(() => {
+    try {
+      const saved = sessionStorage.getItem(panelStorageKey)
+      if (saved === 'reminders' || (saved === 'help' && helpAvailable)) return saved
+    } catch {
+      // Le panneau reste utilisable lorsque le navigateur bloque le stockage.
+    }
+    return null
+  })
   const { items, markRead } = useReminders()
   const unread = items.filter(r => r.offset <= 2 && !r.read)
   const online = useSyncStatus()
@@ -115,6 +129,28 @@ export default function Layout() {
 
   useEffect(() => subscribeToToasts(setToast), [])
 
+  useEffect(() => {
+    const active = openPanel === 'help' ? helpDialog.current
+      : openPanel === 'reminders' ? reminderDialog.current : null
+    for (const dialog of [helpDialog.current, reminderDialog.current]) {
+      if (dialog && dialog !== active && dialog.open) dialog.close()
+    }
+    if (active && !active.open) active.showModal()
+  }, [openPanel])
+
+  function selectPanel(panel: Panel | null) {
+    setOpenPanel(panel)
+    try {
+      if (panel) sessionStorage.setItem(panelStorageKey, panel)
+      else sessionStorage.removeItem(panelStorageKey)
+    } catch {
+      // L’état courant est déjà conservé en mémoire.
+    }
+  }
+
+  function closePanel() {
+    selectPanel(null)
+  }
 
   async function handleSync() {
     setIsSyncing(true)
@@ -234,9 +270,6 @@ export default function Layout() {
               {item.label}
             </NavLink>
           ))}
-          {(import.meta.env.PROD || !isProductionSupabaseUrl(import.meta.env.VITE_SUPABASE_URL)) && (
-            <FacturaHelp key={location.pathname} role={role} closeMenu={() => setOpenPath(null)} />
-          )}
         </nav>
 
         <div className="mt-auto border-t border-stone-200 p-3">
@@ -254,7 +287,7 @@ export default function Layout() {
                 >
                   {ROLE_LABELS[userProfile.role]}
                 </span>
-                <button aria-label={`Rappels, ${unread.length} non lus`} aria-haspopup="dialog" title="Rappels" onClick={() => drawer.current?.showModal()} className="relative grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-stone-100 hover:bg-stone-200">
+                <button aria-label={`Rappels, ${unread.length} non lus`} aria-haspopup="dialog" title="Rappels" onClick={() => selectPanel('reminders')} className="relative grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-stone-100 hover:bg-stone-200">
                   <Bell size={17} aria-hidden="true" />
                   {unread.length > 0 && <span className="absolute -right-1.5 -top-1.5 rounded-full bg-brand-red px-1 text-[10px] font-bold leading-4">{unread.length > 99 ? '99+' : unread.length}</span>}
                 </button>
@@ -301,19 +334,33 @@ export default function Layout() {
       </aside>
 
       <main className="min-w-0 flex-1 overflow-auto bg-[#f1efeb] p-4 pt-20 sm:p-6 sm:pt-20 lg:p-8">
-        <dialog ref={drawer} aria-labelledby="reminder-heading" className="fixed inset-y-0 left-auto right-0 m-0 ml-auto h-full max-h-full w-full max-w-md border-0 bg-white p-0 shadow-2xl backdrop:bg-black/40">
+        <dialog
+          ref={reminderDialog}
+          aria-labelledby="reminder-heading"
+          onCancel={event => { event.preventDefault(); closePanel() }}
+          className="fixed inset-y-0 left-auto right-0 m-0 ml-auto h-full max-h-full w-full max-w-md border-0 bg-white p-0 shadow-2xl backdrop:bg-black/40"
+        >
           <div className="flex h-full flex-col">
             <header className="flex items-center gap-3 border-b border-gray-200 p-5">
               <span className="rounded-xl bg-red-50 p-2.5 text-brand-red"><Bell size={20} /></span>
               <h2 id="reminder-heading" className="flex-1 text-lg font-bold">Rappels non lus <span className="text-sm font-medium text-gray-500">({unread.length})</span></h2>
-              <button title="Fermer" aria-label="Fermer" className="rounded-lg p-2 text-gray-600 hover:bg-gray-100" onClick={() => drawer.current?.close()}><X size={18} /></button>
+              <button type="button" title="Fermer" aria-label="Fermer" className="rounded-lg p-2 text-gray-600 hover:bg-gray-100" onClick={closePanel}><X size={18} /></button>
             </header>
-            <div className="flex-1 overflow-y-auto"><ReminderList rows={unread} markRead={markRead} close={() => drawer.current?.close()} /></div>
-            <footer className="border-t border-gray-200 p-5"><Link to="/reminders" className="block rounded-lg bg-brand-black px-4 py-3 text-center text-sm font-semibold text-white hover:bg-gray-800" onClick={() => { drawer.current?.close(); setOpenPath(null) }}>Tous les rappels</Link></footer>
+            <div className="flex-1 overflow-y-auto"><ReminderList rows={unread} markRead={markRead} close={closePanel} /></div>
+            <footer className="border-t border-gray-200 p-5"><Link to="/reminders" className="block rounded-lg bg-brand-black px-4 py-3 text-center text-sm font-semibold text-white hover:bg-gray-800" onClick={() => { closePanel(); setOpenPath(null) }}>Tous les rappels</Link></footer>
           </div>
         </dialog>
         <div className="mx-auto w-full max-w-[1440px] [overflow-wrap:anywhere]"><Outlet /></div>
       </main>
+
+      {helpAvailable && (
+        <FacturaHelp
+          role={role}
+          dialogRef={helpDialog}
+          onOpen={() => selectPanel('help')}
+          onClose={closePanel}
+        />
+      )}
 
       {toast && (
         <div
@@ -352,6 +399,7 @@ export default function Layout() {
                 type="button"
                 onClick={() => {
                   setShowLogoutConfirm(false)
+                  closePanel()
                   void signOut()
                 }}
                 className="rounded-lg bg-brand-red px-4 py-2 text-sm font-medium text-white hover:bg-red-700"
