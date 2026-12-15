@@ -88,7 +88,8 @@ export type ExpectedField = { section: string; label: string; value: string }
 
 /** Chaque fragment doit apparaître dans le texte extrait du PDF. */
 export function expectedFields(): ExpectedField[] {
-  const shortDate = controlInvoice.date.split('-').reverse().join('/')
+  const date = controlInvoice.date.split('-').reverse().join('/')
+  const shortDate = date.replace(/\/\d{2}(\d{2})$/, '/$1')
 
   return [
     { section: 'En-tête', label: 'Nom de l’entreprise', value: company.name },
@@ -97,8 +98,8 @@ export function expectedFields(): ExpectedField[] {
 
     { section: 'Références', label: 'Libellé Réf.', value: 'Réf. :' },
     { section: 'Références', label: 'Réf.', value: controlInvoice.reference ?? '' },
-    { section: 'Références', label: 'Date', value: shortDate },
-    { section: 'Références', label: 'Client', value: clientName(controlInvoice) },
+    { section: 'Références', label: 'Date', value: `Date : ${shortDate}` },
+    { section: 'Références', label: 'Client', value: `Client : ${clientName(controlInvoice)}` },
     { section: 'Références', label: 'Libellé Objet', value: 'Objet:' },
     { section: 'Références', label: 'Objet', value: controlInvoice.objectLabel ?? '' },
 
@@ -180,7 +181,7 @@ export function expectedFields(): ExpectedField[] {
     {
       section: 'Signatures',
       label: 'Lieu et date',
-      value: `Fait à Bangui, le ${shortDate}`,
+      value: `Fait à Bangui, le ${date}`,
     },
     { section: 'Signatures', label: 'Fonction', value: 'Directeur Général' },
     { section: 'Signatures', label: 'Nom du directeur', value: company.directorName },
