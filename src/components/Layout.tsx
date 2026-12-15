@@ -215,11 +215,11 @@ export default function Layout({ userId }: { userId: string }) {
 
       <aside
         id="app-sidebar"
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col overflow-y-auto border-r border-stone-200 bg-[#fffefc] text-stone-800 transition-transform duration-200 lg:static lg:z-auto lg:my-3 lg:ml-3 lg:w-[244px] lg:rounded-[22px] lg:border lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex min-h-0 w-64 shrink-0 flex-col overflow-hidden border-r border-stone-200 bg-[#fffefc] text-stone-800 transition-transform duration-200 lg:static lg:z-auto lg:my-3 lg:ml-3 lg:w-[244px] lg:rounded-[22px] lg:border lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between gap-2 px-4 py-5">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-stone-200 px-4 py-3 lg:py-4">
           <Link to="/" onClick={() => setOpenPath(null)} aria-label="Factura GCFI Telecom — Tableau de bord" className="flex shrink-0 items-center gap-2.5">
             <AppBrand />
           </Link>
@@ -249,9 +249,9 @@ export default function Layout({ userId }: { userId: string }) {
               <X aria-hidden="true" className="h-5 w-5" />
             </button>
           </div>
-        </div>
+        </header>
 
-        <nav className="flex flex-col gap-1 px-3 pb-5">
+        <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-3">
           {navigation.map((item) => (
             <NavLink
               key={item.to}
@@ -259,7 +259,7 @@ export default function Layout({ userId }: { userId: string }) {
               end={item.end}
               onClick={() => setOpenPath(null)}
               className={({ isActive }) =>
-                `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                `flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                   isActive
                     ? 'bg-[#e8efe9] text-[#234536]'
                     : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
@@ -272,65 +272,68 @@ export default function Layout({ userId }: { userId: string }) {
           ))}
         </nav>
 
-        <div className="mt-auto border-t border-stone-200 p-3">
-          {userProfile && (
-            <div className="mb-3 px-1">
-              <p className="truncate text-sm font-medium text-stone-900">
-                {userProfile.fullName}
-              </p>
-              <div className="mt-1 flex items-center gap-2">
-                <p className="min-w-0 flex-1 truncate text-xs text-stone-600">
-                  {userProfile.email}
+        <footer className="flex max-h-[55dvh] shrink-0 flex-col border-t border-stone-200">
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-2 pt-3">
+            {userProfile && (
+              <div className="mb-3 px-1">
+                <p className="truncate text-sm font-medium text-stone-900">
+                  {userProfile.fullName}
                 </p>
-                <span
-                  className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${ROLE_BADGE_CLASS[userProfile.role]}`}
-                >
-                  {ROLE_LABELS[userProfile.role]}
-                </span>
-                <button aria-label={`Rappels, ${unread.length} non lus`} aria-haspopup="dialog" title="Rappels" onClick={() => selectPanel('reminders')} className="relative grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-stone-100 hover:bg-stone-200">
-                  <Bell size={17} aria-hidden="true" />
-                  {unread.length > 0 && <span className="absolute -right-1.5 -top-1.5 rounded-full bg-brand-red px-1 text-[10px] font-bold leading-4">{unread.length > 99 ? '99+' : unread.length}</span>}
-                </button>
+                <div className="mt-1 flex items-center gap-2">
+                  <p className="min-w-0 flex-1 truncate text-xs text-stone-600">
+                    {userProfile.email}
+                  </p>
+                  <span
+                    className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${ROLE_BADGE_CLASS[userProfile.role]}`}
+                  >
+                    {ROLE_LABELS[userProfile.role]}
+                  </span>
+                  <button aria-label={`Rappels, ${unread.length} non lus`} aria-haspopup="dialog" title="Rappels" onClick={() => selectPanel('reminders')} className="relative grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-stone-100 hover:bg-stone-200">
+                    <Bell size={17} aria-hidden="true" />
+                    {unread.length > 0 && <span className="absolute -right-1.5 -top-1.5 rounded-full bg-brand-red px-1 text-[10px] font-bold leading-4">{unread.length > 99 ? '99+' : unread.length}</span>}
+                  </button>
+                </div>
+                {role && <PushSettings key={userProfile.id} userId={userProfile.id} />}
               </div>
-              {role && <PushSettings key={userProfile.id} userId={userProfile.id} />}
+            )}
+
+            <div className="mb-3 flex items-center gap-2 px-1 text-xs font-medium">
+              <span
+                aria-hidden="true"
+                className={`h-2.5 w-2.5 rounded-full ${
+                  online ? 'bg-green-500' : 'bg-amber-500'
+                }`}
+              />
+              <span className="text-stone-800">
+                {online ? 'En ligne' : 'Hors ligne'}
+              </span>
             </div>
-          )}
 
-          <div className="mb-3 flex items-center gap-2 px-1 text-xs font-medium">
-            <span
-              aria-hidden="true"
-              className={`h-2.5 w-2.5 rounded-full ${
-                online ? 'bg-green-500' : 'bg-amber-500'
-              }`}
-            />
-            <span className="text-stone-800">
-              {online ? 'En ligne' : 'Hors ligne'}
-            </span>
+            {(pendingCount ?? 0) > 0 && (
+              <p className="mb-3 px-1 text-xs text-amber-800">
+                {pendingCount} en attente de synchronisation
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={() => void handleSync()}
+              disabled={!online || isSyncing}
+              className="w-full rounded border border-stone-300 px-3 py-2 text-sm font-medium text-stone-800 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isSyncing ? 'Synchronisation…' : 'Synchroniser maintenant'}
+            </button>
           </div>
-
-          {(pendingCount ?? 0) > 0 && (
-            <p className="mb-3 px-1 text-xs text-amber-800">
-              {pendingCount} en attente de synchronisation
-            </p>
-          )}
-
-          <button
-            type="button"
-            onClick={() => void handleSync()}
-            disabled={!online || isSyncing}
-            className="mb-2 w-full rounded border border-stone-300 px-3 py-2 text-sm font-medium text-stone-800 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isSyncing ? 'Synchronisation…' : 'Synchroniser maintenant'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowLogoutConfirm(true)}
-            className="w-full rounded px-3 py-2 text-left text-sm font-medium text-stone-800 hover:bg-red-50 hover:text-brand-red"
-          >
-            Déconnexion
-          </button>
-        </div>
+          <div className="shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <button
+              type="button"
+              onClick={() => setShowLogoutConfirm(true)}
+              className="w-full rounded-lg bg-brand-red px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-800"
+            >
+              Déconnexion
+            </button>
+          </div>
+        </footer>
       </aside>
 
       <main className="min-w-0 flex-1 overflow-auto bg-[#f1efeb] p-4 pt-20 sm:p-6 sm:pt-20 lg:p-8">

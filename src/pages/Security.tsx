@@ -4,6 +4,7 @@ import PageTitle from '../components/PageTitle'
 import { ShieldCheck as TitleIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { isAuthApiError } from '@supabase/supabase-js'
 import type { Factor } from '@supabase/supabase-js'
 import { formatDate } from '../lib/format'
 import {
@@ -40,6 +41,7 @@ export default function Security() {
   const [factors, setFactors] = useState<Factor[]>([])
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null)
   const [code, setCode] = useState('')
+  const [verificationError, setVerificationError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -79,6 +81,7 @@ export default function Security() {
   async function startEnrollment() {
     setBusy(true)
     setNotice(null)
+    setVerificationError(null)
 
     try {
       const pending = factors.filter((factor) => factor.status === 'unverified')
@@ -118,6 +121,7 @@ export default function Security() {
 
     setBusy(true)
     setNotice(null)
+    setVerificationError(null)
 
     try {
       const { error: verifyError } =
@@ -134,7 +138,11 @@ export default function Security() {
       )
       await refreshFactors()
     } catch (err) {
-      showToast({ type: 'error', message: mfaErrorMessage(err) })
+      setVerificationError(
+        isAuthApiError(err) && err.code === 'mfa_verification_failed'
+          ? 'Code incorrect. Dans Google Authenticator, sélectionnez l’entrée ajoutée avec la clé de cette configuration et vérifiez qu’elle est basée sur l’heure. Saisissez les six chiffres dès qu’ils changent.'
+          : mfaErrorMessage(err),
+      )
       setCode('')
     } finally {
       setBusy(false)
@@ -151,6 +159,7 @@ export default function Security() {
       if (error) throw error
       setEnrollment(null)
       setCode('')
+      setVerificationError(null)
       await refreshFactors()
     } catch (err) {
       showToast({ type: 'error', message: setupErrorMessage(err) })
@@ -277,21 +286,24 @@ export default function Security() {
                 ? 'Scannez ce QR code avec votre application d’authentification.'
                 : 'Configuration en attente. Saisissez le code de l’entrée Factura déjà ajoutée.'}
             </p>
-            <div className="mt-4 flex flex-wrap items-start gap-6">
+            <div className="mt-4 flex flex-col items-start gap-4 md:flex-row md:gap-6">
               {enrollment && <img
                 src={enrollment.qrCode}
                 width={192}
                 height={192}
                 alt="QR code de configuration TOTP"
-                className="rounded border border-gray-200 bg-white p-2"
+                className="h-auto max-w-full shrink-0 rounded border border-gray-200 bg-white p-2"
               />}
-              <div className="min-w-0 flex-1">
+              <div className="w-full min-w-0 md:flex-1">
                 {enrollment && <>
-                <p className="text-sm text-gray-600">
-                  Impossible de scanner ? Saisissez cette clé :
+                <p className="text-sm font-semibold text-brand-black">Configurer sans scanner</p>
+                <p className="mt-1 text-sm text-gray-600">
+                  Dans Google Authenticator, appuyez sur <strong>+</strong>, choisissez
+                  <strong> Saisir une clé de configuration</strong> et sélectionnez le type
+                  <strong> Basée sur l’heure</strong>. Recopiez les groupes ci-dessous sans espaces.
                 </p>
-                <code className="mt-1 block break-all rounded bg-gray-100 px-2 py-1 text-sm text-brand-black">
-                  {enrollment.secret}
+                <code className="mt-2 block rounded bg-gray-100 px-3 py-2 text-base font-semibold tracking-wider text-brand-black">
+                  {enrollment.secret.match(/.{1,4}/g)?.join(' ')}
                 </code>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button type="button" className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
@@ -320,18 +332,26 @@ export default function Security() {
                   >
                     Code à six chiffres
                   </label>
+                  <p id="enrollment-code-hint" className="mb-2 text-sm text-gray-600">
+                    Saisissez les six chiffres affichés sur le téléphone pour cette nouvelle entrée.
+                  </p>
                   <input
                     id="enrollment-code"
+                    aria-describedby="enrollment-code-hint"
+                    aria-invalid={Boolean(verificationError)}
                     type="text"
                     inputMode="numeric"
                     autoComplete="one-time-code"
-                    maxLength={MFA_CODE_LENGTH}
                     value={code}
-                    onChange={(event) =>
+                    onChange={(event) => {
                       setCode(normalizeTotpCode(event.target.value))
-                    }
-                    className="w-full max-w-40 rounded-lg border border-gray-300 px-3 py-2 text-center text-lg tracking-[0.3em] text-brand-black outline-none focus:border-brand-red"
+                      setVerificationError(null)
+                    }}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-center text-lg tracking-[0.3em] text-brand-black outline-none focus:border-brand-red sm:max-w-48"
                   />
+                  {verificationError && (
+                    <p role="alert" className="mt-2 text-sm text-brand-red">{verificationError}</p>
+                  )}
                   <div className="mt-4 flex flex-wrap gap-3">
                     <button
                       type="submit"
