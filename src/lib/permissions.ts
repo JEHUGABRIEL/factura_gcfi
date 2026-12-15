@@ -31,12 +31,10 @@ export function canChangeStatus(invoice: InvoiceStatus, role: Role): boolean {
 }
 
 /**
- * Soumission au circuit de validation (ticket 73) : depuis un brouillon
- * uniquement, par la secrétaire comme par un administrateur. Après un rejet,
- * un administrateur repasse d'abord la facture en brouillon pour correction.
+ * La soumission pour envoi se fait depuis un document terminé.
  */
 export function canSubmitForApproval(invoice: InvoiceStatus, role: Role): boolean {
-  if (invoice.status !== 'draft') return false
+  if (invoice.status !== 'ready') return false
   return isAdmin(role) || role === 'secretary'
 }
 

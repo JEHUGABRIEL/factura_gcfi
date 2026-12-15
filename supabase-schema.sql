@@ -66,6 +66,7 @@ create table if not exists public.invoices (
   constraint invoices_status_check check (
     status in (
       'draft',
+      'ready',
       'pending_approval',
       'approved',
       'rejected',
@@ -242,6 +243,7 @@ set status = 'draft'
 where status is null
    or status not in (
      'draft',
+     'ready',
      'pending_approval',
      'approved',
      'rejected',
@@ -255,6 +257,7 @@ alter table public.invoices
   add constraint invoices_status_check check (
     status in (
       'draft',
+      'ready',
       'pending_approval',
       'approved',
       'rejected',
@@ -679,9 +682,9 @@ create policy "invoices_insert_active" on public.invoices
   with check (
     public.is_active_staff()
     -- Ticket 73.G : un compte non administrateur ne peut créer qu'un
-    -- brouillon ou une soumission, jamais une facture déjà approuvée ou
+    -- brouillon, un document prêt à imprimer ou une soumission, jamais une facture déjà approuvée ou
     -- envoyée par un insert direct (contournement de l'UI).
-    and (public.is_admin() or status in ('draft', 'pending_approval'))
+    and (public.is_admin() or status in ('draft', 'ready', 'pending_approval'))
   );
 
 create policy "invoices_update_by_role" on public.invoices
@@ -691,7 +694,7 @@ create policy "invoices_update_by_role" on public.invoices
     public.is_admin()
     or (
       public.is_active_staff()
-      and status = 'draft'
+      and status in ('draft', 'ready')
       and deleted_at is null
     )
   )
@@ -701,9 +704,9 @@ create policy "invoices_update_by_role" on public.invoices
       public.is_active_staff()
       -- Circuit de validation (tickets 73 et 73.G) : approuver ou rejeter
       -- est une décision d'administrateur. Un compte non admin ne peut
-      -- écrire que `draft` ou `pending_approval` — donc ni `approved`,
+      -- écrire que `draft`, `ready` ou `pending_approval` — donc ni `approved`,
       -- ni `rejected`, ni `sent`, ni `paid` par un appel direct à PostgREST.
-      and status in ('draft', 'pending_approval')
+      and status in ('draft', 'ready', 'pending_approval')
       and deleted_at is null
     )
   );
@@ -727,9 +730,13 @@ declare
   actor_email text;
 begin
   if previous_status = new.status then return new; end if;
+  -- Les soumissions de brouillons en attente sur une ancienne version restent synchronisables.
   if not public.is_active_staff() or
-     (not public.is_admin() and (previous_status, new.status) <> ('draft', 'pending_approval')) or
-     (new.status = 'pending_approval' and previous_status <> 'draft') or
+     (not public.is_admin() and (previous_status, new.status) not in (
+       ('draft', 'ready'), ('ready', 'pending_approval'), ('draft', 'pending_approval')
+     )) or
+     (new.status = 'ready' and previous_status <> 'draft') or
+     (new.status = 'pending_approval' and previous_status not in ('draft', 'ready')) or
      (new.status in ('approved', 'rejected') and previous_status <> 'pending_approval') or
      (new.status = 'sent' and previous_status <> 'approved') or
      (new.status in ('paid','partial') and previous_status not in ('sent','partial','paid')) then
@@ -773,7 +780,16 @@ begin
     new.sent_channel := null;
   end if;
   if current_user = 'authenticated' and not public.is_admin() then
-    if new.status not in ('draft', 'pending_approval') or new.deleted_at is not null or
+    if tg_op = 'UPDATE' and old.status = 'ready' then
+      -- Une secrétaire peut soumettre un document terminé sans toucher à son contenu.
+      if new.status <> 'pending_approval' or
+         (to_jsonb(new) - array['status', 'updated_at', 'sync_status', 'approval_requested_by', 'approval_requested_at'])
+           is distinct from
+         (to_jsonb(old) - array['status', 'updated_at', 'sync_status', 'approval_requested_by', 'approval_requested_at']) then
+        raise exception 'permission denied: seule la soumission pour envoi est autorisée' using errcode = '42501';
+      end if;
+    end if;
+    if new.status not in ('draft', 'ready', 'pending_approval') or new.deleted_at is not null or
        new.approved_by is not null or new.approved_at is not null or
        new.rejection_reason is not null or new.sent_at is not null or
        new.sent_by is not null or new.sent_channel is not null then

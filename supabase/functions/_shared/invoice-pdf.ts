@@ -52,7 +52,7 @@ type SigningImages = { signature: string; cachet: string }
 export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
   const signed = needsSignedPdf(row.status)
   if (signed && !images) throw new Error('Signature et cachet requis pour ce document.')
-  const draft = ['draft', 'pending_approval', 'rejected'].includes(row.status)
+  const awaitingSignature = ['draft', 'pending_approval', 'rejected'].includes(row.status)
   const date = row.date.split('-').reverse().join('/')
   const shortDate = date.replace(/\/\d{2}(\d{2})$/, '/$1')
   const title = (row.document_type === 'proforma' ? 'PROFORMA : ' : 'FACTURE : ') + row.number
@@ -81,7 +81,7 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
     ...(signed && images ? [{
       svg: signatureStamp(images), width: 205, alignment: 'center', margin: [0, 14, 0, 0],
     }] : []),
-    ...(draft ? [{
+    ...(awaitingSignature ? [{
       text: 'En attente de signature', color: '#777777', italics: true, margin: [0, 10, 0, 0],
     }] : []),
     { text: company.directorName, bold: true, margin: [0, signed ? 50 : 38, 0, 0] },
@@ -96,7 +96,7 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
           <text x="113" y="171" font-size="76" font-weight="bold" fill="#0A0A0A"><tspan fill="${red}">C</tspan><tspan x="166">FI</tspan></text>
           <text x="120" y="207" font-size="38" fill="#0A0A0A">Telecom</text>
         </g></svg>` },
-    watermark: draft ? { text: 'BROUILLON', color: '#888888', opacity: 0.15, angle: -45, fontSize: 52 } : undefined,
+    watermark: row.status === 'draft' ? { text: 'BROUILLON', color: '#888888', opacity: 0.15, angle: -45, fontSize: 52 } : undefined,
     footer: (page: number, pages: number) => ({ margin: [30, 8], stack: [
       ...(page === pages ? [{ text: company.thanks, alignment: 'center', margin: [0, 6] }] : []),
       { absolutePosition: { x: 26, y: 63 }, table: { widths: [535], body: [[legal]] }, layout: { hLineColor: () => red, vLineColor: () => red, hLineWidth: () => 1.4, vLineWidth: () => 1.4 } },

@@ -26,6 +26,7 @@ import { useSyncStatus } from '../hooks/useSyncStatus'
 
 const DASHBOARD_STATUS_BADGE_CLASS: Record<Invoice['status'], string> = {
   draft: 'bg-gray-100 text-gray-700',
+  ready: 'bg-teal-100 text-teal-800',
   sent: 'bg-orange-100 text-orange-700',
   paid: 'bg-green-100 text-green-700',
   partial: 'bg-amber-100 text-amber-800',

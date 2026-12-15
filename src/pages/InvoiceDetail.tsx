@@ -145,8 +145,8 @@ export default function InvoiceDetail() {
     }
     if (
       !await confirm({
-      title: "Soumettre à l’approbation",
-      message: `Soumettre la facture ${invoice.number} à l’approbation ?\n\nElle ne sera plus modifiable jusqu’à la décision d’un administrateur.`,
+      title: "Soumettre pour envoi",
+      message: `Soumettre le document ${invoice.number} pour un envoi par WhatsApp ou email ?\n\nUn administrateur devra l’approuver avant l’envoi.`,
       confirmLabel: "Soumettre",
       variant: "warning",
     })
@@ -394,7 +394,7 @@ export default function InvoiceDetail() {
   const maySend = canSendInvoice(invoice, role)
   const canWhatsApp = Boolean(whatsappNumber(client.phone))
   const mayDelete = canDeleteInvoice(role)
-  const showEditNotice = role === 'secretary' && !isDraft
+  const showEditNotice = role === 'secretary' && !isDraft && invoice.status !== 'ready'
 
   return (
     <div className="space-y-6">
@@ -486,7 +486,7 @@ export default function InvoiceDetail() {
               disabled={isWorkflowBusy}
               className="rounded border border-violet-400 px-4 py-2 text-sm font-semibold text-violet-800 hover:bg-violet-50 disabled:opacity-60"
             >
-              Soumettre à l’approbation
+              Soumettre pour envoi
             </button>
           )}
           {mayDecideApproval && (
@@ -567,6 +567,12 @@ export default function InvoiceDetail() {
           </button>
         </div>
       </div>
+
+      {invoice.status === 'ready' && (
+        <p className="text-sm text-stone-600">
+          Vous pouvez imprimer ce document sans signature. Soumettez-le pour un envoi par WhatsApp ou email.
+        </p>
+      )}
 
       {showEditNotice && (
         <p className="rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">

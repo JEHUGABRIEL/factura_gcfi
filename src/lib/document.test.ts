@@ -290,11 +290,9 @@ test('titre du document selon le type', () => {
   assert.equal(documentLabel(facture({ documentType: 'proforma' })), 'PROFORMA')
 })
 
-test('filigrane BROUILLON : brouillon, en attente et rejeté seulement', () => {
-  for (const status of ['draft', 'pending_approval', 'rejected'] as const) {
-    assert.equal(showsDraftWatermark(facture({ status })), true, status)
-  }
-  for (const status of ['approved', 'sent', 'paid'] as const) {
+test('filigrane BROUILLON : réservé au document inachevé', () => {
+  assert.equal(showsDraftWatermark(facture({ status: 'draft' })), true)
+  for (const status of ['ready', 'pending_approval', 'rejected', 'approved', 'sent', 'paid'] as const) {
     assert.equal(showsDraftWatermark(facture({ status })), false, status)
   }
   // Documents hors circuit de validation : jamais de filigrane.

@@ -77,7 +77,7 @@ Deno.test('contrôle du profil et du statut avant la lecture des deux PNG', asyn
     // Les accès au bucket du téléchargement secrétaire ne comptent pas dans
     // la vérification « statut contrôlé avant lecture des PNG ».
     reads.length = 0
-    for (status of ['draft', 'rejected', 'pending_approval', 'cancelled']) {
+    for (status of ['draft', 'ready', 'rejected', 'pending_approval', 'cancelled']) {
       assert.equal((await request()).status, 409)
     }
     assert.ok(!reads.some(p => p.includes('/storage/')))

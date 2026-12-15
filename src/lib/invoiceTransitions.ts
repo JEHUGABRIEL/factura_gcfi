@@ -12,7 +12,7 @@ type Role = UserRole | null | undefined
  * directement : il passe par `pending_approval`, puis `approved`
  * (ticket 73.G).
  *
- * Une secrétaire ne fait qu'une seule transition : soumettre un brouillon.
+ * Une secrétaire peut terminer un brouillon et le soumettre pour envoi.
  * Tout le reste (approuver, rejeter, annuler, marquer payée…) est une
  * décision d'administrateur.
  */
@@ -24,11 +24,14 @@ export function canTransitionStatus(
   if (from === to) return true
   if (to === 'sent') return false
   if (role === 'admin' || role === 'superadmin') {
-    if (to === 'pending_approval') return from === 'draft'
+    if (to === 'ready') return from === 'draft'
+    if (to === 'pending_approval') return from === 'ready'
     if (to === 'approved' || to === 'rejected') return from === 'pending_approval'
     if (to === 'partial' || to === 'paid') return ['sent', 'partial', 'paid'].includes(from)
     return true
   }
-  if (role === 'secretary') return from === 'draft' && to === 'pending_approval'
+  if (role === 'secretary') {
+    return (from === 'draft' && to === 'ready') || (from === 'ready' && to === 'pending_approval')
+  }
   return false
 }

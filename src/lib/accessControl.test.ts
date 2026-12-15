@@ -140,9 +140,9 @@ test('schéma : factures, journal et reset suivent la matrice métier', () => {
   const invoiceUpdate = policyBlock('invoices_update_by_role')
   assert.match(invoiceUpdate, /public\.is_admin\(\)/i)
   assert.match(invoiceUpdate, /public\.is_active_staff\(\)/i)
-  assert.match(invoiceUpdate, /status = 'draft'/i)
+  assert.match(invoiceUpdate, /status in \('draft', 'ready'\)/i)
   assert.doesNotMatch(invoiceUpdate, /status in \('draft', 'sent'\)/i)
-  assert.match(invoiceUpdate, /status in \('draft', 'pending_approval'\)/i)
+  assert.match(invoiceUpdate, /status in \('draft', 'ready', 'pending_approval'\)/i)
   assert.match(invoiceUpdate, /deleted_at is null/i)
 
   assert.match(
@@ -252,7 +252,7 @@ test('ticket 73.G : la secrétaire ne peut écrire ni sent, ni approved, ni reje
   const invoiceUpdate = policyBlock('invoices_update_by_role')
 
   // Le WITH CHECK n'autorise, hors admin, que le brouillon et la soumission.
-  assert.match(invoiceUpdate, /status in \('draft', 'pending_approval'\)/i)
+  assert.match(invoiceUpdate, /status in \('draft', 'ready', 'pending_approval'\)/i)
   assert.doesNotMatch(invoiceUpdate, /'sent'/i)
   assert.doesNotMatch(invoiceUpdate, /'approved'/i)
   assert.doesNotMatch(invoiceUpdate, /'rejected'/i)
@@ -267,7 +267,7 @@ test('ticket 73.G : la secrétaire ne peut écrire ni sent, ni approved, ni reje
   const invoiceInsert = policyBlock('invoices_insert_active')
   assert.match(
     invoiceInsert,
-    /public\.is_admin\(\) or status in \('draft', 'pending_approval'\)/i,
+    /public\.is_admin\(\) or status in \('draft', 'ready', 'pending_approval'\)/i,
   )
 })
 
@@ -281,11 +281,11 @@ test('le journal des transitions est produit dans la transaction SQL', () => {
 test('contournement console : une secrétaire ne peut pas modifier une facture sent', () => {
   const invoiceUpdate = policyBlock('invoices_update_by_role')
 
-  assert.match(invoiceUpdate, /status = 'draft'/i)
+  assert.match(invoiceUpdate, /status in \('draft', 'ready'\)/i)
   assert.doesNotMatch(invoiceUpdate, /status in \('draft', 'sent'\)/i)
   assert.match(
     invoiceUpdate,
-    /public\.is_admin\(\) or \( public\.is_active_staff\(\) and status = 'draft' and deleted_at is null \)/i,
+    /public\.is_admin\(\) or \( public\.is_active_staff\(\) and status in \('draft', 'ready'\) and deleted_at is null \)/i,
   )
 })
 

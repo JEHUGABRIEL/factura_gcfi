@@ -35,6 +35,7 @@ import {
 } from '../lib/invoiceDraft'
 import type { InvoiceDraft } from '../lib/invoiceDraft'
 import { canCreateInvoice, canEditInvoice } from '../lib/permissions'
+import { stageInvoiceTransition } from '../lib/invoiceWorkflow'
 import { nextInvoiceNumber } from '../lib/invoices'
 import { referenceFromInvoiceNumber } from '../lib/invoiceNumber'
 import {
@@ -118,6 +119,7 @@ export default function InvoiceForm({ invoice }: Props) {
   const userProfile = useAuthStore((state) => state.userProfile)
   const role = userProfile?.disabled ? null : (userProfile?.role ?? FALLBACK_ROLE)
   const allowed = invoice ? canEditInvoice(invoice, role) : canCreateInvoice()
+  const canFinish = !invoice || invoice.status === 'draft'
 
   useEffect(() => {
     if (!allowed) {
@@ -420,6 +422,10 @@ export default function InvoiceForm({ invoice }: Props) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (saving) return
+    const submitter = (event.nativeEvent as SubmitEvent).submitter
+    const saveAsDraft = submitter instanceof HTMLButtonElement && submitter.value === 'draft'
+    const finish = canFinish && !saveAsDraft
 
     if (dueDate && remindersEnabled && reminderOffsets.length === 0) {
       showToast({ type: 'error', message: 'Sélectionnez au moins un délai ou désactivez les rappels.' })
@@ -540,9 +546,13 @@ export default function InvoiceForm({ invoice }: Props) {
         const updated: Invoice = {
           ...invoice,
           ...common,
-          status: invoice.status,
+          status: finish ? 'ready' : invoice.status,
         }
-        await db.invoices.put(updated)
+        if (finish) {
+          await stageInvoiceTransition(invoice, { ...common, status: 'ready' })
+        } else {
+          await db.invoices.put(updated)
+        }
         // Enregistré : le brouillon local n'a plus de raison d'être.
         clearInvoiceDraft(window.localStorage, draftKey)
         unsavedRef.current = false
@@ -550,27 +560,27 @@ export default function InvoiceForm({ invoice }: Props) {
         if (Object.keys(changes).length > 0) {
           await logInvoiceAction(invoice.id, 'updated', changes)
         }
-        showToast({ type: 'success', message: 'Modifications enregistrées sur cet appareil.' })
+        showToast({ type: 'success', message: finish ? 'Document prêt à imprimer.' : 'Modifications enregistrées sur cet appareil.' })
         navigate(`/invoices/${invoice.id}`)
       } else {
         const created = await db.transaction('rw', db.invoices, async () => {
           const number = await nextInvoiceNumber(date)
-          const draft: Invoice = {
+          const document: Invoice = {
             ...common,
             id: uuid(),
             number,
             reference: referenceFromInvoiceNumber(number),
-            status: 'draft',
+            status: finish ? 'ready' : 'draft',
             createdAt: now,
           }
-          await db.invoices.add(draft)
-          return draft
+          await db.invoices.add(document)
+          return document
         })
         clearInvoiceDraft(window.localStorage, draftKey)
         unsavedRef.current = false
         if (created.id) await logInvoiceAction(created.id, 'created')
-        showToast({ type: 'success', message: `Facture ${created.number} enregistrée sur cet appareil.` })
-        navigate('/invoices')
+        showToast({ type: 'success', message: finish ? 'Document prêt à imprimer.' : 'Brouillon enregistré sur cet appareil.' })
+        navigate(finish ? `/invoices/${created.id}` : '/invoices')
       }
     } catch (err) {
       showToast({
@@ -630,7 +640,7 @@ export default function InvoiceForm({ invoice }: Props) {
         <PageTitle icon={TitleIcon}>
           {invoice ? `Modifier la facture ${invoice.number}` : 'Nouvelle facture'}
         </PageTitle>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           <button
             type="button"
             onClick={() =>
@@ -645,8 +655,18 @@ export default function InvoiceForm({ invoice }: Props) {
             disabled={saving}
             className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
           >
-            {saving ? 'Enregistrement…' : 'Enregistrer'}
+            {saving ? 'Enregistrement…' : canFinish ? 'Terminer' : 'Enregistrer'}
           </button>
+          {canFinish && (
+            <button
+              type="submit"
+              value="draft"
+              disabled={saving}
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray disabled:opacity-60"
+            >
+              Enregistrer comme brouillon
+            </button>
+          )}
         </div>
       </div>
 
