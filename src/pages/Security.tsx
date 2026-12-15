@@ -280,21 +280,21 @@ export default function Security() {
         )}
 
         {enrollmentId && (
-          <div className="mt-6 rounded border border-gray-200 p-4">
+          <div className="mfa-enrollment mt-6 rounded-xl border border-stone-200 p-3 sm:p-4">
             <p className="text-sm font-semibold text-brand-black">
               {enrollment
                 ? 'Scannez ce QR code avec votre application d’authentification.'
                 : 'Configuration en attente. Saisissez le code de l’entrée Factura déjà ajoutée.'}
             </p>
-            <div className="mt-4 flex flex-col items-start gap-4 md:flex-row md:gap-6">
+            <div className="mfa-enrollment-layout mt-4 grid min-w-0 items-start gap-5">
               {enrollment && <img
                 src={enrollment.qrCode}
                 width={192}
                 height={192}
                 alt="QR code de configuration TOTP"
-                className="h-auto max-w-full shrink-0 rounded border border-gray-200 bg-white p-2"
+                className="mx-auto h-auto max-w-full rounded-lg border border-stone-200 bg-white p-2"
               />}
-              <div className="w-full min-w-0 md:flex-1">
+              <div className="min-w-0">
                 {enrollment && <>
                 <p className="text-sm font-semibold text-brand-black">Configurer sans scanner</p>
                 <p className="mt-1 text-sm text-gray-600">
@@ -302,11 +302,11 @@ export default function Security() {
                   <strong> Saisir une clé de configuration</strong> et sélectionnez le type
                   <strong> Basée sur l’heure</strong>. Recopiez les groupes ci-dessous sans espaces.
                 </p>
-                <code className="mt-2 block rounded bg-gray-100 px-3 py-2 text-base font-semibold tracking-wider text-brand-black">
+                <code className="mt-2 block rounded-lg bg-stone-100 px-3 py-2 text-sm font-semibold leading-relaxed tracking-wider text-brand-black sm:text-base">
                   {enrollment.secret.match(/.{1,4}/g)?.join(' ')}
                 </code>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <button type="button" className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
+                  <button type="button" className="min-h-11 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium hover:bg-stone-50"
                     onClick={async () => {
                       try {
                         await navigator.clipboard.writeText(enrollment.secret)
@@ -318,14 +318,14 @@ export default function Security() {
                     Copier la clé
                   </button>
                   {enrollment.uri?.startsWith('otpauth://totp/') && (
-                    <a href={enrollment.uri} className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm">
+                    <a href={enrollment.uri} className="inline-flex min-h-11 items-center rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium hover:bg-stone-50">
                       Ouvrir dans l’application d’authentification
                     </a>
                   )}
                 </div>
                 </>}
 
-                <form onSubmit={verifyEnrollment} className="mt-4">
+                <form onSubmit={verifyEnrollment} className="mt-4 border-t border-stone-200 pt-4">
                   <label
                     htmlFor="enrollment-code"
                     className="mb-1 block text-sm font-medium text-brand-black"
@@ -356,7 +356,7 @@ export default function Security() {
                     <button
                       type="submit"
                       disabled={busy || code.length !== MFA_CODE_LENGTH}
-                      className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+                      className="min-h-11 flex-1 rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60 sm:flex-none"
                     >
                       {busy ? 'Vérification…' : 'Vérifier et activer'}
                     </button>
@@ -364,7 +364,7 @@ export default function Security() {
                       type="button"
                       onClick={() => void cancelEnrollment()}
                       disabled={busy}
-                      className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-brand-black hover:bg-gray-100 disabled:opacity-60"
+                      className="min-h-11 rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-brand-black hover:bg-gray-100 disabled:opacity-60"
                     >
                       Annuler
                     </button>

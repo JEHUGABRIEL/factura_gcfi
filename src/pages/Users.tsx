@@ -2,13 +2,12 @@ import Pagination from '../components/Pagination'
 import { usePagination } from '../hooks/usePagination'
 import { useConfirmation } from '../hooks/useConfirmation'
 import PageTitle from '../components/PageTitle'
-import { UserCog as TitleIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { mfaErrorMessage, normalizeTotpCode, verifiedTotpFactors } from '../lib/mfa'
 import { supabase } from '../lib/supabase'
-import { KeyRound, Mail, UserCheck, UserCog, UserX } from 'lucide-react'
+import { KeyRound, Mail, UserCheck, UserCog, UserPlus, UserX } from 'lucide-react'
 import CopyIcon from '../components/CopyIcon'
 import { formatDate } from '../lib/format'
 import {
@@ -381,36 +380,37 @@ export default function Users() {
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <PageTitle icon={TitleIcon}>Utilisateurs</PageTitle>
-          <p className="mt-1 text-sm text-gray-500">
-            {isSuperadmin
-              ? 'Gérez les accès, les rôles et les mots de passe de votre équipe.'
-              : 'Réinitialisez le mot de passe des secrétaires.'}
-          </p>
-        </div>
+      <header className="mb-4">
+        <PageTitle icon={UserCog}>Utilisateurs</PageTitle>
+        <p className="mt-2 text-sm text-stone-600">
+          {isSuperadmin
+            ? 'Gérez les accès, les rôles et les mots de passe de votre équipe.'
+            : 'Réinitialisez le mot de passe des secrétaires.'}
+        </p>
+      </header>
+      <div className="mb-3 grid gap-2 sm:flex sm:items-center sm:justify-between">
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          aria-label="Rechercher par nom ou email"
+          placeholder="Rechercher par nom ou email"
+          className={`${fieldClass} min-h-11 rounded-lg sm:max-w-sm`}
+        />
         {isSuperadmin && <button
           type="button"
           onClick={openCreate}
-          className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
         >
+          <UserPlus aria-hidden="true" className="h-4 w-4 shrink-0" />
           Ajouter un utilisateur
         </button>}
       </div>
 
-      <input
-        type="search"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        placeholder="Rechercher par nom ou email"
-        className={`${fieldClass} mb-2 max-w-sm`}
-      />
-
       {notice && (
         <div
           role={notice.type === 'error' ? 'alert' : 'status'}
-          className={`fixed right-4 top-4 z-[60] max-w-sm rounded px-4 py-3 text-sm font-semibold text-white shadow-lg ${
+          className={`fixed left-4 right-4 top-[calc(max(0.5rem,env(safe-area-inset-top))+3.5rem)] z-[60] rounded px-4 py-3 text-sm font-semibold text-white shadow-lg sm:left-auto sm:max-w-sm lg:top-4 ${
             notice.type === 'success' ? 'bg-green-600' : 'bg-brand-red'
           }`}
         >
@@ -432,7 +432,7 @@ export default function Users() {
       )}
 
       <div className="overflow-x-auto ui-card">
-        <table role="table" className="mobile-card-table w-full text-left text-sm">
+        <table role="table" className="mobile-card-table users-table w-full text-left text-sm">
           <thead role="rowgroup" className="ui-table-head">
             <tr role="row">
               <th scope="col" className="px-4 py-3 font-semibold">Email</th>
@@ -476,7 +476,7 @@ export default function Users() {
                 <td role="cell" data-label="Nom complet" className="px-4 py-3">{user.fullName}</td>
                 <td role="cell" data-label="Rôle" className="whitespace-nowrap px-4 py-3">
                   <span
-                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${ROLE_BADGE_CLASS[user.role]}`}
+                    className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${ROLE_BADGE_CLASS[user.role]}`}
                   >
                     {ROLE_LABELS[user.role]}
                   </span>
@@ -496,7 +496,7 @@ export default function Users() {
                   </span>
                 </td>
                 <td role="cell" data-label="Actions" className="whitespace-nowrap px-4 py-3">
-                  <div className="flex flex-wrap justify-end gap-2">
+                  <div className="flex flex-wrap gap-2 md:justify-end">
                     {canChangeUserRole(currentProfile, user, user.role) && <button
                       type="button"
                       onClick={() => openRole(user)}
