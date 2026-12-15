@@ -97,6 +97,16 @@ export default function Layout({ userId }: { userId: string }) {
   // changement de pathname le referme sans setState dans un effet.
   const [openPath, setOpenPath] = useState<string | null>(null)
   const sidebarOpen = openPath === location.pathname
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const closeMenuButton = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [location.pathname])
+
+  useEffect(() => {
+    if (sidebarOpen) closeMenuButton.current?.focus({ preventScroll: true })
+  }, [sidebarOpen])
 
   // Demandes d'approbation en attente (ticket 73.E) : compteur local, mis à
   // jour dès qu'une facture est soumise ou décidée sur cet appareil.
@@ -152,6 +162,11 @@ export default function Layout({ userId }: { userId: string }) {
     selectPanel(null)
   }
 
+  function closeMenu() {
+    setOpenPath(null)
+    menuButton.current?.focus({ preventScroll: true })
+  }
+
   async function handleSync() {
     setIsSyncing(true)
     try {
@@ -191,32 +206,55 @@ export default function Layout({ userId }: { userId: string }) {
     }
   }
 
+  const reminderButton = (
+    <button
+      type="button"
+      aria-label={`Rappels, ${unread.length} non lus`}
+      aria-haspopup="dialog"
+      title="Rappels"
+      onClick={() => selectPanel('reminders')}
+      className="relative grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-stone-100 text-stone-700 hover:bg-stone-200 lg:h-8 lg:w-8"
+    >
+      <Bell size={19} aria-hidden="true" />
+      {unread.length > 0 && <span className="absolute right-0 top-0 rounded-full bg-brand-red px-1 text-[10px] font-bold leading-4 text-white lg:-right-1 lg:-top-1">{unread.length > 99 ? '99+' : unread.length}</span>}
+    </button>
+  )
+
   return (
-    <div className="flex h-full">
-      <button
-        type="button"
-        onClick={() => setOpenPath(location.pathname)}
-        aria-label="Ouvrir le menu"
-        aria-controls="app-sidebar"
-        aria-expanded={sidebarOpen}
-        className="fixed left-4 top-4 z-30 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-brand-black text-white shadow-lg lg:hidden"
-      >
-        <Menu aria-hidden="true" className="h-5 w-5" />
-      </button>
+    <div data-mobile-menu={sidebarOpen ? 'open' : undefined} className="flex min-h-dvh flex-col lg:h-full lg:min-h-0 lg:flex-row lg:overflow-hidden">
+      <header className="sticky top-0 z-30 flex shrink-0 items-center gap-2.5 border-b border-stone-200 bg-[#fffefc] px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-6 lg:hidden">
+        <button
+          ref={menuButton}
+          type="button"
+          onClick={() => setOpenPath(location.pathname)}
+          aria-label="Ouvrir le menu"
+          aria-controls="app-sidebar"
+          aria-expanded={sidebarOpen}
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-[#e8efe9] text-[#234536] hover:bg-[#dce8de]"
+        >
+          <Menu aria-hidden="true" className="h-5 w-5" />
+        </button>
+        <Link to="/" onClick={() => setOpenPath(null)} aria-label="Factura GCFI Telecom — Tableau de bord" className="flex min-w-0 flex-1 items-center">
+          <AppBrand />
+        </Link>
+        {reminderButton}
+      </header>
 
       {sidebarOpen && (
         <button
           type="button"
           aria-label="Fermer le menu"
-          onClick={() => setOpenPath(null)}
+          tabIndex={-1}
+          onClick={closeMenu}
           className="fixed inset-0 z-40 cursor-default bg-black/50 lg:hidden"
         />
       )}
 
       <aside
         id="app-sidebar"
-        className={`fixed inset-y-0 left-0 z-50 flex min-h-0 w-64 shrink-0 flex-col overflow-hidden border-r border-stone-200 bg-[#fffefc] text-stone-800 transition-transform duration-200 lg:static lg:z-auto lg:my-3 lg:ml-3 lg:w-[244px] lg:rounded-[22px] lg:border lg:translate-x-0 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+        onKeyDown={(event) => { if (sidebarOpen && event.key === 'Escape') closeMenu() }}
+        className={`fixed inset-y-0 left-0 z-50 flex min-h-0 w-[min(19rem,calc(100%-1.5rem))] shrink-0 flex-col overflow-hidden border-r border-stone-200 bg-[#fffefc] text-stone-800 transition-transform duration-200 lg:visible lg:static lg:z-auto lg:my-3 lg:ml-3 lg:w-[244px] lg:rounded-[22px] lg:border lg:translate-x-0 ${
+          sidebarOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'
         }`}
       >
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-stone-200 px-4 py-3 lg:py-4">
@@ -241,17 +279,18 @@ export default function Layout({ userId }: { userId: string }) {
               </Link>
             )}
             <button
+              ref={closeMenuButton}
               type="button"
-              onClick={() => setOpenPath(null)}
+              onClick={closeMenu}
               aria-label="Fermer le menu"
-              className="rounded p-1 text-stone-600 hover:bg-stone-100 hover:text-stone-900 lg:hidden"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-stone-600 hover:bg-stone-100 hover:text-stone-900 lg:hidden"
             >
               <X aria-hidden="true" className="h-5 w-5" />
             </button>
           </div>
         </header>
 
-        <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-3">
+        <nav aria-label="Navigation principale" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-3">
           {navigation.map((item) => (
             <NavLink
               key={item.to}
@@ -288,10 +327,7 @@ export default function Layout({ userId }: { userId: string }) {
                   >
                     {ROLE_LABELS[userProfile.role]}
                   </span>
-                  <button aria-label={`Rappels, ${unread.length} non lus`} aria-haspopup="dialog" title="Rappels" onClick={() => selectPanel('reminders')} className="relative grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-stone-100 hover:bg-stone-200">
-                    <Bell size={17} aria-hidden="true" />
-                    {unread.length > 0 && <span className="absolute -right-1.5 -top-1.5 rounded-full bg-brand-red px-1 text-[10px] font-bold leading-4">{unread.length > 99 ? '99+' : unread.length}</span>}
-                  </button>
+                  <span className="hidden lg:block">{reminderButton}</span>
                 </div>
                 {role && <PushSettings key={userProfile.id} userId={userProfile.id} />}
               </div>
@@ -336,7 +372,7 @@ export default function Layout({ userId }: { userId: string }) {
         </footer>
       </aside>
 
-      <main className="min-w-0 flex-1 overflow-auto bg-[#f1efeb] p-4 pt-20 sm:p-6 sm:pt-20 lg:p-8">
+      <main className="min-h-0 min-w-0 flex-1 bg-[#f1efeb] px-4 pb-6 pt-4 sm:p-6 lg:overflow-auto lg:p-8">
         <dialog
           ref={reminderDialog}
           aria-labelledby="reminder-heading"
@@ -368,7 +404,7 @@ export default function Layout({ userId }: { userId: string }) {
       {toast && (
         <div
           role="status"
-          className={`fixed right-4 top-4 z-[60] rounded px-4 py-3 text-sm font-semibold text-white shadow-lg ${
+          className={`fixed left-4 right-4 top-[calc(max(0.5rem,env(safe-area-inset-top))+3.5rem)] z-[60] rounded px-4 py-3 text-sm font-semibold text-white shadow-lg sm:left-auto sm:max-w-sm lg:top-4 ${
             toast.type === 'success' ? 'bg-green-600' : 'bg-brand-red'
           }`}
         >

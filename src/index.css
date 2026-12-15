@@ -43,8 +43,18 @@ body,
   }
 }
 
+@media (max-width: 1023px) {
+  body:has([data-mobile-menu="open"]) {
+    overflow: hidden;
+  }
+}
+
 /* Les listes restent des tableaux sur ordinateur et se lisent par fiche sur mobile. */
 @media (max-width: 767px) {
+  .mobile-card-table {
+    position: relative;
+  }
+
   .mobile-card-table,
   .mobile-card-table tbody {
     display: block;
@@ -94,5 +104,34 @@ body,
   .mobile-card-table td[colspan] {
     padding: 1rem 0.5rem;
     text-align: center;
+  }
+
+  .users-table tbody tr {
+    grid-template-columns: minmax(0, 1fr) minmax(7.25rem, max-content);
+  }
+
+  .users-table td[data-label="Email"] {
+    grid-column: 1 / -1;
+  }
+
+  .users-table td[data-label="Actions"]::before {
+    display: none;
+  }
+
+  .users-table td[data-label="Actions"] button {
+    width: 2.5rem;
+    height: 2.5rem;
+    border: 1px solid #e7e5e4;
+    border-radius: 0.5rem;
+  }
+}
+
+.mfa-enrollment {
+  container-type: inline-size;
+}
+
+@container (min-width: 32rem) {
+  .mfa-enrollment-layout:has(img) {
+    grid-template-columns: 12rem minmax(0, 1fr);
   }
 }
