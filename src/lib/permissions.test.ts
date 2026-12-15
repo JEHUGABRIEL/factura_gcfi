@@ -27,13 +27,17 @@ test('canCreateInvoice : ouvert à tous', () => {
   assert.equal(canCreateInvoice(), true)
 })
 
-test('canEditInvoice : admin/superadmin partout, secrétaire en brouillon', () => {
+test('canEditInvoice : contenu verrouillé pendant l’approbation, quel que soit le rôle', () => {
   assert.equal(canEditInvoice(invoice('draft'), 'secretary'), true)
   assert.equal(canEditInvoice(invoice('sent'), 'secretary'), false)
   assert.equal(canEditInvoice(invoice('paid'), 'secretary'), false)
   assert.equal(canEditInvoice(invoice('converted'), 'secretary'), false)
   assert.equal(canEditInvoice(invoice('sent'), 'admin'), true)
   assert.equal(canEditInvoice(invoice('paid'), 'superadmin'), true)
+  for (const role of ['secretary', 'admin', 'superadmin'] as const) {
+    assert.equal(canEditInvoice(invoice('pending_approval'), role), false)
+  }
+  assert.equal(canEditInvoice(invoice('rejected'), 'admin'), true)
   assert.equal(canEditInvoice(invoice('draft'), null), false)
   assert.equal(canEditInvoice(invoice('draft'), undefined), false)
 })

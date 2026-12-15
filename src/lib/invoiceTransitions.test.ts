@@ -41,6 +41,13 @@ test('les administrateurs décident après approbation', () => {
   assert.equal(canTransitionStatus('approved', 'sent', 'admin'), false)
 })
 
+test('une correction administrative rend un document rejeté prêt pour une nouvelle soumission', () => {
+  assert.equal(canTransitionStatus('rejected', 'ready', 'admin'), true)
+  assert.equal(canTransitionStatus('rejected', 'ready', 'superadmin'), true)
+  assert.equal(canTransitionStatus('rejected', 'ready', 'secretary'), false)
+  assert.equal(canTransitionStatus('rejected', 'approved', 'admin'), false)
+})
+
 test('sans rôle, aucune transition ; un statut inchangé reste permis', () => {
   assert.equal(canTransitionStatus('draft', 'pending_approval', null), false)
   assert.equal(canTransitionStatus('draft', 'pending_approval', undefined), false)

@@ -27,6 +27,7 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
       '20261213009300_initial_password_change.sql',
       '20261213009400_temporary_password_reset.sql',
       '20261215009500_invoice_ready_to_print.sql',
+      '20261215009600_lock_pending_invoice_edits.sql',
     ]) {
       const path = new URL(`../../supabase/migrations/${migration}`, import.meta.url)
       await db.exec(readFileSync(path, 'utf8'))
@@ -122,6 +123,9 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     assert.equal((await transition('approved')).rows.length, 0)
     await denied(db.query("insert into invoice_history(invoice_id,action) values ('fixture','status_changed')"))
     await login(admin)
+    await denied(db.query("update invoices set notes='Modification pendant examen' where id='fixture'"))
+    await denied(db.query("update invoices set status='approved', total=1 where id='fixture'"))
+    await denied(db.query("update invoices set client_snapshot = '{\"name\":\"Client modifié\"}' where id='fixture'"))
     await transition('approved')
     await login(secretary)
     assert.equal((await transition('sent')).rows.length, 0)
@@ -141,10 +145,18 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     await db.exec("reset role; update profiles set role='superadmin' where role='admin'; set role authenticated")
     await transition('draft')
     await transition('pending_approval')
-    await transition('rejected')
+    await db.query("update invoices set status='rejected', rejection_reason='Corriger la désignation' where id='fixture'")
     await denied(transition('sent'))
-    const rejected = await db.query("select user_email from invoice_history where changes->'status'->>'after'='rejected'")
-    assert.deepEqual(rejected.rows, [{user_email: 'admin@example.test'}])
+    await denied(transition('approved'))
+    await db.query("update invoices set status='ready', notes='Corrigée' where id='fixture'")
+    assert.deepEqual(
+      (await db.query("select status, notes, rejection_reason, approval_requested_at from invoices where id='fixture'")).rows,
+      [{status: 'ready', notes: 'Corrigée', rejection_reason: null, approval_requested_at: null}],
+    )
+    await transition('pending_approval')
+    await transition('approved')
+    const rejected = await db.query("select user_email, changes->>'rejectionReason' as motif from invoice_history where changes->'status'->>'after'='rejected'")
+    assert.deepEqual(rejected.rows, [{user_email: 'admin@example.test', motif: 'Corriger la désignation'}])
 
     // Ticket 70 : le reset superadmin reste la seule voie de purge du journal.
     await db.exec('select public.reset_demo_database()')
