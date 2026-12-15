@@ -277,16 +277,26 @@ async function pushInvoices(): Promise<Counts> {
           if (existing && step.transitionFrom && existing.status !== step.transitionFrom) {
             throw new Error('La facture a changé de statut sur le serveur.')
           }
-          // Une soumission depuis « Prêt à imprimer » ne modifie que le circuit.
-          const update = step.transitionFrom === 'ready' && step.status === 'pending_approval'
+          const workflowUpdate = {
+            status: payload.status,
+            approval_requested_at: payload.approval_requested_at,
+            approval_requested_by: payload.approval_requested_by,
+            updated_at: payload.updated_at,
+            sync_status: payload.sync_status,
+          }
+          // Les transitions d’approbation laissent intact le contenu du document.
+          const update = step.transitionFrom === 'pending_approval'
             ? {
-                status: payload.status,
-                approval_requested_at: payload.approval_requested_at,
-                approval_requested_by: payload.approval_requested_by,
-                updated_at: payload.updated_at,
-                sync_status: payload.sync_status,
+                ...workflowUpdate,
+                approved_at: payload.approved_at,
+                approved_by: payload.approved_by,
+                rejection_reason: payload.rejection_reason,
+                client_id: payload.client_id,
+                deleted_at: payload.deleted_at,
               }
-            : { ...payload, reminders_sent: undefined }
+            : step.transitionFrom === 'ready' && step.status === 'pending_approval'
+              ? workflowUpdate
+              : { ...payload, reminders_sent: undefined }
           const write = existing
             ? remote.update(update).eq('id', invoice.id).eq('updated_at', existing.updated_at)
             : remote.insert(payload)

@@ -13,8 +13,9 @@ export function canCreateInvoice(): boolean {
   return true
 }
 
-/** Une secrétaire ne modifie que les brouillons. */
+/** Le contenu est figé pendant l’approbation. Une secrétaire ne modifie que les brouillons. */
 export function canEditInvoice(invoice: InvoiceStatus, role: Role): boolean {
+  if (invoice.status === 'pending_approval') return false
   if (isAdmin(role)) return true
   return role === 'secretary' && invoice.status === 'draft'
 }

@@ -119,7 +119,7 @@ export default function InvoiceForm({ invoice }: Props) {
   const userProfile = useAuthStore((state) => state.userProfile)
   const role = userProfile?.disabled ? null : (userProfile?.role ?? FALLBACK_ROLE)
   const allowed = invoice ? canEditInvoice(invoice, role) : canCreateInvoice()
-  const canFinish = !invoice || invoice.status === 'draft'
+  const canFinish = !invoice || invoice.status === 'draft' || invoice.status === 'rejected'
 
   useEffect(() => {
     if (!allowed) {
@@ -424,8 +424,8 @@ export default function InvoiceForm({ invoice }: Props) {
     event.preventDefault()
     if (saving) return
     const submitter = (event.nativeEvent as SubmitEvent).submitter
-    const saveAsDraft = submitter instanceof HTMLButtonElement && submitter.value === 'draft'
-    const finish = canFinish && !saveAsDraft
+    const keepStatus = submitter instanceof HTMLButtonElement && submitter.value === 'keep-status'
+    const finish = canFinish && !keepStatus
 
     if (dueDate && remindersEnabled && reminderOffsets.length === 0) {
       showToast({ type: 'error', message: 'Sélectionnez au moins un délai ou désactivez les rappels.' })
@@ -549,9 +549,25 @@ export default function InvoiceForm({ invoice }: Props) {
           status: finish ? 'ready' : invoice.status,
         }
         if (finish) {
-          await stageInvoiceTransition(invoice, { ...common, status: 'ready' })
+          await stageInvoiceTransition(invoice, {
+            ...common,
+            status: 'ready',
+            approvalRequestedAt: undefined,
+            approvalRequestedBy: undefined,
+            approvedAt: undefined,
+            approvedBy: undefined,
+            rejectionReason: undefined,
+          })
         } else {
-          await db.invoices.put(updated)
+          const invoiceId = invoice.id
+          await db.transaction('rw', db.invoices, async () => {
+            const current = await db.invoices.get(invoiceId)
+            if (!current || current.deletedAt || !canEditInvoice(current, role) ||
+                current.status !== invoice.status || current.updatedAt !== invoice.updatedAt) {
+              throw new Error('La facture a changé. Rouvrez sa fiche avant de la modifier.')
+            }
+            await db.invoices.update(invoiceId, common)
+          })
         }
         // Enregistré : le brouillon local n'a plus de raison d'être.
         clearInvoiceDraft(window.localStorage, draftKey)
@@ -598,8 +614,9 @@ export default function InvoiceForm({ invoice }: Props) {
       <div className="space-y-4">
         <p className="text-sm text-brand-red">Action non autorisée.</p>
         <p className="text-sm text-gray-500">
-          Cette facture est émise : seule une administratrice ou un
-          administrateur peut la corriger.
+          {invoice?.status === 'pending_approval'
+            ? 'Cette facture est en attente d’approbation. Son contenu est verrouillé jusqu’à la décision.'
+            : 'Seul un administrateur peut corriger cette facture.'}
         </p>
         <button
           type="button"
@@ -660,11 +677,11 @@ export default function InvoiceForm({ invoice }: Props) {
           {canFinish && (
             <button
               type="submit"
-              value="draft"
+              value="keep-status"
               disabled={saving}
               className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray disabled:opacity-60"
             >
-              Enregistrer comme brouillon
+              {invoice?.status === 'rejected' ? 'Enregistrer les corrections' : 'Enregistrer comme brouillon'}
             </button>
           )}
         </div>

@@ -24,7 +24,7 @@ export function canTransitionStatus(
   if (from === to) return true
   if (to === 'sent') return false
   if (role === 'admin' || role === 'superadmin') {
-    if (to === 'ready') return from === 'draft'
+    if (to === 'ready') return from === 'draft' || from === 'rejected'
     if (to === 'pending_approval') return from === 'ready'
     if (to === 'approved' || to === 'rejected') return from === 'pending_approval'
     if (to === 'partial' || to === 'paid') return ['sent', 'partial', 'paid'].includes(from)

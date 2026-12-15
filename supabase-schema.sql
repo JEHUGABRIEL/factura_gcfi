@@ -735,7 +735,7 @@ begin
      (not public.is_admin() and (previous_status, new.status) not in (
        ('draft', 'ready'), ('ready', 'pending_approval'), ('draft', 'pending_approval')
      )) or
-     (new.status = 'ready' and previous_status <> 'draft') or
+     (new.status = 'ready' and previous_status not in ('draft', 'rejected')) or
      (new.status = 'pending_approval' and previous_status not in ('draft', 'ready')) or
      (new.status in ('approved', 'rejected') and previous_status <> 'pending_approval') or
      (new.status = 'sent' and previous_status <> 'approved') or
@@ -765,11 +765,23 @@ create trigger invoice_transition_audit after insert or update of status on publ
 create or replace function public.check_secretary_invoice()
 returns trigger language plpgsql set search_path = ''
 as $$
+declare
+  metadata_columns constant text[] := array[
+    'status', 'updated_at', 'sync_status', 'deleted_at', 'client_id', 'reminders_sent',
+    'approval_requested_by', 'approval_requested_at', 'approved_by', 'approved_at',
+    'rejection_reason', 'sent_at', 'sent_by', 'sent_channel', 'client_snapshot'
+  ];
 begin
   if tg_op = 'UPDATE' and new.id <> old.id then
     raise exception 'permission denied: identifiant de facture immuable' using errcode = '42501';
   end if;
-  if tg_op = 'UPDATE' and new.status = 'draft' and old.status <> 'draft' then
+  if tg_op = 'UPDATE' and old.status = 'pending_approval' and (
+    (to_jsonb(new) - metadata_columns) is distinct from (to_jsonb(old) - metadata_columns)
+    or (new.client_snapshot - 'syncStatus') is distinct from (old.client_snapshot - 'syncStatus')
+  ) then
+    raise exception 'permission denied: contenu verrouillé pendant l’approbation' using errcode = '42501';
+  end if;
+  if tg_op = 'UPDATE' and new.status in ('draft', 'ready') and old.status <> new.status then
     new.approved_by := null;
     new.approved_at := null;
     new.rejection_reason := null;

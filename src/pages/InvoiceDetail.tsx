@@ -1,6 +1,6 @@
 import { useConfirmation } from '../hooks/useConfirmation'
 import PageTitle from '../components/PageTitle'
-import { FileText as TitleIcon } from 'lucide-react'
+import { ClipboardCheck, FileText as TitleIcon } from 'lucide-react'
 import { reminderLabel } from '../lib/reminders'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
@@ -394,7 +394,8 @@ export default function InvoiceDetail() {
   const maySend = canSendInvoice(invoice, role)
   const canWhatsApp = Boolean(whatsappNumber(client.phone))
   const mayDelete = canDeleteInvoice(role)
-  const showEditNotice = role === 'secretary' && !isDraft && invoice.status !== 'ready'
+  const isPendingApproval = invoice.status === 'pending_approval'
+  const showEditNotice = role === 'secretary' && !isDraft && invoice.status !== 'ready' && !isPendingApproval
 
   return (
     <div className="space-y-6">
@@ -489,26 +490,6 @@ export default function InvoiceDetail() {
               Soumettre pour envoi
             </button>
           )}
-          {mayDecideApproval && (
-            <>
-              <button
-                type="button"
-                onClick={() => void handleApprove()}
-                disabled={isWorkflowBusy}
-                className="rounded bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
-              >
-                Approuver
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowReject(true)}
-                disabled={isWorkflowBusy}
-                className="rounded border border-brand-red px-4 py-2 text-sm font-semibold text-brand-red hover:bg-brand-red hover:text-white disabled:opacity-60"
-              >
-                Rejeter
-              </button>
-            </>
-          )}
           {mayEdit && (
             <button
               type="button"
@@ -572,6 +553,47 @@ export default function InvoiceDetail() {
         <p className="text-sm text-stone-600">
           Vous pouvez imprimer ce document sans signature. Soumettez-le pour un envoi par WhatsApp ou email.
         </p>
+      )}
+
+      {isPendingApproval && (
+        <section
+          aria-labelledby="invoice-approval-heading"
+          className="flex flex-col gap-4 rounded-xl border border-violet-200 bg-violet-50 px-4 py-4 md:flex-row md:items-center md:justify-between"
+        >
+          <div className="flex items-start gap-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-violet-100 text-violet-700">
+              <ClipboardCheck aria-hidden="true" className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 id="invoice-approval-heading" className="text-sm font-semibold text-violet-950">
+                {mayDecideApproval ? 'Décision d’approbation' : 'Approbation en cours'}
+              </h2>
+              <p className="mt-1 text-sm text-violet-900">
+                Le contenu de ce document est verrouillé pendant l’approbation.
+              </p>
+            </div>
+          </div>
+          {mayDecideApproval && (
+            <div className="grid shrink-0 grid-cols-2 gap-2 sm:flex">
+              <button
+                type="button"
+                onClick={() => setShowReject(true)}
+                disabled={isWorkflowBusy}
+                className="rounded-lg border border-red-200 bg-white px-4 py-2.5 text-sm font-semibold text-brand-red hover:bg-red-50 disabled:opacity-60"
+              >
+                Rejeter
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleApprove()}
+                disabled={isWorkflowBusy}
+                className="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+              >
+                Approuver
+              </button>
+            </div>
+          )}
+        </section>
       )}
 
       {showEditNotice && (
