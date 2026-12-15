@@ -51,7 +51,7 @@ export default defineConfig({
         display: 'standalone',
         icons: [
           {
-            // Générées par `npm run icons` depuis public/logo.svg.
+            // Générées par `npm run icons` depuis public/favicon.svg.
             src: 'pwa-192.png',
             sizes: '192x192',
             type: 'image/png',

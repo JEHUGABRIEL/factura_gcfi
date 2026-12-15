@@ -34,7 +34,7 @@ function exampleForPage(pathname: string) {
   if (pathname.startsWith('/clients')) return 'Comment ajouter un client ?'
   if (pathname === '/products') return 'Comment créer un produit ?'
   if (pathname === '/reminders') return 'Comment configurer un rappel ?'
-  if (pathname.startsWith('/invoices/')) return 'Comment soumettre un brouillon ?'
+  if (pathname.startsWith('/invoices/')) return 'Comment soumettre une facture pour envoi ?'
   return 'Comment créer une facture ?'
 }
 
@@ -45,7 +45,13 @@ export default function FacturaHelp({ role, dialogRef, onOpen, onClose }: Props)
   const [turns, setTurns] = useState<Turn[]>([])
   const nextTurnId = useRef(0)
   const bottom = useRef<HTMLDivElement>(null)
-  const loading = turns.at(-1)?.reply.state === 'loading'
+  const previousReply = turns.at(-1)?.reply
+  const loading = previousReply?.state === 'loading'
+  const suggestions = [
+    exampleForPage(pathname),
+    'Comment récupérer une facture supprimée ?',
+    'Comment imprimer sans approbation ?',
+  ]
 
   useEffect(() => () => request.current?.abort(), [])
   useEffect(() => {
@@ -56,15 +62,14 @@ export default function FacturaHelp({ role, dialogRef, onOpen, onClose }: Props)
     setTurns(current => current.map(turn => turn.id === id ? { ...turn, reply } : turn))
   }
 
-  async function ask(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const submitted = question.trim()
+  async function sendQuestion(input: string) {
+    const submitted = input.trim()
     if (!submitted || loading) return
     const id = nextTurnId.current++
     setQuestion('')
     const greeting = /^(bonjour|bonsoir|salut|coucou|hello|hi|hey|bon matin|bonne soiree)(\s|[!.?,]*)$/i
       .test(submitted.normalize('NFD').replace(/\p{M}/gu, ''))
-    const recognized = greeting ? null : recognizeHelpTopic(submitted, pathname)
+    const recognized = greeting ? null : recognizeHelpTopic(submitted, pathname, previousReply?.topic)
     if (!recognized) {
       setTurns(current => [...current, {
         id,
@@ -73,7 +78,8 @@ export default function FacturaHelp({ role, dialogRef, onOpen, onClose }: Props)
       }])
       return
     }
-    if (isTestSessionEnabled || !navigator.onLine) {
+    if (recognized === 'recover-invoice' || recognized === 'recover-without-backup' ||
+        recognized === 'backups' || isTestSessionEnabled || !navigator.onLine) {
       setTurns(current => [...current, { id, question: submitted, reply: { state: 'guide', topic: recognized } }])
       return
     }
@@ -96,6 +102,11 @@ export default function FacturaHelp({ role, dialogRef, onOpen, onClose }: Props)
     } catch {
       if (!controller.signal.aborted) finishTurn(id, { state: 'guide', topic: recognized })
     }
+  }
+
+  function ask(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    void sendQuestion(question)
   }
 
   return (
@@ -139,7 +150,7 @@ export default function FacturaHelp({ role, dialogRef, onOpen, onClose }: Props)
               <div className="flex items-start gap-3">
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#e8efe9] text-[#234536]"><Bot size={17} aria-hidden="true" /></span>
                 <div className="max-w-[88%] rounded-2xl rounded-tl-md border border-stone-200 bg-white px-4 py-3 text-sm leading-6 shadow-sm">
-                  Bonjour, comment puis-je vous aider ? Vous pouvez me demander comment créer ou envoyer une facture, gérer les rappels ou synchroniser Factura.
+                  Bonjour, que souhaitez-vous faire dans Factura ?
                 </div>
               </div>
             )}
@@ -156,7 +167,7 @@ export default function FacturaHelp({ role, dialogRef, onOpen, onClose }: Props)
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#e8efe9] text-[#234536]"><Bot size={17} aria-hidden="true" /></span>
                     <div className="max-w-[90%] space-y-3 rounded-2xl rounded-tl-md border border-stone-200 bg-white px-4 py-3 text-sm leading-6 shadow-sm">
                       {reply.state === 'welcome' && <p>Bonjour ! Comment puis-je vous aider dans Factura aujourd’hui ?</p>}
-                      {reply.state === 'unknown' && <p>Je n’ai pas reconnu le sujet. Essayez une question comme « {exampleForPage(pathname)} ».</p>}
+                      {reply.state === 'unknown' && <p>Pouvez-vous préciser l’action ou le document concerné ?</p>}
                       {reply.state === 'loading' && <p className="flex items-center gap-2 text-stone-500"><LoaderCircle className="animate-spin" size={16} aria-hidden="true" /> Je prépare une réponse…</p>}
                       {topic && reply.state !== 'loading' && (
                         <>
@@ -179,6 +190,20 @@ export default function FacturaHelp({ role, dialogRef, onOpen, onClose }: Props)
                 </div>
               )
             })}
+            {(!previousReply || previousReply.state === 'unknown' || previousReply.state === 'welcome') && (
+              <div className="flex flex-wrap gap-2" aria-label="Suggestions de questions" role="group">
+                {suggestions.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    onClick={() => void sendQuestion(suggestion)}
+                    className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-left text-xs font-medium text-[#234536] hover:border-[#a9bcaf] hover:bg-[#f0f5f1]"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            )}
             <div ref={bottom} />
           </div>
         </section>

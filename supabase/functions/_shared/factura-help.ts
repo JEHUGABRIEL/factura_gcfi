@@ -6,29 +6,90 @@ export const helpGuide = {
     steps: [
       'Cliquez sur « Nouvelle facture » puis choisissez le type Facture ou Proforma.',
       'Sélectionnez un client ou renseignez un client de circonstance.',
-      'Renseignez la désignation, la quantité et le prix unitaire de chaque ligne. Cliquez sur « Enregistrer ».',
+      'Renseignez la désignation, la quantité et le prix unitaire de chaque ligne. Choisissez « Terminer » si le document est prêt ou « Enregistrer comme brouillon » pour le reprendre plus tard.',
     ],
   },
   'edit-invoice': {
     title: 'Corriger une facture',
     steps: [
       'Dans « Factures », ouvrez la fiche et cliquez sur « Modifier ».',
-      'Une secrétaire peut modifier un brouillon. Pour une facture rejetée, demandez à un administrateur de la repasser en brouillon.',
+      'Une secrétaire peut modifier un brouillon. Un document en cours d’approbation est verrouillé. Pour une facture rejetée, demandez à un administrateur de la corriger.',
       'Corrigez les informations puis cliquez sur « Enregistrer ».',
     ],
   },
-  'submit-invoice': {
-    title: 'Soumettre un brouillon',
+  'recover-invoice': {
+    title: 'Récupérer une facture supprimée',
     steps: [
-      'Ouvrez le brouillon dans « Factures » et vérifiez ses lignes.',
-      'Cliquez sur « Soumettre à l’approbation » puis confirmez avec « Soumettre ».',
+      'La récupération doit être examinée par un administrateur. Donnez-lui le numéro de la facture et la date approximative de suppression.',
+      'S’il dispose d’une sauvegarde JSON antérieure contenant la facture, il peut vérifier les données avant d’utiliser « Sécurité » → « Sauvegardes » → « Importer ». L’import peut remplacer les fiches locales qui portent le même identifiant.',
+      'En l’absence de sauvegarde, demandez à l’administrateur de vérifier si la facture est encore récupérable. Une copie PDF peut servir de justificatif, mais elle ne rétablit pas la fiche dans Factura.',
+    ],
+  },
+  'recover-without-backup': {
+    title: 'Vérifier ce qui est récupérable sans sauvegarde',
+    steps: [
+      'Demandez à un administrateur de vérifier si la fiche supprimée existe encore dans les données de Factura. Transmettez-lui le numéro, la date et l’appareil utilisé.',
+      'Si la fiche ne peut pas être récupérée, recherchez une copie PDF déjà téléchargée ou envoyée. Elle permet de retrouver les informations du document.',
+    ],
+  },
+  'find-invoice': {
+    title: 'Retrouver une facture ou une proforma',
+    steps: [
+      'Dans « Factures », recherchez le numéro du document ou le nom du client et retirez les filtres de statut ou de type.',
+      'Si le document a été créé sur un autre appareil, vérifiez que la synchronisation a abouti sur cet appareil, puis synchronisez celui que vous utilisez.',
+      'Si la facture a été supprimée, demandez à un administrateur de vérifier si elle est récupérable.',
+    ],
+  },
+  'resume-rejected-invoice': {
+    title: 'Corriger et soumettre de nouveau une facture rejetée',
+    steps: [
+      'Consultez le motif du rejet sur la fiche de la facture.',
+      'Un administrateur peut ouvrir « Modifier », corriger le document et cliquer sur « Terminer ».',
+      'Depuis la fiche, cliquez sur « Soumettre pour envoi » et confirmez la nouvelle demande d’approbation.',
+    ],
+  },
+  'invoice-in-review': {
+    title: 'Facture en cours d’approbation',
+    steps: [
+      'Le contenu du document est verrouillé pendant l’examen. Un administrateur l’ouvre depuis « Demandes d’approbation ».',
+      'Si une correction est nécessaire, l’administrateur peut rejeter la demande en indiquant son motif, puis corriger le document avant une nouvelle soumission.',
+    ],
+  },
+  'finish-invoice': {
+    title: 'Terminer et imprimer un document',
+    steps: [
+      'Dans le formulaire, cliquez sur « Terminer ». Le document passe à « Prêt à imprimer ».',
+      'Depuis sa fiche, utilisez « Aperçu PDF / Imprimer » pour imprimer sans signature.',
+      'Pour un envoi par WhatsApp ou email, utilisez « Soumettre pour envoi » et attendez l’approbation.',
+    ],
+  },
+  'convert-proforma': {
+    title: 'Convertir une proforma en facture',
+    steps: [
+      'Avec un compte administrateur, ouvrez la proforma dans « Factures ».',
+      'Choisissez « Convertir en facture définitive » et confirmez. Factura ouvre la nouvelle facture et marque la proforma « Convertie ».',
+    ],
+  },
+  backups: {
+    title: 'Exporter ou importer une sauvegarde',
+    steps: [
+      'Avec un compte administrateur, ouvrez « Sécurité », puis « Sauvegardes ».',
+      'Cliquez sur « Exporter les données » pour télécharger la sauvegarde JSON. Pour restaurer une sauvegarde, vérifiez le fichier, puis choisissez « Importer ».',
+      'Avant tout import, exportez une copie des données actuelles. Le fichier importé peut remplacer des fiches qui portent le même identifiant.',
+    ],
+  },
+  'submit-invoice': {
+    title: 'Soumettre une facture pour envoi',
+    steps: [
+      'Vérifiez les lignes du document et cliquez sur « Terminer » dans le formulaire s’il est encore en brouillon.',
+      'Dans la fiche du document prêt à imprimer, cliquez sur « Soumettre pour envoi », puis confirmez avec « Soumettre ».',
       'Synchronisez la facture pour qu’un administrateur puisse la consulter et prendre sa décision.',
     ],
   },
   'approve-invoice': {
     title: 'Approuver ou rejeter une facture',
     steps: [
-      'La décision est réservée aux administrateurs. Une secrétaire peut soumettre le brouillon depuis sa fiche.',
+      'La décision est réservée aux administrateurs. Une secrétaire peut soumettre un document prêt à imprimer depuis sa fiche.',
       'Avec un compte administrateur, ouvrez « Demandes d’approbation » et vérifiez la facture en attente.',
       'Choisissez « Approuver » ou « Rejeter ». En cas de rejet, indiquez le motif.',
     ],
@@ -37,7 +98,7 @@ export const helpGuide = {
     title: 'Télécharger ou imprimer un PDF',
     steps: [
       'Ouvrez la facture et choisissez « Télécharger PDF » ou « Aperçu PDF / Imprimer ».',
-      'Les brouillons, les factures en attente et les factures rejetées portent la mention BROUILLON.',
+      'Le statut « Prêt à imprimer » permet de produire un document sans signature ni filigrane BROUILLON. Le filigrane BROUILLON correspond au statut « Brouillon ».',
       'Pour un PDF signé, un administrateur doit se connecter, valider son second facteur et synchroniser la facture.',
     ],
   },

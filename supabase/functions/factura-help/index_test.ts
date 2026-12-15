@@ -71,7 +71,7 @@ Deno.test('aide : authentification, sujet fermé et contenu transmis à Gemini',
     assert.equal(response.status, 200)
     assert.deepEqual(await response.json(), { answer: 'Ouvrez le brouillon.' })
     assert.equal(prompts.length, 1)
-    assert.match(prompts[0], /Soumettre un brouillon/)
+    assert.match(prompts[0], /Soumettre une facture pour envoi/)
     assert.doesNotMatch(prompts[0], /agent@example|id-prive|session-test|gemini-test|service-test|Alice/)
     unavailable = true
     assert.equal((await request({ topic })).status, 503)
