@@ -7,6 +7,7 @@ import type { UserRole } from './roles'
 export type ClientInput = {
   name: string
   phone?: string
+  whatsappPhone?: string
   email?: string
   address?: string
   nif?: string
@@ -102,6 +103,7 @@ export async function createClient(
     id: newId(),
     name,
     phone: trimmedOrUndefined(input.phone),
+    whatsappPhone: trimmedOrUndefined(input.whatsappPhone),
     email: trimmedOrUndefined(input.email),
     address: trimmedOrUndefined(input.address),
     nif: trimmedOrUndefined(input.nif),

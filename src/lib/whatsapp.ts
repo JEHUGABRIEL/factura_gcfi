@@ -14,7 +14,7 @@ const DEFAULT_COUNTRY_CODE = '236'
  * l'indicatif RCA ; les zéros de tête sont retirés.
  */
 export function whatsappNumber(phone: string | undefined): string | null {
-  if (!phone) return null
+  if (!phone || !/^[+\d\s().-]+$/.test(phone.trim())) return null
 
   let digits = phone.replace(/\D/g, '')
   if (digits.startsWith('00')) digits = digits.slice(2)
@@ -24,15 +24,16 @@ export function whatsappNumber(phone: string | undefined): string | null {
     digits = `${DEFAULT_COUNTRY_CODE}${digits.replace(/^0+/, '')}`
   }
 
-  return digits.length >= 10 ? digits : null
+  return digits.length >= 10 && digits.length <= 15 ? digits : null
 }
 
 /** Message d'accompagnement quand aucun PDF n'est stocké dans un bucket. */
 export function invoiceWhatsAppMessage(invoice: Invoice): string {
+  const document = invoice.documentType === 'proforma' ? 'proforma' : 'facture'
   return [
     `Bonjour ${clientName(invoice)},`,
     '',
-    `Veuillez trouver la facture ${invoice.number} d’un montant de ${formatAmount(invoice.total)}.`,
+    `Veuillez trouver la ${document} ${invoice.number} d’un montant de ${formatAmount(invoice.total)}.`,
     'Merci de votre confiance.',
     '',
     'GCFI Télécom',

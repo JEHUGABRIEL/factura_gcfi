@@ -50,12 +50,13 @@ test('createClient force syncStatus à pending et nettoie les champs', async () 
   const { store } = memoryStore()
 
   const client = await createClient(
-    { name: '  GCFI  ', phone: ' 72 00 00 ', email: '   ' },
+    { name: '  GCFI  ', phone: ' 72 00 00 ', whatsappPhone: ' +236 75 00 00 00 ', email: '   ' },
     store,
   )
 
   assert.equal(client.name, 'GCFI')
   assert.equal(client.phone, '72 00 00')
+  assert.equal(client.whatsappPhone, '+236 75 00 00 00')
   assert.equal(client.email, undefined)
   assert.equal(client.syncStatus, 'pending')
 })

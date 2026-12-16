@@ -8,6 +8,7 @@ export interface Client {
   id?: string
   name: string
   phone?: string
+  whatsappPhone?: string
   email?: string
   address?: string
   nif?: string

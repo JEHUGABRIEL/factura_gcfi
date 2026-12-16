@@ -139,6 +139,7 @@ export default function ClientDetail() {
 
       <dl className="grid gap-4 ui-card p-4 sm:grid-cols-2 lg:grid-cols-3">
         <InfoItem label="Téléphone" value={client.phone} />
+        <InfoItem label="WhatsApp" value={client.whatsappPhone} />
         <InfoItem label="Email" value={client.email} />
         <InfoItem label="Adresse" value={client.address} />
         <InfoItem label="NIF" value={client.nif} />

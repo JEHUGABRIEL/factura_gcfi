@@ -1,5 +1,6 @@
 import { db } from '../db/db'
 import type { Invoice } from '../db/db'
+import { pdfFileName } from '../lib/document'
 import { needsSignedPdf } from '../lib/invoiceStatus'
 import { supabase } from '../lib/supabase'
 import { syncPending } from '../lib/sync'
@@ -32,6 +33,8 @@ async function ensureInvoiceSynced(invoice: Invoice): Promise<void> {
   if (invoice.syncStatus === 'synced') return
 
   const outcome = await syncPending()
+  const fresh = invoice.id ? await db.invoices.get(invoice.id) : undefined
+  if (fresh?.syncStatus === 'synced') return
   if (!outcome.ok) {
     throw new Error(
       outcome.message ??
@@ -39,12 +42,7 @@ async function ensureInvoiceSynced(invoice: Invoice): Promise<void> {
     )
   }
 
-  const fresh = invoice.id ? await db.invoices.get(invoice.id) : undefined
-  if (!fresh || fresh.syncStatus !== 'synced') {
-    throw new Error(
-      'La facture n’est pas encore synchronisée : le PDF signé ne peut pas être généré. Vérifiez la connexion puis réessayez.',
-    )
-  }
+  throw new Error('Le document n’est pas encore synchronisé. Vérifiez la connexion puis réessayez.')
 }
 
 /** 404 et 409 viennent d'un décalage local/serveur : une nouvelle poussée peut le corriger. */
@@ -92,7 +90,7 @@ async function signedPdfFailure(error: unknown): Promise<string> {
     case 401:
       return 'Session expirée : reconnectez-vous pour télécharger le PDF signé.'
     case 403:
-      return 'Le PDF signé est réservé aux administrateurs.'
+      return serverMessage || 'Le PDF signé est réservé aux administrateurs.'
     case 404:
       return 'Facture introuvable sur le serveur : synchronisez la facture puis réessayez.'
     case 409:
@@ -124,8 +122,9 @@ export async function invoicePdfBlob(invoice: Invoice): Promise<Blob> {
   // Décalage local/serveur : on force une nouvelle poussée puis un seul essai.
   if (attempt.error && isSyncRelated(attempt.error)) {
     await db.invoices.update(invoice.id, { syncStatus: 'pending' })
-    const outcome = await syncPending()
-    if (outcome.ok) attempt = await requestSignedPdf(invoice.id)
+    await syncPending()
+    const fresh = await db.invoices.get(invoice.id)
+    if (fresh?.syncStatus === 'synced') attempt = await requestSignedPdf(invoice.id)
   }
 
   if (attempt.error) throw new Error(await signedPdfFailure(attempt.error))
@@ -135,6 +134,18 @@ export async function invoicePdfBlob(invoice: Invoice): Promise<Blob> {
 
   const bytes = Uint8Array.from(atob(attempt.pdfBase64), (c) => c.charCodeAt(0))
   return new Blob([bytes], { type: 'application/pdf' })
+}
+
+export async function downloadInvoicePdf(invoice: Invoice): Promise<void> {
+  const blob = await invoicePdfBlob(invoice)
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = pdfFileName(invoice.number)
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 export async function selectedPdfBlob(invoices: Invoice[]): Promise<Blob> {

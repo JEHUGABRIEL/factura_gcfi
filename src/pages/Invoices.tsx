@@ -5,8 +5,9 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import CopyIcon from '../components/CopyIcon'
 import ConfirmModal from '../components/ConfirmModal'
-import { Eye, Pencil, Trash2 } from 'lucide-react'
+import { Eye, Pencil, Share2, Trash2 } from 'lucide-react'
 import DuplicateInvoiceModal from '../components/DuplicateInvoiceModal'
+import InvoiceShareDialog from '../components/InvoiceShareDialog'
 import { db } from '../db/db'
 import type { Invoice } from '../db/db'
 import { selectedPdfBlob } from '../pdf/exportPdf'
@@ -65,6 +66,8 @@ export default function Invoices() {
   const [toDate, setToDate] = useState('')
   const [page, setPage] = useState(1)
   const [duplicateTarget, setDuplicateTarget] = useState<Invoice | null>(null)
+  const [shareInvoiceId, setShareInvoiceId] = useState<string | null>(null)
+  const shareInvoice = shareInvoiceId ? invoices?.find(invoice => invoice.id === shareInvoiceId) : undefined
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [exporting, setExporting] = useState<'pdf' | 'print' | null>(null)
   const [deleteConfirm, setDeleteConfirm] = useState<{ open: boolean; invoice: Invoice | null }>({ open: false, invoice: null })
@@ -425,6 +428,17 @@ export default function Invoices() {
                   </span>
                 </td>
                 <td role="cell" data-label="Actions" className="whitespace-nowrap px-4 py-3 text-right">
+                  {invoice.id && (
+                    <button
+                      type="button"
+                      onClick={() => setShareInvoiceId(invoice.id ?? null)}
+                      title={`Partager ${invoice.number} au client`}
+                      aria-label={`Partager ${invoice.number} au client`}
+                      className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-[#234536] hover:bg-[#e8efe9]"
+                    >
+                      <Share2 aria-hidden="true" className="h-4 w-4" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setDuplicateTarget(invoice)}
@@ -474,6 +488,10 @@ export default function Invoices() {
           </tbody>
         </table>
       </div>
+
+      {shareInvoice && (
+        <InvoiceShareDialog invoice={shareInvoice} role={role} onClose={() => setShareInvoiceId(null)} />
+      )}
 
         <nav aria-label="Pagination des factures" className="flex items-center justify-center gap-4">
           <button type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}

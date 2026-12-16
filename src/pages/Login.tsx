@@ -6,7 +6,6 @@ import {
   EMAIL_NOT_CONFIRMED_MESSAGE,
   signInErrorMessage,
 } from '../lib/authSecurity'
-import { reportLoginFailure } from '../lib/securityAlerts'
 import { supabase } from '../lib/supabase'
 import { useAuthStore } from '../store/auth'
 
@@ -31,7 +30,6 @@ export default function Login() {
       await signIn(email, password)
       navigate('/', { replace: true })
     } catch (err) {
-      reportLoginFailure(email)
       // Le store traduit déjà l'email non confirmé : ce message est reconnu
       // tel quel pour proposer le renvoi de l'email de confirmation.
       if (err instanceof Error && err.message === EMAIL_NOT_CONFIRMED_MESSAGE) {

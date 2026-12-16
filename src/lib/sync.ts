@@ -38,6 +38,7 @@ type ClientRow = {
   id: string
   name: string
   phone: string | null
+  whatsapp_phone: string | null
   email: string | null
   address: string | null
   nif: string | null
@@ -105,6 +106,7 @@ function clientPayload(client: Client) {
     id: client.id,
     name: client.name,
     phone: client.phone ?? null,
+    whatsapp_phone: client.whatsappPhone ?? null,
     email: client.email ?? null,
     address: client.address ?? null,
     nif: client.nif ?? null,
@@ -190,6 +192,7 @@ function clientFromRow(row: ClientRow): Client {
     id: row.id,
     name: row.name,
     phone: row.phone ?? undefined,
+    whatsappPhone: row.whatsapp_phone ?? undefined,
     email: row.email ?? undefined,
     address: row.address ?? undefined,
     nif: row.nif ?? undefined,

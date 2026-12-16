@@ -3,11 +3,12 @@
  * Usage : npm run icons (après `npm install -D sharp`).
  */
 import path from 'node:path'
+import { copyFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const source = path.join(root, 'scripts', 'installation-icon.svg')
+const source = path.join(root, 'public', 'favicon.svg')
 const icons = [
   { file: 'pwa-install-192.png', size: 192, rounded: true },
   { file: 'pwa-install-512.png', size: 512, rounded: true },
@@ -28,4 +29,9 @@ for (const { file, size, rounded } of icons) {
   await icon.png({ compressionLevel: 9 }).toFile(path.join(root, 'public', file))
 
   console.log(`✓ public/${file} (${size}×${size})`)
+}
+
+// Les anciennes installations et notifications pointent encore vers ces noms.
+for (const size of [192, 512]) {
+  await copyFile(path.join(root, 'public', `pwa-install-${size}.png`), path.join(root, 'public', `pwa-${size}.png`))
 }

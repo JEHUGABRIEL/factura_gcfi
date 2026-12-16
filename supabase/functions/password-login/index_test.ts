@@ -11,6 +11,7 @@ Deno.test('connexion : cinq échecs bloquent le même email dans un autre naviga
   const originalFetch = globalThis.fetch
   const attempts = new Map<string, number>()
   let checkedPasswords = 0
+  let securityEvents = 0
 
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init)
@@ -33,6 +34,12 @@ Deno.test('connexion : cinq échecs bloquent le même email dans un autre naviga
       const count = (attempts.get(body.login_email) ?? 0) + 1
       attempts.set(body.login_email, count)
       return Response.json(count === 5 ? 900 : 0)
+    }
+    if (url.pathname === '/rest/v1/security_events') {
+      assert.equal(body.event_type, 'login_failed')
+      assert.equal('password' in body, false)
+      securityEvents += 1
+      return new Response(null, { status: 201 })
     }
     assert.equal(url.pathname, '/auth/v1/token')
     assert.equal(url.searchParams.get('grant_type'), 'password')
@@ -76,6 +83,7 @@ Deno.test('connexion : cinq échecs bloquent le même email dans un autre naviga
     assert.equal(connected.status, 200)
     assert.equal(connected.headers.get('Cache-Control'), 'no-store')
     assert.deepEqual(await connected.json(), { access_token: 'acces-test', refresh_token: 'refresh-test' })
+    assert.equal(securityEvents, 6)
   } finally {
     globalThis.fetch = originalFetch
     for (const [key, value] of previous) {

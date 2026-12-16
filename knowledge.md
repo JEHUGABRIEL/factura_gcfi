@@ -878,11 +878,11 @@ les abonnements push créés pendant la recette ont été supprimés.
   `generate-signed-pdf`) et joint à l'email. Sans `RESEND_API_KEY` ou
   `NOTIFY_FROM_EMAIL`, la fonction répond `sent: false` et l'interface affiche
   que l'email n'est pas configuré — la facture ne passe pas en `sent`.
-- **WhatsApp** : `https://wa.me/<numéro>?text=…` (`src/lib/whatsapp.ts`). Les
-  numéros locaux de 9 chiffres ou moins reçoivent l'indicatif RCA `236` ; `+`
-  et `00` sont normalisés. Aucun PDF n'est stocké dans un bucket : le message
-  d'accompagnement (client, numéro, montant) remplace le lien, comme autorisé
-  par le ticket. Un renvoi WhatsApp exige que la facture soit déjà en `sent`.
+- **WhatsApp** : depuis la colonne Actions ou la fiche, Factura télécharge le
+  PDF signé et ouvre `https://wa.me/<numéro>?text=…`. L’utilisateur joint le
+  fichier dans WhatsApp, puis confirme l’envoi dans Factura. Le champ facultatif
+  `clients.whatsapp_phone` est distinct du téléphone et synchronisé. La
+  migration `20261216009800_client_whatsapp_phone.sql` doit précéder le frontend.
 - Déploiement des deux fonctions d'email :
 
   ```bash
@@ -1233,9 +1233,8 @@ désactivé.
   l'Edge Function. Dashboard Supabase → Edge Functions → `<nom>` → Logs ; ces
   logs sont aussi consultables via l'API Management si un jeton est disponible.
 - Alertes email (Resend) :
-  - plus de 10 connexions échouées pour le même email en 5 minutes : l'alerte
-    part à la 11e tentative (événement `login_failed`, puis
-    `login_alert_sent`) ;
+  - verrouillage après cinq échecs en quinze minutes pour un compte actif
+    (événement `login_failed`, puis `login_alert_sent` si l’alerte est envoyée) ;
   - accès refusé à une Edge Function admin (ex. secrétaire sur
     `generate-signed-pdf`) ;
   - suppression d'une facture ;
@@ -1244,20 +1243,12 @@ désactivé.
   virgules) s'il est défini, sinon les administrateurs/superadmins actifs de
   `profiles`. Sans `RESEND_API_KEY`/`NOTIFY_FROM_EMAIL`, l'événement reste
   journalisé et enregistré mais aucun email ne part.
-- La fonction `security-alert` reçoit aussi les échecs de connexion non
-  authentifiés : la déployer avec `--no-verify-jwt`. Elle vérifie elle-même le
-  JWT et le rôle admin pour `invoice_deleted` ; un appel anonyme à cet événement
-  est donc refusé.
-- Le formulaire de connexion (`Login.tsx` → `src/lib/securityAlerts.ts`) est un
-  signal best-effort : un attaquant peut appeler l'API Auth directement. La
-  source de vérité reste **Supabase → Logs → Auth** (événements d'échec de
-  login). La rétention dépend de l'offre : viser au moins 30 jours, relever la
-  durée affichée dans le dashboard et, si elle est insuffisante, configurer un
-  Log Drain/export ou un monitoring externe. Vérifier aussi les alertes de
-  quota/erreurs du projet.
+- `security-alert` vérifie le JWT et le rôle admin pour `invoice_deleted`.
+  Les échecs de mot de passe du formulaire sont enregistrés par `password-login`
+  après confirmation du refus par Supabase Auth.
 - Déploiement :
   ```bash
-  npx supabase functions deploy security-alert --no-verify-jwt --project-ref <ref>
+  npx supabase functions deploy security-alert --project-ref <ref> --no-verify-jwt
   for fn in create-user manage-user generate-signed-pdf send-invoice-email \
     mark-invoice-sent notify-approval; do
     npx supabase functions deploy "$fn" --project-ref <ref>
@@ -1266,8 +1257,8 @@ désactivé.
   ```
   Réexécuter `supabase-schema.sql` avant ces appels : sans la table
   `security_events`, ni les insertions ni les alertes ne fonctionnent.
-- Recette : 11 mauvais mots de passe → un email et 11 lignes
-  `login_failed` ; appel de `generate-signed-pdf` avec une secrétaire → 403 et
+- Recette : cinq mauvais mots de passe d’un compte actif → cinq lignes
+  `login_failed` et une alerte si Resend est configuré. PDF signé demandé par une secrétaire → 403 et
   alerte ; suppression d'une facture puis téléchargement du PDF signé par un
   admin → deux alertes ; `update`/`delete` directs sur `invoice_history` →
   `42501` ; reset superadmin → journal vidé.

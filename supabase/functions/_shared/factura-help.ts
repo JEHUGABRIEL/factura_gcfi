@@ -6,14 +6,14 @@ export const helpGuide = {
     steps: [
       'Cliquez sur « Nouvelle facture » puis choisissez le type Facture ou Proforma.',
       'Sélectionnez un client ou renseignez un client de circonstance.',
-      'Renseignez la désignation, la quantité et le prix unitaire de chaque ligne. Cliquez sur « Enregistrer ».',
+      'Renseignez les lignes, puis choisissez « Terminer » pour rendre le document prêt à imprimer ou « Enregistrer comme brouillon » pour le reprendre plus tard.',
     ],
   },
   'edit-invoice': {
     title: 'Corriger une facture',
     steps: [
       'Dans « Factures », ouvrez la fiche et cliquez sur « Modifier ».',
-      'Une secrétaire peut modifier un brouillon. Pour une facture rejetée, demandez à un administrateur de la repasser en brouillon.',
+      'Une secrétaire peut modifier un brouillon. Un administrateur peut corriger un document rejeté puis le terminer pour le soumettre de nouveau.',
       'Corrigez les informations puis cliquez sur « Enregistrer ».',
     ],
   },
@@ -26,17 +26,17 @@ export const helpGuide = {
     ],
   },
   'submit-invoice': {
-    title: 'Soumettre un brouillon',
+    title: 'Soumettre un document pour envoi',
     steps: [
-      'Ouvrez le brouillon dans « Factures » et vérifiez ses lignes.',
-      'Cliquez sur « Soumettre à l’approbation » puis confirmez avec « Soumettre ».',
+      'Vérifiez les lignes puis choisissez « Terminer » dans le formulaire si le document est encore en brouillon.',
+      'Sur la fiche du document prêt à imprimer, cliquez sur « Soumettre pour envoi » puis confirmez avec « Soumettre ».',
       'Synchronisez la facture pour qu’un administrateur puisse la consulter et prendre sa décision.',
     ],
   },
   'approve-invoice': {
     title: 'Approuver ou rejeter une facture',
     steps: [
-      'La décision est réservée aux administrateurs. Une secrétaire peut soumettre le brouillon depuis sa fiche.',
+      'La décision est réservée aux administrateurs. Une secrétaire peut soumettre un document prêt à imprimer depuis sa fiche.',
       'Avec un compte administrateur, ouvrez « Demandes d’approbation » et vérifiez la facture en attente.',
       'Choisissez « Approuver » ou « Rejeter ». En cas de rejet, indiquez le motif.',
     ],
@@ -77,15 +77,15 @@ export const helpGuide = {
     title: 'Télécharger ou imprimer un PDF',
     steps: [
       'Ouvrez la facture et choisissez « Télécharger PDF » ou « Aperçu PDF / Imprimer ».',
-      'Les brouillons, les factures en attente et les factures rejetées portent la mention BROUILLON.',
+      'Le statut « Brouillon » ajoute le filigrane BROUILLON. Le statut « Prêt à imprimer » permet de produire un PDF sans signature ni filigrane.',
       'Pour un PDF signé, un administrateur doit se connecter, valider son second facteur et synchroniser la facture.',
     ],
   },
   'print-invoice': {
     title: 'Imprimer une facture sans approbation',
     steps: [
-      'Ouvrez la fiche de la facture ou de la proforma : « Télécharger PDF » et « Aperçu PDF / Imprimer » fonctionnent sans approbation pour un brouillon.',
-      'Un brouillon, une facture en attente ou rejetée est imprimé avec le filigrane BROUILLON et sans signature.',
+      'Dans le formulaire de la facture ou de la proforma, cliquez sur « Terminer » pour obtenir le statut « Prêt à imprimer ».',
+      'Utilisez « Aperçu PDF / Imprimer » depuis la fiche. Une secrétaire ou un administrateur peut imprimer ce document sans signature ni second facteur.',
       'Après approbation, le PDF signé est réservé aux administrateurs ayant validé leur second facteur ; pour imprimer plusieurs factures, sélectionnez-les dans la liste puis utilisez l’export groupé.',
     ],
   },
@@ -108,9 +108,9 @@ export const helpGuide = {
   'send-invoice': {
     title: 'Envoyer une facture au client',
     steps: [
-      'Un administrateur peut ouvrir une facture approuvée et choisir « Envoyer au client ». Pour une facture déjà envoyée, choisissez « Renvoyer ».',
-      '« Envoyer par email » permet de vérifier l’adresse et de confirmer l’envoi du PDF signé.',
-      '« Envoyer par WhatsApp » ouvre un message à confirmer dans WhatsApp. Le bouton nécessite un numéro valide sur la facture. Joignez le PDF manuellement si nécessaire.',
+      'Dans la colonne « Actions » de la liste, cliquez sur « Partager au client ». Un administrateur peut partager un document approuvé ou déjà envoyé.',
+      'Pour un envoi par email, confirmez l’adresse du client. Ajoutez-la dans le panneau si elle manque.',
+      'Pour WhatsApp, ajoutez le numéro s’il manque. « Préparer et ouvrir WhatsApp » télécharge le PDF signé et ouvre la conversation du client. Joignez le PDF puis confirmez l’envoi dans Factura.',
     ],
   },
   reminders: {

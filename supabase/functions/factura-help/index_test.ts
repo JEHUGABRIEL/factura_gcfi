@@ -228,7 +228,7 @@ Deno.test('aide : authentification, validation, Gemini nettoyé et journalisatio
     assert.deepEqual(await response.json(), { answer: 'Ouvrez le brouillon.' })
     assert.equal(prompts.length, 1)
     assert.match(prompts[0], /Guide :/)
-    assert.match(prompts[0], /Soumettre un brouillon/)
+    assert.match(prompts[0], /Soumettre un document pour envoi/)
     assert.match(prompts[0], /Supprimer une facture/)
     assert.doesNotMatch(prompts[0], /agent@example|id-prive|session-test|gemini-test|service-test/)
 

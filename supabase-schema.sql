@@ -6,6 +6,7 @@ create table if not exists public.clients (
   id text primary key,
   name text not null,
   phone text,
+  whatsapp_phone text,
   email text,
   address text,
   nif text,
@@ -13,6 +14,8 @@ create table if not exists public.clients (
   deleted_at timestamptz,
   sync_status text not null default 'synced'
 );
+
+alter table public.clients add column if not exists whatsapp_phone text;
 
 create table if not exists public.products (
   id text primary key,

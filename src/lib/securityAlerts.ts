@@ -1,9 +1,7 @@
 import { supabase } from './supabase'
 import { isTestSessionEnabled } from './testSession'
 
-type SecurityAlertBody =
-  | { event: 'login_failed'; email: string }
-  | { event: 'invoice_deleted'; invoiceId: string; number: string }
+type SecurityAlertBody = { event: 'invoice_deleted'; invoiceId: string; number: string }
 
 /**
  * Alerte de sécurité côté serveur. Best-effort : une panne réseau ou une
@@ -23,13 +21,6 @@ async function sendSecurityAlert(body: SecurityAlertBody): Promise<void> {
       error instanceof Error ? error.message : error,
     )
   }
-}
-
-/** Tentative de connexion refusée (seuil 10 en 5 minutes côté serveur). */
-export function reportLoginFailure(email: string): void {
-  const normalized = email.trim().toLowerCase()
-  if (!normalized) return
-  void sendSecurityAlert({ event: 'login_failed', email: normalized })
 }
 
 /** Suppression douce d'une facture, après l'écriture locale du journal. */

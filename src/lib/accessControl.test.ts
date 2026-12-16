@@ -232,13 +232,14 @@ test('ticket 70 : Edge Functions, connexion et push câblés aux alertes', () =>
   }
 
   const alert = readRepoFile('supabase/functions/security-alert/index.ts')
-  assert.match(alert, /login_failed/)
   assert.match(alert, /invoice_deleted/)
-  assert.match(alert, /FAILED_LOGIN_THRESHOLD = 10/)
+  assert.match(alert, /requireAdmin/)
+  const passwordLogin = readRepoFile('supabase/functions/password-login/handler.ts')
+  assert.match(passwordLogin, /outcome === 'invalid'[\s\S]*?recordSecurityEvent[\s\S]*?'login_failed'/)
   assert.match(sharedAuth, /forbidden_admin_function/)
   assert.match(sharedAuth, /sendSecurityAlert/)
 
-  assert.match(readRepoFile('src/pages/Login.tsx'), /reportLoginFailure/)
+  assert.doesNotMatch(readRepoFile('src/pages/Login.tsx'), /reportLoginFailure/)
   for (const path of ['src/pages/Invoices.tsx', 'src/pages/InvoiceDetail.tsx']) {
     assert.match(readRepoFile(path), /reportInvoiceDeletion/, path)
   }

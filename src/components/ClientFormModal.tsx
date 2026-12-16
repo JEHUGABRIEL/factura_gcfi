@@ -10,10 +10,12 @@ import {
 import type { ClientDuplicate } from '../lib/clientDuplicates'
 import { canForceClientCreation } from '../lib/permissions'
 import { useAuthStore } from '../store/auth'
+import { whatsappNumber } from '../lib/whatsapp'
 
 type FormState = {
   name: string
   phone: string
+  whatsappPhone: string
   email: string
   address: string
   nif: string
@@ -36,6 +38,7 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
   const [form, setForm] = useState<FormState>({
     name: client?.name ?? '',
     phone: client?.phone ?? '',
+    whatsappPhone: client?.whatsappPhone ?? '',
     email: client?.email ?? '',
     address: client?.address ?? '',
     nif: client?.nif ?? '',
@@ -62,6 +65,10 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
       setError('Le nom est requis.')
       return
     }
+    if (form.whatsappPhone.trim() && !whatsappNumber(form.whatsappPhone)) {
+      setError('Saisissez un numéro WhatsApp valide.')
+      return
+    }
 
     setSaving(true)
     setError(null)
@@ -83,6 +90,7 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
           id: client.id,
           name,
           phone: form.phone.trim() || undefined,
+          whatsappPhone: form.whatsappPhone.trim() || undefined,
           email: form.email.trim() || undefined,
           address: form.address.trim() || undefined,
           nif: form.nif.trim() || undefined,
@@ -158,6 +166,18 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
           type="tel"
           value={form.phone}
           onChange={(event) => update('phone', event.target.value)}
+          className={`${fieldClass} mb-4`}
+        />
+
+        <label htmlFor="client-whatsapp" className="mb-1 block text-sm font-medium text-brand-black">
+          WhatsApp <span className="font-normal text-gray-500">(facultatif)</span>
+        </label>
+        <input
+          id="client-whatsapp"
+          type="tel"
+          autoComplete="off"
+          value={form.whatsappPhone}
+          onChange={(event) => update('whatsappPhone', event.target.value)}
           className={`${fieldClass} mb-4`}
         />
 
