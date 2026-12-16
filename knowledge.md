@@ -1317,3 +1317,35 @@ désactivé.
 - Suppressions et actions destructives : passer par `ConfirmModal`
   (`src/components/ConfirmModal.tsx`), pas par `window.confirm`. La modale
   reçoit `open`, `onClose`, `onConfirm`, `title`, `message`.
+
+## Aide Factura (assistant)
+
+- Interface : `src/components/FacturaHelp.tsx` (bouton flottant + `dialog`,
+  panneau mémorisé en `sessionStorage` avec les rappels). Guide commun :
+  `supabase/functions/_shared/factura-help.ts` (`helpGuide`, `helpTopicIds`,
+  `sanitizeHelpQuestion`, `HelpDataQuery`).
+- Reconnaissance locale : `src/lib/facturaHelp.ts` (`recognizeHelpTopic`,
+  `recognizeDataQuery`, `helpDestination`). Si un sujet est reconnu, le client
+  envoie `{ topic, question nettoyée }` ; sinon il envoie `{ question
+  nettoyée }` et le serveur laisse Gemini choisir la procédure dans le guide.
+  Hors ligne ou en session de test, le guide local répond sans réseau.
+- Questions sur les données : `recognizeDataQuery` envoie uniquement une
+  requête structurée (`summary`, `unpaid`, `invoice`, `pending-approvals`).
+  L'Edge Function `factura-help` (`handler.ts`, `data.ts`) lit Supabase avec le
+  client de l'utilisateur (RLS), sans écriture et sans transmettre les
+  résultats à Gemini. `pending-approvals` exige `requireAdmin` (rôle admin +
+  AAL2).
+- Confidentialité : `sanitizeHelpQuestion` retire emails, liens, numéros GCFI,
+  téléphones, montants et noms après un déclencheur (`pour`, `client`…), et
+  limite la question à 300 caractères. Gemini ne reçoit que la question
+  nettoyée et le guide complet ; la mention sous le chat le précise.
+- Journalisation : chaque appel réussi est enregistré dans `security_events`
+  (`event_type: 'help_requested'`, `details.mode`, `provider`, sans texte de
+  question) par `factura-help`.
+- Sécurité : validation stricte du corps (`topic`, `question` ou `data`
+  uniquement), test Deno `supabase/functions/factura-help/index_test.ts` et
+  tests Node `src/lib/facturaHelp.test.ts` (questions réelles, données,
+  nettoyage, rôles).
+- Déploiement après modification : `npx supabase functions deploy
+  factura-help` ; secret requis `GEMINI_API_KEY`. Aucune migration SQL ni
+  nouvelle entrée CSP (le navigateur n'appelle que Supabase).

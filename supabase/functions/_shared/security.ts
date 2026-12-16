@@ -12,6 +12,7 @@ export type SecurityEventType =
   | 'signed_pdf_generated'
   | 'user_created'
   | 'user_managed'
+  | 'help_requested'
 
 export type SecuritySeverity = 'info' | 'warning' | 'critical'
 
@@ -33,6 +34,7 @@ const EVENT_LABELS: Record<SecurityEventType, string> = {
   signed_pdf_generated: 'PDF signé généré',
   user_created: 'Compte utilisateur créé',
   user_managed: 'Compte utilisateur modifié',
+  help_requested: "Question à l'assistant",
 }
 
 const SEVERITY_LABELS: Record<SecuritySeverity, string> = {

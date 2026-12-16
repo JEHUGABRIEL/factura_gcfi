@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, RefObject } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ArrowRight, Bot, LoaderCircle, MessageCircleQuestion, Send, X } from 'lucide-react'
-import { helpGuide } from '../../supabase/functions/_shared/factura-help.ts'
+import { helpGuide, helpTopicIds, sanitizeHelpQuestion } from '../../supabase/functions/_shared/factura-help.ts'
 import type { HelpTopic } from '../../supabase/functions/_shared/factura-help.ts'
-import { helpDestination, recognizeHelpTopic } from '../lib/facturaHelp'
+import { helpDestination, recognizeDataQuery, recognizeHelpTopic } from '../lib/facturaHelp'
 import type { UserRole } from '../lib/roles'
 import { supabase } from '../lib/supabase'
 import { isTestSessionEnabled } from '../lib/testSession'
@@ -19,7 +19,7 @@ type Props = {
 type Reply =
   | { state: 'welcome' | 'unknown' | 'loading'; topic?: HelpTopic }
   | { state: 'guide'; topic: HelpTopic }
-  | { state: 'answered'; topic: HelpTopic; text: string }
+  | { state: 'answered'; text: string; topic?: HelpTopic; source: 'gemini' | 'data' | 'local' }
 
 type Turn = {
   id: number
@@ -30,12 +30,27 @@ type Turn = {
 function exampleForPage(pathname: string) {
   if (pathname === '/users') return 'Comment réinitialiser un mot de passe ?'
   if (pathname === '/security') return 'Comment activer la double authentification ?'
+  if (pathname === '/security/backups') return 'Comment sauvegarder mes données ?'
   if (pathname === '/approvals') return 'Comment approuver une facture ?'
+  if (pathname === '/clients/merge') return 'Comment fusionner deux clients ?'
   if (pathname.startsWith('/clients')) return 'Comment ajouter un client ?'
   if (pathname === '/products') return 'Comment créer un produit ?'
   if (pathname === '/reminders') return 'Comment configurer un rappel ?'
-  if (pathname.startsWith('/invoices/')) return 'Comment soumettre un brouillon ?'
-  return 'Comment créer une facture ?'
+  if (pathname.startsWith('/invoices/')) return 'Comment imprimer sans approbation ?'
+  return 'Comment supprimer une facture ?'
+}
+
+async function functionErrorMessage(error: unknown): Promise<string | null> {
+  if (typeof error !== 'object' || error === null || !('context' in error)) return null
+  const context = (error as { context?: unknown }).context
+  if (!(context instanceof Response)) return null
+  try {
+    const payload = (await context.clone().json()) as { error?: unknown }
+    if (typeof payload.error === 'string' && payload.error.trim()) return payload.error.trim()
+  } catch {
+    // Corps non JSON : on garde le message générique.
+  }
+  return null
 }
 
 export default function FacturaHelp({ role, dialogRef, onOpen, onClose }: Props) {
@@ -56,46 +71,149 @@ export default function FacturaHelp({ role, dialogRef, onOpen, onClose }: Props)
     setTurns(current => current.map(turn => turn.id === id ? { ...turn, reply } : turn))
   }
 
+  function addTurn(questionText: string, reply: Reply): number {
+    const id = nextTurnId.current++
+    setTurns(current => [...current, { id, question: questionText, reply }])
+    return id
+  }
+
+  /** Appelle l'Edge Function ; renvoie null si la requête a été annulée. */
+  async function callHelp(body: Record<string, unknown>): Promise<{ answer: string } | null> {
+    const controller = new AbortController()
+    request.current = controller
+    try {
+      const { data, error } = await supabase.functions.invoke<{ answer?: unknown }>('factura-help', {
+        body,
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+      })
+      if (controller.signal.aborted) return null
+      const answer = typeof data?.answer === 'string' ? data.answer.trim() : ''
+      if (error || !answer) throw error ?? new Error('Réponse vide')
+      return { answer }
+    } catch (error) {
+      if (controller.signal.aborted) return null
+      throw error
+    }
+  }
+
+  async function answerTopic(topic: HelpTopic, questionText = helpGuide[topic].title) {
+    const id = addTurn(questionText, { state: 'loading', topic })
+    if (isTestSessionEnabled || !navigator.onLine) {
+      finishTurn(id, { state: 'guide', topic })
+      return
+    }
+    try {
+      const result = await callHelp({ topic })
+      if (!result) return
+      finishTurn(id, { state: 'answered', topic, text: result.answer, source: 'gemini' })
+    } catch {
+      finishTurn(id, { state: 'guide', topic })
+    }
+  }
+
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const submitted = question.trim()
     if (!submitted || loading) return
-    const id = nextTurnId.current++
     setQuestion('')
+
     const greeting = /^(bonjour|bonsoir|salut|coucou|hello|hi|hey|bon matin|bonne soiree)(\s|[!.?,]*)$/i
       .test(submitted.normalize('NFD').replace(/\p{M}/gu, ''))
-    const recognized = greeting ? null : recognizeHelpTopic(submitted, pathname)
-    if (!recognized) {
-      setTurns(current => [...current, {
-        id,
-        question: submitted,
-        reply: greeting ? { state: 'welcome' } : { state: 'unknown' },
-      }])
-      return
-    }
-    if (isTestSessionEnabled || !navigator.onLine) {
-      setTurns(current => [...current, { id, question: submitted, reply: { state: 'guide', topic: recognized } }])
+    if (greeting) {
+      addTurn(submitted, { state: 'welcome' })
       return
     }
 
-    const controller = new AbortController()
-    request.current = controller
-    setTurns(current => [...current, { id, question: submitted, reply: { state: 'loading', topic: recognized } }])
-    try {
-      const { data, error } = await supabase.functions.invoke<{ answer?: unknown }>('factura-help', {
-        body: { topic: recognized },
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
-      })
-      if (controller.signal.aborted) return
-      const answer = typeof data?.answer === 'string' ? data.answer.trim() : ''
-      if (error || !answer) {
-        finishTurn(id, { state: 'guide', topic: recognized })
+    const dataQuery = recognizeDataQuery(submitted)
+    if (dataQuery) {
+      if (isTestSessionEnabled) {
+        addTurn(submitted, {
+          state: 'answered',
+          source: 'local',
+          text: 'La session de test locale ne consulte pas les données synchronisées. Connectez-vous avec un compte réel pour poser une question sur vos factures.',
+        })
         return
       }
-      finishTurn(id, { state: 'answered', topic: recognized, text: answer })
-    } catch {
-      if (!controller.signal.aborted) finishTurn(id, { state: 'guide', topic: recognized })
+      if (!navigator.onLine) {
+        addTurn(submitted, {
+          state: 'answered',
+          source: 'local',
+          text: 'Hors ligne : je ne peux pas consulter les données synchronisées. Reconnectez-vous puis réessayez, ou ouvrez la page « Factures ».',
+        })
+        return
+      }
+      const id = addTurn(submitted, { state: 'loading' })
+      try {
+        const result = await callHelp({ data: dataQuery })
+        if (!result) return
+        finishTurn(id, { state: 'answered', text: result.answer, source: 'data' })
+      } catch (error) {
+        const message = await functionErrorMessage(error)
+        finishTurn(id, {
+          state: 'answered',
+          source: 'local',
+          text: message ?? 'Je ne peux pas consulter les données pour le moment. Vérifiez votre connexion puis réessayez.',
+        })
+      }
+      return
     }
+
+    const recognized = recognizeHelpTopic(submitted, pathname)
+    if (!recognized) {
+      if (isTestSessionEnabled || !navigator.onLine) {
+        addTurn(submitted, { state: 'unknown' })
+        return
+      }
+      const id = addTurn(submitted, { state: 'loading' })
+      try {
+        const sanitized = sanitizeHelpQuestion(submitted)
+        if (!sanitized) throw new Error('Question vide')
+        const result = await callHelp({ question: sanitized })
+        if (!result) return
+        finishTurn(id, { state: 'answered', text: result.answer, source: 'gemini' })
+      } catch {
+        finishTurn(id, { state: 'unknown' })
+      }
+      return
+    }
+
+    if (isTestSessionEnabled || !navigator.onLine) {
+      addTurn(submitted, { state: 'guide', topic: recognized })
+      return
+    }
+
+    const id = addTurn(submitted, { state: 'loading', topic: recognized })
+    try {
+      const sanitized = sanitizeHelpQuestion(submitted)
+      const result = await callHelp(sanitized ? { topic: recognized, question: sanitized } : { topic: recognized })
+      if (!result) return
+      finishTurn(id, { state: 'answered', topic: recognized, text: result.answer, source: 'gemini' })
+    } catch {
+      finishTurn(id, { state: 'guide', topic: recognized })
+    }
+  }
+
+  function chooseTopic(topic: HelpTopic) {
+    if (loading) return
+    void answerTopic(topic)
+  }
+
+  function topicChoices(disabled: boolean) {
+    return (
+      <div className="flex max-h-56 flex-wrap gap-2 overflow-y-auto pt-1">
+        {helpTopicIds.map((topic) => (
+          <button
+            key={topic}
+            type="button"
+            disabled={disabled}
+            onClick={() => chooseTopic(topic)}
+            className="rounded-full border border-stone-300 bg-[#faf9f6] px-3 py-1.5 text-left text-xs font-medium text-stone-700 transition hover:border-[#234536] hover:text-[#234536] disabled:opacity-50"
+          >
+            {helpGuide[topic].title}
+          </button>
+        ))}
+      </div>
+    )
   }
 
   return (
@@ -139,7 +257,7 @@ export default function FacturaHelp({ role, dialogRef, onOpen, onClose }: Props)
               <div className="flex items-start gap-3">
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#e8efe9] text-[#234536]"><Bot size={17} aria-hidden="true" /></span>
                 <div className="max-w-[88%] rounded-2xl rounded-tl-md border border-stone-200 bg-white px-4 py-3 text-sm leading-6 shadow-sm">
-                  Bonjour, comment puis-je vous aider ? Vous pouvez me demander comment créer ou envoyer une facture, gérer les rappels ou synchroniser Factura.
+                  Bonjour, comment puis-je vous aider ? Posez une question sur Factura (créer, supprimer ou imprimer une facture, approuver, rôles, sauvegardes, synchronisation…) ou demandez l’état de vos factures.
                 </div>
               </div>
             )}
@@ -156,22 +274,31 @@ export default function FacturaHelp({ role, dialogRef, onOpen, onClose }: Props)
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#e8efe9] text-[#234536]"><Bot size={17} aria-hidden="true" /></span>
                     <div className="max-w-[90%] space-y-3 rounded-2xl rounded-tl-md border border-stone-200 bg-white px-4 py-3 text-sm leading-6 shadow-sm">
                       {reply.state === 'welcome' && <p>Bonjour ! Comment puis-je vous aider dans Factura aujourd’hui ?</p>}
-                      {reply.state === 'unknown' && <p>Je n’ai pas reconnu le sujet. Essayez une question comme « {exampleForPage(pathname)} ».</p>}
-                      {reply.state === 'loading' && <p className="flex items-center gap-2 text-stone-500"><LoaderCircle className="animate-spin" size={16} aria-hidden="true" /> Je prépare une réponse…</p>}
-                      {topic && reply.state !== 'loading' && (
+                      {reply.state === 'unknown' && (
                         <>
-                          {reply.state === 'answered' ? (
-                            <p className="whitespace-pre-line break-words">{reply.text}</p>
-                          ) : (
-                            <>
-                              <h3 className="font-semibold">{helpGuide[topic].title}</h3>
-                              <ol className="list-decimal space-y-2 pl-5 marker:font-semibold marker:text-[#234536]">
-                                {helpGuide[topic].steps.map(step => <li key={step} className="text-pretty">{step.replaceAll('« ', '«\u00a0').replaceAll(' »', '\u00a0»')}</li>)}
-                              </ol>
-                            </>
-                          )}
+                          <p>Je n’ai pas reconnu le sujet. Choisissez un sujet ci-dessous ou reformulez votre question.</p>
+                          {topicChoices(loading)}
+                        </>
+                      )}
+                      {reply.state === 'loading' && <p className="flex items-center gap-2 text-stone-500"><LoaderCircle className="animate-spin" size={16} aria-hidden="true" /> Je prépare une réponse…</p>}
+                      {reply.state === 'answered' && (
+                        <>
+                          <p className="whitespace-pre-line break-words">{reply.text}</p>
                           {link && link.to !== pathname && <Link to={link.to} onClick={onClose} className="inline-flex items-center gap-2 font-semibold text-[#234536] underline underline-offset-4">{link.label}<ArrowRight size={15} aria-hidden="true" /></Link>}
-                          <p className="text-xs text-stone-500">{reply.state === 'answered' ? 'Gemini · Aide Factura' : 'Guide Factura'}</p>
+                          {reply.source === 'gemini' && !reply.topic && topicChoices(loading)}
+                          <p className="text-xs text-stone-500">
+                            {reply.source === 'gemini' ? 'Gemini · Aide Factura' : reply.source === 'data' ? 'Données Factura' : 'Guide Factura'}
+                          </p>
+                        </>
+                      )}
+                      {reply.state === 'guide' && topic && (
+                        <>
+                          <h3 className="font-semibold">{helpGuide[topic].title}</h3>
+                          <ol className="list-decimal space-y-2 pl-5 marker:font-semibold marker:text-[#234536]">
+                            {helpGuide[topic].steps.map(step => <li key={step} className="text-pretty">{step.replaceAll('« ', '«\u00a0').replaceAll(' »', '\u00a0»')}</li>)}
+                          </ol>
+                          {link && link.to !== pathname && <Link to={link.to} onClick={onClose} className="inline-flex items-center gap-2 font-semibold text-[#234536] underline underline-offset-4">{link.label}<ArrowRight size={15} aria-hidden="true" /></Link>}
+                          <p className="text-xs text-stone-500">Guide Factura</p>
                         </>
                       )}
                     </div>
@@ -202,7 +329,7 @@ export default function FacturaHelp({ role, dialogRef, onOpen, onClose }: Props)
               </button>
             </div>
             <p id="help-privacy" className="px-1 pt-2 text-center text-[11px] leading-4 text-stone-500">
-              Votre message reste sur cet appareil. Seul le sujet reconnu est envoyé à Gemini.
+              Votre question est nettoyée sur cet appareil avant l’envoi à Gemini (sans email, téléphone, numéro ni montant). Les questions sur vos factures interrogent directement Factura, sans Gemini.
             </p>
           </div>
         </form>
