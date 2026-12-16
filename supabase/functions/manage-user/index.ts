@@ -1,5 +1,6 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { requireSuperadmin } from '../_shared/auth.ts'
+import { generateTemporaryPassword } from '../_shared/temporary-password.ts'
+import { requireAdmin, requireSuperadmin } from '../_shared/auth.ts'
 import { errorResponse, HttpError, json, preflight } from '../_shared/http.ts'
 import {
   logSecurityEvent,
@@ -49,13 +50,16 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { admin, user } = await requireSuperadmin(req)
     const body = (await req.json().catch(() => null)) as ManageUserBody | null
 
     if (!body) {
       throw new HttpError(400, 'Corps de requête JSON invalide.')
     }
 
+    const resettingPassword = body.action === 'reset_password'
+    const { admin, user, profile } = resettingPassword
+      ? await requireAdmin(req)
+      : await requireSuperadmin(req)
     const userId = typeof body.userId === 'string' ? body.userId.trim() : ''
     if (!UUID_PATTERN.test(userId)) {
       throw new HttpError(400, 'Identifiant utilisateur invalide.')
@@ -63,7 +67,7 @@ Deno.serve(async (req) => {
 
     const { data: target, error: targetError } = await admin
       .from('profiles')
-      .select('id, role, disabled')
+      .select('id, role, disabled, email')
       .eq('id', userId)
       .maybeSingle()
 
@@ -77,29 +81,63 @@ Deno.serve(async (req) => {
       throw new HttpError(404, 'Utilisateur introuvable.')
     }
 
+    if (resettingPassword) {
+      if (
+        user.id === userId || target.disabled ||
+        !(target.role === 'secretary' || (profile.role === 'superadmin' && target.role === 'admin'))
+      ) {
+        throw new HttpError(403, 'Vous ne pouvez pas réinitialiser ce compte.')
+      }
+
+      const temporaryPassword = generateTemporaryPassword()
+      const { error } = await admin.auth.admin.updateUserById(userId, {
+        password: temporaryPassword,
+        app_metadata: {
+          factura_password_reset: { id: crypto.randomUUID(), actor_id: user.id },
+        },
+      })
+      if (error) throw new HttpError(500, 'Réinitialisation du mot de passe impossible.')
+
+      const event = {
+        type: 'user_managed' as const,
+        severity: 'info' as const,
+        actorId: user.id,
+        actorEmail: user.email,
+        subject: userId,
+        details: { action: 'reset_password' },
+      }
+      logSecurityEvent(event)
+      try {
+        await recordSecurityEvent(admin, event)
+      } catch {
+        console.error('security_event_password_reset_failed')
+      }
+
+      const response = json({ email: target.email, temporaryPassword })
+      response.headers.set('Cache-Control', 'no-store')
+      return response
+    }
+
     if (body.action === 'set_role') {
       if (!isUserRole(body.role)) {
         throw new HttpError(400, 'Rôle invalide.')
       }
 
-      if (
-        target.role === 'superadmin' &&
-        target.disabled !== true &&
-        body.role !== 'superadmin'
-      ) {
-        const activeSuperadmins = await countActiveSuperadmins(admin)
-        if (activeSuperadmins <= 1) {
-          throw new HttpError(
-            409,
-            'Impossible de rétrograder le dernier superadmin actif.',
-          )
-        }
+      if (user.id === userId || target.role === 'superadmin' || body.role === 'superadmin') {
+        throw new HttpError(403, 'Vous ne pouvez pas attribuer ce rôle à cet utilisateur.')
       }
 
-      const { error: updateError } = await admin
+      const { data: updated, error: updateError } = await admin
         .from('profiles')
         .update({ role: body.role })
         .eq('id', userId)
+        .eq('role', target.role)
+        .select('id')
+        .maybeSingle()
+
+      if (!updateError && !updated) {
+        throw new HttpError(409, 'Le rôle a changé. Actualisez la liste des utilisateurs.')
+      }
 
       if (updateError) {
         throw new HttpError(

@@ -25,7 +25,7 @@ import Security from './pages/Security'
 import Users from './pages/Users'
 import {
   canExportData,
-  canManageUsers,
+  canAccessUsers,
   canMergeClients,
   canViewActivityLog,
   canViewApprovals,
@@ -57,7 +57,7 @@ function LocalWorkspace({ userId }: { userId: string }) {
   }, [access])
 
   if (access === 'loading') return <Loading />
-  if (access === 'allowed') return <Layout />
+  if (access === 'allowed') return <Layout userId={userId} />
   return (
     <main className="ui-auth-screen">
       <section className="ui-auth-card space-y-4">
@@ -73,24 +73,6 @@ function LocalWorkspace({ userId }: { userId: string }) {
       </section>
     </main>
   )
-}
-
-function SuperadminOnly({ children }: { children: ReactNode }) {
-  const session = useAuthStore((state) => state.session)
-  const userProfile = useAuthStore((state) => state.userProfile)
-  const profileLoading = useAuthStore((state) => state.profileLoading)
-
-  if (!session) return <Navigate to="/login" replace />
-  if (profileLoading) return <Loading />
-  if (
-    !userProfile ||
-    userProfile.disabled ||
-    !canManageUsers(userProfile.role)
-  ) {
-    return <Navigate to="/" replace />
-  }
-
-  return <>{children}</>
 }
 
 function AdminOnly({
@@ -110,6 +92,12 @@ function AdminOnly({
     return <Navigate to="/" replace />
   }
 
+  return <>{children}</>
+}
+
+function InitialPasswordGate({ children }: { children: ReactNode }) {
+  const mustChangePassword = useAuthStore(state => state.userProfile?.mustChangePassword)
+  if (mustChangePassword) return <ResetPassword initial />
   return <>{children}</>
 }
 
@@ -138,7 +126,9 @@ function App() {
             element={
               session ? (
                 <MfaGate>
-                  <LocalWorkspace key={session.user.id} userId={session.user.id} />
+                  <InitialPasswordGate>
+                    <LocalWorkspace key={session.user.id} userId={session.user.id} />
+                  </InitialPasswordGate>
                 </MfaGate>
               ) : (
                 <Navigate to="/login" replace />
@@ -190,9 +180,9 @@ function App() {
             <Route
               path="users"
               element={
-                <SuperadminOnly>
+                <AdminOnly check={canAccessUsers}>
                   <Users />
-                </SuperadminOnly>
+                </AdminOnly>
               }
             />
           </Route>

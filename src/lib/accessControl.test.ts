@@ -289,16 +289,15 @@ test('contournement console : une secrétaire ne peut pas modifier une facture s
   )
 })
 
-test('Edge Functions : JWT et rôle superadmin vérifiés avant toute action', () => {
-  for (const name of ['create-user', 'manage-user']) {
-    const source = readRepoFile(`supabase/functions/${name}/index.ts`)
-    const requireIndex = source.search(/requireSuperadmin\(req\)/i)
-    const bodyIndex = source.indexOf('const body =')
+test('Edge Functions : JWT et rôle vérifiés avant les actions sur les profils', () => {
+  const create = readRepoFile('supabase/functions/create-user/index.ts')
+  assert.match(create, /requireSuperadmin\(req\)/)
+  assert.ok(create.indexOf('await requireSuperadmin') < create.indexOf('const body ='))
 
-    assert.match(source, /requireSuperadmin\(req\)/i, name)
-    assert.match(source, /from '\.\.\/_shared\/auth\.ts'/i, name)
-    assert.ok(requireIndex >= 0 && requireIndex < bodyIndex, name)
-  }
+  const manage = readRepoFile('supabase/functions/manage-user/index.ts')
+  assert.match(manage, /resettingPassword\s*\? await requireAdmin\(req\)\s*:\s*await requireSuperadmin\(req\)/)
+  assert.ok(manage.indexOf('await requireAdmin') < manage.indexOf(".from('profiles')", manage.indexOf('const userId')))
+  assert.match(manage, /user\.id === userId \|\| target\.role === 'superadmin' \|\| body\.role === 'superadmin'/)
 
   assert.match(sharedAuth, /req\.headers\.get\('Authorization'\)/i)
   assert.match(sharedAuth, /caller\.auth\.getUser\(\)/i)

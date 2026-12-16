@@ -97,6 +97,10 @@ export async function setManagedUserDisabled(
   })
 }
 
+export function resetManagedUserPassword(userId: string): Promise<CreatedUserCredentials> {
+  return invokeFunction<CreatedUserCredentials>('manage-user', { action: 'reset_password', userId })
+}
+
 export async function sendPasswordReset(email: string): Promise<void> {
   const redirectTo = `${window.location.origin}/reset-password`
   const { error } = await supabase.auth.resetPasswordForEmail(email, {

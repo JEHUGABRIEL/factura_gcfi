@@ -82,9 +82,9 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
     background: { absolutePosition: { x: 126, y: 258 },
       svg: `<svg xmlns="http://www.w3.org/2000/svg" width="340" height="320">
         <g transform="rotate(-45 170 160)" opacity="0.18">
-          <g transform="translate(4 101) scale(0.27)">${logo.replace('#C8102E', '#999999').replace('#0A0A0A', '#777777')}</g>
-          <text x="120" y="171" font-size="76" font-weight="bold" fill="#888888"><tspan fill="#999999">C</tspan>FI</text>
-          <text x="120" y="207" font-size="38" fill="#888888">Telecom</text>
+          <g transform="translate(4 101) scale(0.27)">${logo}</g>
+          <text x="120" y="171" font-size="76" font-weight="bold" fill="#0A0A0A"><tspan fill="${red}">C</tspan>FI</text>
+          <text x="120" y="207" font-size="38" fill="#0A0A0A">Telecom</text>
         </g></svg>` },
     watermark: draft ? { text: 'BROUILLON', color: '#888888', opacity: 0.15, angle: -45, fontSize: 52 } : undefined,
     footer: (page: number, pages: number) => ({ margin: [30, 8], stack: [

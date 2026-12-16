@@ -8,6 +8,7 @@ export type UserProfile = {
   fullName: string
   role: UserRole
   disabled: boolean
+  mustChangePassword?: boolean
 }
 
 export type ManagedUser = UserProfile & {
@@ -50,19 +51,19 @@ export function activeSuperadminCount(
     .length
 }
 
-/**
- * Un changement de rôle ne doit jamais laisser l'application sans superadmin
- * actif. Les superadmins déjà désactivés ne comptent pas.
- */
+export function canResetUserPassword(actor: UserProfile | null, target: UserProfile): boolean {
+  return !!actor && !actor.disabled && !target.disabled && actor.id !== target.id &&
+    ((actor.role === 'admin' && target.role === 'secretary') ||
+      (actor.role === 'superadmin' && target.role !== 'superadmin'))
+}
+
 export function canChangeUserRole(
-  target: Pick<ManagedUser, 'role' | 'disabled'>,
+  actor: UserProfile | null,
+  target: UserProfile,
   nextRole: UserRole,
-  users: readonly Pick<ManagedUser, 'role' | 'disabled'>[],
 ): boolean {
-  if (nextRole === target.role) return true
-  if (target.role !== 'superadmin' || target.disabled) return true
-  if (nextRole === 'superadmin') return true
-  return activeSuperadminCount(users) > 1
+  return !!actor && !actor.disabled && actor.id !== target.id &&
+    actor.role === 'superadmin' && target.role !== 'superadmin' && nextRole !== 'superadmin'
 }
 
 export function canToggleUserDisabled(

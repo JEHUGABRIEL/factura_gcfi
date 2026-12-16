@@ -13,7 +13,8 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
       create schema auth; grant usage on schema auth to authenticated;
       create function auth.uid() returns uuid language sql stable as
         $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
-      create table auth.users (id uuid primary key,email text,raw_user_meta_data jsonb);
+      create table auth.users (id uuid primary key,email text,raw_user_meta_data jsonb,encrypted_password text, raw_app_meta_data jsonb);
+      create table auth.sessions (id uuid primary key, user_id uuid not null references auth.users(id));
       create schema storage; create table storage.buckets (
         id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
       create table storage.objects(bucket_id text);
@@ -21,6 +22,13 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     const schema = readFileSync(new URL('../../supabase-schema.sql', import.meta.url), 'utf8')
     await db.exec(schema)
     await db.exec(schema)
+    for (const migration of [
+      '20261213009300_initial_password_change.sql',
+      '20261213009400_temporary_password_reset.sql',
+    ]) {
+      const path = new URL(`../../supabase/migrations/${migration}`, import.meta.url)
+      await db.exec(readFileSync(path, 'utf8'))
+    }
     // Ticket 83 : les Edge Functions lisent et mettent à jour les factures
     // avec service_role ; sans GRANT, PostgREST répond 42501 (PDF signé, email).
     await db.exec('set role service_role')
@@ -42,6 +50,15 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     )
     const transition = (status: string) => db.query("update invoices set status=$1 where id='fixture' returning status", [status])
     const denied = (operation: Promise<unknown>) => assert.rejects(operation, {code: '42501'})
+    await db.exec('reset role')
+    await db.query('update public.profiles set must_change_password = true where id = $1', [secretary])
+    await db.exec('set role authenticated')
+    await login(secretary)
+    await denied(db.exec("insert into invoices(id,number,client_snapshot,date) values ('bloquee','TEST-B','{}',current_date)"))
+    await db.exec('reset role')
+    await db.query("update auth.users set encrypted_password = 'nouveau-hachage-de-recette' where id = $1", [secretary])
+    await db.exec('set role authenticated')
+    assert.equal((await db.query<{ must_change_password: boolean }>('select must_change_password from public.profiles')).rows[0].must_change_password, false)
     await login(secretary)
     await db.exec("insert into invoices(id,number,client_snapshot,date) values ('fixture','TEST','{}',current_date)")
     await db.exec("insert into invoices(id,number,client_snapshot,date,due_date) values ('rappel','TEST-R','{}',current_date,current_date+5)")
@@ -129,6 +146,44 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     await db.exec('set role service_role')
     await db.query("insert into security_events(event_type) values ('test')")
     await denied(db.query('delete from security_events'))
+
+    await db.exec('reset role')
+    const oldSession = '00000000-0000-4000-8000-000000000010'
+    const newSession = '00000000-0000-4000-8000-000000000011'
+    await db.query('insert into auth.sessions values ($1,$2)', [oldSession, secretary])
+    const resetMetadata = (actor: string, target: string) => db.query(
+      "update auth.users set raw_app_meta_data = jsonb_build_object('factura_password_reset',jsonb_build_object('id',gen_random_uuid(),'actor_id',$1::text)) where id=$2",
+      [actor, target],
+    )
+    await denied(resetMetadata(admin, admin))
+    await denied(resetMetadata(secretary, admin))
+    await db.transaction(async (tx) => {
+      await tx.query("update auth.users set encrypted_password = 'hachage-temporaire' where id = $1", [secretary])
+      await tx.query(
+        "update auth.users set raw_app_meta_data = jsonb_build_object('factura_password_reset',jsonb_build_object('id',gen_random_uuid(),'actor_id',$1::text)) where id=$2",
+        [admin, secretary],
+      )
+    })
+    assert.equal((await db.query('select id from auth.sessions where id=$1', [oldSession])).rows.length, 0)
+    await db.query('insert into auth.sessions values ($1,$2)', [newSession, secretary])
+    const setSession = (sessionId: string) => db.query(
+      "select set_config('request.jwt.claims',$1,false)",
+      [JSON.stringify({ aal: 'aal1', session_id: sessionId })],
+    )
+    const staffAccess = async () =>
+      (await db.query<{ allowed: boolean }>('select public.is_active_staff() as allowed')).rows[0].allowed
+    await db.exec('set role authenticated')
+    await login(secretary)
+    await setSession(newSession)
+    assert.equal((await db.query<{ must_change_password: boolean }>('select must_change_password from profiles')).rows[0].must_change_password, true)
+    assert.equal(await staffAccess(), false)
+    await db.exec('reset role')
+    await db.query("update auth.users set encrypted_password = 'hachage-final' where id = $1", [secretary])
+    await db.exec('set role authenticated')
+    assert.equal(await staffAccess(), true)
+    await setSession(oldSession)
+    assert.equal(await staffAccess(), false)
+    assert.equal((await db.query('select id from profiles')).rows.length, 0)
   } finally {
     await db.close()
   }
