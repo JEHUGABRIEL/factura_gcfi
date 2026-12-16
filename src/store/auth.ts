@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { FunctionsHttpError } from '@supabase/supabase-js'
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import {
@@ -237,10 +238,27 @@ export const useAuthStore = create<AuthState>((set) => ({
       return
     }
 
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
+    const { data: credentials, error: loginError } = await supabase.functions.invoke<{
+      access_token: string
+      refresh_token: string
+    }>('password-login', {
+      body: { email, password },
     })
+    if (loginError instanceof FunctionsHttpError) {
+      const response: Response = loginError.context
+      const details = await response.json().catch(() => null)
+      if (isEmailNotConfirmedError(details)) throw new Error(EMAIL_NOT_CONFIRMED_MESSAGE)
+      throw Object.assign(new Error('Connexion refusée.'), {
+        status: response.status,
+        code: details?.code,
+        retryAfter: details?.retryAfter,
+      })
+    }
+    if (loginError || !credentials?.access_token || !credentials?.refresh_token) {
+      throw Object.assign(new Error('Connexion temporairement indisponible.'), { code: 'login_unavailable' })
+    }
+
+    const { data, error } = await supabase.auth.setSession(credentials)
     if (error) {
       if (isEmailNotConfirmedError(error)) {
         throw new Error(EMAIL_NOT_CONFIRMED_MESSAGE)

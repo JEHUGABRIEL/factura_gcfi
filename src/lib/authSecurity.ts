@@ -9,6 +9,7 @@ type AuthErrorLike = {
   code?: string | null
   message?: string | null
   status?: number
+  retryAfter?: number
 }
 
 function authErrorLike(error: unknown): AuthErrorLike {
@@ -22,7 +23,8 @@ function authErrorLike(error: unknown): AuthErrorLike {
       : null
 
   const status = 'status' in error && typeof error.status === 'number' ? error.status : undefined
-  return { code, message, status }
+  const retryAfter = 'retryAfter' in error && typeof error.retryAfter === 'number' ? error.retryAfter : undefined
+  return { code, message, status, retryAfter }
 }
 
 export function isEmailConfirmed(
@@ -72,7 +74,15 @@ ne pas révéler si l'adresse existe.
 export function signInErrorMessage(error: unknown): string {
   const like = authErrorLike(error)
   if (isEmailNotConfirmedError(like)) return EMAIL_NOT_CONFIRMED_MESSAGE
-  if (isAuthRateLimitError(like)) return AUTH_RATE_LIMIT_MESSAGE
+  if (isAuthRateLimitError(like)) {
+    if (like.retryAfter && like.retryAfter > 0 && Number.isFinite(like.retryAfter)) {
+      const seconds = Math.ceil(like.retryAfter)
+      if (seconds < 60) return `Trop de tentatives. Réessayez dans ${seconds} s.`
+      return `Trop de tentatives. Réessayez dans ${Math.ceil(seconds / 60)} min.`
+    }
+    return AUTH_RATE_LIMIT_MESSAGE
+  }
+  if (like.code === 'login_unavailable') return 'Connexion temporairement indisponible. Réessayez dans un instant.'
   return INVALID_CREDENTIALS_MESSAGE
 }
 

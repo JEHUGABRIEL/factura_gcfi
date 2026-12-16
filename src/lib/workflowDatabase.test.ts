@@ -10,6 +10,7 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
   try {
     await db.exec(`
       create role anon; create role authenticated; create role service_role bypassrls;
+      create role supabase_auth_admin;
       create schema auth; grant usage on schema auth to authenticated;
       create function auth.uid() returns uuid language sql stable as
         $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;

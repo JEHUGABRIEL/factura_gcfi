@@ -556,6 +556,18 @@ Calculs financiers (montants, taux) : ne jamais modifier sans accord explicite.
 - L'enrôlement n'est pas imposé à un admin qui n'a encore aucun facteur : il
   voit l'invitation dans `/security`. Dès qu'un facteur est vérifié, le
   challenge devient obligatoire à chaque login.
+- Connexion par mot de passe : la fonction `password-login` réserve une vérification
+  par email normalisé dans PostgreSQL. Cinq échecs en quinze minutes bloquent les
+  nouvelles connexions pour quinze minutes. Le compteur est partagé entre appareils.
+  Les erreurs réseau et les refus temporaires de Supabase ne comptent pas comme
+  mots de passe incorrects. La réinitialisation du mot de passe et le renouvellement
+  des sessions passent par leurs flux existants.
+- Pour publier ce changement, appliquer la migration `20261216009700`, déployer
+  `password-login` avec `--no-verify-jwt`, puis sélectionner la fonction Postgres
+  `public.check_password_login_lock` pour le hook **Custom Access Token** dans
+  **Authentication → Hooks** avant de publier le frontend. Ce hook, disponible
+  sur Free, bloque aussi une nouvelle session par mot de passe pendant un verrou
+  actif. Les échecs envoyés directement à Supabase restent soumis à sa limite par IP.
 - `src/lib/testSession.ts` reste limité à `DEV` sans clés Supabase ; il ne doit
   jamais être activé en production.
 
