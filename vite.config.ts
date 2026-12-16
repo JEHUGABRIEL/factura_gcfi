@@ -51,15 +51,21 @@ export default defineConfig({
         display: 'standalone',
         icons: [
           {
-            // Générées par `npm run icons` depuis public/logo.svg.
-            src: 'pwa-192.png',
+            // Générées par `npm run icons` depuis scripts/installation-icon.svg.
+            src: 'pwa-install-192.png',
             sizes: '192x192',
             type: 'image/png',
           },
           {
-            src: 'pwa-512.png',
+            src: 'pwa-install-512.png',
             sizes: '512x512',
             type: 'image/png',
+          },
+          {
+            src: 'pwa-install-maskable-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
           },
         ],
       },

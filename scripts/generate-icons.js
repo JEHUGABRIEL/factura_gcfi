@@ -1,5 +1,5 @@
 /**
- * Génère les icônes PNG du manifest PWA à partir de public/logo.svg.
+ * Décline l’icône d’installation de Factura pour le bureau, Android et iOS.
  * Usage : npm run icons (après `npm install -D sharp`).
  */
 import path from 'node:path'
@@ -7,31 +7,25 @@ import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const source = path.join(root, 'public', 'logo.svg')
-const sizes = [192, 512]
+const source = path.join(root, 'scripts', 'installation-icon.svg')
+const icons = [
+  { file: 'pwa-install-192.png', size: 192, rounded: true },
+  { file: 'pwa-install-512.png', size: 512, rounded: true },
+  { file: 'pwa-install-maskable-512.png', size: 512, rounded: false },
+  { file: 'apple-touch-icon.png', size: 180, rounded: false },
+]
 
-for (const size of sizes) {
-  const target = path.join(root, 'public', `pwa-${size}.png`)
+for (const { file, size, rounded } of icons) {
+  const icon = sharp(source).resize(size, size)
+  if (rounded) {
+    const radius = Math.round(size * 0.22)
+    const mask = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="${size}" height="${size}" rx="${radius}" fill="white"/></svg>`
+    icon.composite([{ input: Buffer.from(mask), blend: 'dest-in' }])
+  } else {
+    // Android et iOS appliquent leur propre découpe sur un fond opaque.
+    icon.removeAlpha()
+  }
+  await icon.png({ compressionLevel: 9 }).toFile(path.join(root, 'public', file))
 
-  // `contain` + fond blanc : le viewBox de logo.svg est recadré sur le dessin
-  // (329 × 460), un `cover` rognerait le haut et le bas du monogramme. La marge
-  // de 8 % évite que l'encre touche les bords de l'icône.
-  const inner = Math.round(size * 0.84)
-  const pad = Math.round((size - inner) / 2)
-
-  await sharp(source)
-    .resize(inner, inner, { fit: 'contain', background: '#ffffff' })
-    .extend({
-      top: pad,
-      bottom: size - inner - pad,
-      left: pad,
-      right: size - inner - pad,
-      background: '#ffffff',
-    })
-    .png({ compressionLevel: 9 })
-    .toFile(target)
-
-  console.log(`✓ public/pwa-${size}.png (${size}×${size})`)
+  console.log(`✓ public/${file} (${size}×${size})`)
 }
-
-console.log(`${sizes.length} icônes générées depuis public/logo.svg.`)
