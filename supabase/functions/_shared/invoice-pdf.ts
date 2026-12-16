@@ -28,6 +28,8 @@ const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" v
   <path fill="#C8102E" d="M179.9 26.0 L385.2 40.2 L395.8 43.7 L381.6 50.8 L417.0 57.8 L371.0 132.2 L225.9 132.2 L187.0 164.0 L187.0 365.7 L169.3 386.9 L95.0 316.2 L91.5 107.4 L151.6 40.2 Z" />
   <path fill="#0A0A0A" d="M268.4 185.2 L420.5 192.3 L420.5 358.6 L378.1 401.1 L300.2 397.5 L257.8 486.0 L250.7 319.7 L342.7 312.6 L339.2 263.1 L300.2 256.0 Z" />
 </svg>`
+const logoPaths = logo.slice(logo.indexOf('<path'), logo.lastIndexOf('</svg>'))
+const headerLogo = `<svg xmlns="http://www.w3.org/2000/svg" width="329" height="460" viewBox="91.5 26 329 460">${logoPaths}</svg>`
 
 const amount = (value: number) => Math.round(value).toLocaleString('fr-FR').replace(/[\u202f ]/g, '\u00a0')
 
@@ -54,8 +56,16 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
   if (signed && !images) throw new Error('Signature et cachet requis pour ce document.')
   const awaitingSignature = ['draft', 'pending_approval', 'rejected'].includes(row.status)
   const date = row.date.split('-').reverse().join('/')
+  const shortDate = date.replace(/\/\d{2}(\d{2})$/, '/$1')
+  const watermarkScale = 1.5
   const title = (row.document_type === 'proforma' ? 'PROFORMA : ' : 'FACTURE : ') + row.number
   const name = row.client_type === 'walkin' ? row.walkin_client?.name ?? row.client_snapshot.name : row.client_snapshot.name
+  const references = [
+    ['Réf.', row.reference?.trim() || row.number],
+    ['Date', shortDate],
+    ['Client', name],
+    ['Objet', row.object_label || '—'],
+  ]
   const red = '#C8102E'
   const totalRow = (label: string, value: number, highlighted = false) => [
     { text: label, colSpan: 4, alignment: 'right', bold: true, italics: highlighted, color: highlighted ? red : 'black' },
@@ -68,40 +78,38 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
       'Tél. : ' + company.phone, 'Email : ' + company.email, 'RCCM : ' + company.rccm + '    NIF : ' + company.nif],
   ]] } }
   const signatureBlock = { columns: [{ text: '', width: '*' }, { width: signed ? 215 : 180, alignment: 'right', stack: [
-    { text: 'Fait à Bangui, le ' + date, bold: true }, { text: 'Directeur Général', italics: true },
-    { margin: [0, 3], table: { widths: ['*'], body: [[{ stack: [
-      ...(signed && images ? [{ svg: signatureStamp(images), width: 205, alignment: 'center' }] : []),
-      { text: 'LE DIRECTEUR', alignment: 'center', bold: true },
-      ...(awaitingSignature ? [{ text: 'En attente de signature', alignment: 'center', color: '#777777', italics: true }] : []),
-    ] }]] }, ...(signed ? { layout: 'noBorders' } : {}) },
-    { text: company.directorName, bold: true },
+    { text: 'Fait à Bangui, le ' + date, bold: true, margin: [0, 0, 0, 4] },
+    { text: 'Directeur Général', italics: true },
+    ...(signed && images ? [{ svg: signatureStamp(images), width: 205, alignment: 'center', margin: [0, 14, 0, 0] }] : []),
+    ...(awaitingSignature ? [{ text: 'En attente de signature', color: '#777777', italics: true, margin: [0, 10, 0, 0] }] : []),
+    { text: company.directorName, bold: true, margin: [0, signed ? 70 : 38, 0, 0] },
   ] }] }
   return {
     info: { title, author: company.name }, pageSize: 'A4', pageMargins: [30, 30, 30, 132],
     defaultStyle: { font: 'Papier', fontSize: 10 },
-    background: { absolutePosition: { x: 126, y: 258 },
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" width="340" height="320">
+    background: { absolutePosition: { x: 50, y: 112 },
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${340 * watermarkScale}" height="${320 * watermarkScale}" viewBox="0 0 340 320">
         <g transform="rotate(-45 170 160)" opacity="0.18">
           <g transform="translate(4 101) scale(0.27)">${logo}</g>
-          <text x="120" y="171" font-size="76" font-weight="bold" fill="#0A0A0A"><tspan fill="${red}">C</tspan>FI</text>
+          <text x="113" y="171" font-size="76" font-weight="bold" fill="#0A0A0A"><tspan fill="${red}">C</tspan><tspan x="166">FI</tspan></text>
           <text x="120" y="207" font-size="38" fill="#0A0A0A">Telecom</text>
         </g></svg>` },
-    watermark: row.status === 'draft' ? { text: 'BROUILLON', color: '#888888', opacity: 0.15, angle: -45, fontSize: 52 } : undefined,
+    watermark: awaitingSignature ? { text: 'BROUILLON', color: '#888888', opacity: 0.15, angle: -45, fontSize: 52 } : undefined,
     footer: (page: number, pages: number) => ({ margin: [30, 8], stack: [
       ...(page === pages ? [{ text: company.thanks, alignment: 'center', margin: [0, 6] }] : []),
       { absolutePosition: { x: 26, y: 63 }, table: { widths: [535], body: [[legal]] }, layout: { hLineColor: () => red, vLineColor: () => red, hLineWidth: () => 1.4, vLineWidth: () => 1.4 } },
     ] }),
     content: [
-      { columns: [{ svg: logo, width: 40 }, { width: 435, stack: [
+      { columnGap: 5, columns: [{ svg: headerLogo, width: 35, margin: [0, -10, 0, 0] }, { width: 435, stack: [
         { text: [{ text: company.name.split(' ')[0] + ' ' }, { text: company.name.split(' ').slice(1).join(' '), color: red }], fontSize: 16, bold: true },
-        { text: company.subtitle, fontSize: 12, bold: true },
-        { canvas: [{ type: 'rect', x: 0, y: 0, w: 435, h: 1.5, color: red }], margin: [0, 0, 0, 1] },
-        { table: { widths: ['*'], body: [[{ text: company.isoMention, color: 'white', fillColor: 'black', italics: true }]] }, layout: 'noBorders' },
+        { text: company.subtitle, fontSize: 16, bold: true, characterSpacing: 0.854 },
+        { canvas: [{ type: 'rect', x: 2, y: 0, w: 433, h: 1.5, color: red }], margin: [0, 0, 0, 3] },
+        { margin: [-17, 0, 0, 0], table: { widths: ['*'], body: [[{ text: company.isoMention, color: 'white', fillColor: 'black', italics: true, alignment: 'center', characterSpacing: 0.84, noWrap: true }]] }, layout: 'noBorders' },
       ] }] },
-      { margin: [0, 23, 0, 0], stack: ['Réf. : ' + (row.reference?.trim() || row.number), 'Date : ' + date, 'Client : ' + name, 'Objet : ' + (row.object_label || '—')] },
+      { margin: [5, 23, 0, 0], stack: references.map(([label, value]) => ({ bold: true, margin: [0, 0, 0, 2], columns: [{ text: label, width: 31, decoration: 'underline' }, { text: ':', width: 8 }, { text: value, width: '*' }] })) },
       { margin: [45, 16], table: { widths: ['*'], body: [[{ text: title, alignment: 'center', fontSize: 14, bold: true }]] } },
       { table: { headerRows: 1, dontBreakRows: true, widths: ['5%', '55%', '15%', '10%', '15%'], body: [
-        ['N°', 'DESIGNATION', 'P.U. HT', 'QTE', 'MONTANT TOTAL HT'].map(text => ({ text, alignment: 'center', bold: true })),
+        ['N°', 'DESIGNATION', 'P.U. HT', 'QTE', 'MONTANT\nTOTAL HT'].map(text => ({ text, alignment: 'center', bold: true, margin: text.includes('\n') ? [0, 2, 0, 2] : [0, 6.5, 0, 6.5] })),
         ...row.lines.map((l, i) => [String(i + 1), l.description || '—', { text: amount(l.unitPrice), alignment: 'right' },
           { text: String(l.quantity).padStart(2, '0'), alignment: 'center' }, { text: amount(l.total), alignment: 'right' }]),
         totalRow('TOTAL HT', row.subtotal, true),
