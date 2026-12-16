@@ -19,12 +19,12 @@ import { formatAmount, formatDate } from '../lib/format'
 import { logInvoiceAction } from '../lib/history'
 import {
   INVOICE_STATUSES,
+  WORKFLOW_STATUSES,
   needsSignedPdf,
   STATUS_BADGE_CLASS,
   statusLabel,
 } from '../lib/invoiceStatus'
 import { reportInvoiceDeletion } from '../lib/securityAlerts'
-import type { InvoiceStatusValue } from '../lib/invoiceStatus'
 import { canDeleteInvoice, canDownloadSignedPdf, canEditInvoice } from '../lib/permissions'
 import { FALLBACK_ROLE } from '../lib/roles'
 import { showToast } from '../lib/toast'
@@ -60,7 +60,7 @@ export default function Invoices() {
   }, [])
 
   const [search, setSearch] = useState('')
-  const [status, setStatus] = useState<InvoiceStatusValue | 'all'>('all')
+  const [status, setStatus] = useState<Invoice['status'] | 'all'>('all')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
   const [page, setPage] = useState(1)
@@ -269,13 +269,13 @@ export default function Invoices() {
             id="invoice-status-filter"
             value={status}
             onChange={(event) => {
-              setStatus(event.target.value as InvoiceStatusValue | 'all')
+              setStatus(event.target.value as Invoice['status'] | 'all')
               setPage(1)
             }}
             className={inputClass}
           >
             <option value="all">Tous les statuts</option>
-            {INVOICE_STATUSES.map((item) => (
+            {[...INVOICE_STATUSES, ...WORKFLOW_STATUSES].map((item) => (
               <option key={item.value} value={item.value}>
                 {item.label}
               </option>

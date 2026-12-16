@@ -15,11 +15,14 @@ const ROLES: (UserRole | null | undefined)[] = [
 test('draft → sent est impossible : il faut passer par l’approbation', () => {
   for (const role of ROLES) {
     assert.equal(canTransitionStatus('draft', 'sent', role), false, String(role))
+    assert.equal(canTransitionStatus('ready', 'sent', role), false, String(role))
   }
 })
 
-test('draft → pending_approval est la seule transition de la secrétaire', () => {
-  assert.equal(canTransitionStatus('draft', 'pending_approval', 'secretary'), true)
+test('la secrétaire peut terminer une facture puis la soumettre pour envoi', () => {
+  assert.equal(canTransitionStatus('draft', 'ready', 'secretary'), true)
+  assert.equal(canTransitionStatus('ready', 'pending_approval', 'secretary'), true)
+  assert.equal(canTransitionStatus('draft', 'pending_approval', 'secretary'), false)
   for (const to of ['approved', 'rejected', 'paid', 'partial', 'cancelled'] as const) {
     assert.equal(canTransitionStatus('draft', to, 'secretary'), false, to)
   }
@@ -45,6 +48,7 @@ test('sans rôle, aucune transition ; un statut inchangé reste permis', () => {
 
   const statuses: InvoiceStatus[] = [
     'draft',
+    'ready',
     'pending_approval',
     'approved',
     'rejected',

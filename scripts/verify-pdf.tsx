@@ -66,7 +66,7 @@ export const controlInvoice: Invoice = {
   vatRate: 0,
   vatAmount: 0,
   total: subtotal,
-  status: 'converted',
+  status: 'ready',
   notes: 'Paiement attendu avant la date d’échéance.',
   paymentMethod: 'Par virement bancaire BGFI',
   paymentDetails: '37151239101-82',

@@ -26,6 +26,7 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     for (const migration of [
       '20261213009300_initial_password_change.sql',
       '20261213009400_temporary_password_reset.sql',
+      '20261215009500_invoice_ready_to_print.sql',
     ]) {
       const path = new URL(`../../supabase/migrations/${migration}`, import.meta.url)
       await db.exec(readFileSync(path, 'utf8'))
@@ -62,6 +63,14 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     assert.equal((await db.query<{ must_change_password: boolean }>('select must_change_password from public.profiles')).rows[0].must_change_password, false)
     await login(secretary)
     await db.exec("insert into invoices(id,number,client_snapshot,date) values ('fixture','TEST','{}',current_date)")
+    await db.exec("insert into invoices(id,number,client_snapshot,date,document_type,status) values ('proforma-prete','TEST-PRO','{}',current_date,'proforma','ready')")
+    assert.deepEqual(
+      (await db.query("select status, approval_requested_at from invoices where id='proforma-prete'")).rows,
+      [{status: 'ready', approval_requested_at: null}],
+    )
+    await denied(db.query("update invoices set notes='Modification non autorisée' where id='proforma-prete'"))
+    await denied(db.query("update invoices set status='pending_approval', total=1 where id='proforma-prete'"))
+    await db.query("update invoices set status='pending_approval' where id='proforma-prete'")
     await db.exec("insert into invoices(id,number,client_snapshot,date,due_date) values ('rappel','TEST-R','{}',current_date,current_date+5)")
     await db.query("insert into reminder_reads(user_id,invoice_id,offset_days) values ($1,'rappel',-1)", [secretary])
     await denied(db.query("insert into reminder_reads(user_id,invoice_id,offset_days) values ($1,'rappel',-1)", [admin]))
@@ -105,6 +114,8 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     await denied(transition('sent'))
     await denied(transition('approved'))
     await login(secretary)
+    await transition('ready')
+    await denied(transition('sent'))
     await transition('pending_approval')
     assert.equal((await transition('approved')).rows.length, 0)
     await login(admin, 'aal1')
@@ -120,9 +131,10 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     await denied(db.query("delete from invoice_history where action='status_changed' returning id"))
     await denied(db.query("update invoice_history set action='updated' where action='status_changed' returning id"))
     const log = await db.query(`select changes->'status'->>'before' as before,
-      changes->'status'->>'after' as after,user_email from invoice_history order by id`)
+      changes->'status'->>'after' as after,user_email from invoice_history where invoice_id='fixture' order by id`)
     assert.deepEqual(log.rows, [
-      {before: 'draft', after: 'pending_approval', user_email: 'sec@example.test'},
+      {before: 'draft', after: 'ready', user_email: 'sec@example.test'},
+      {before: 'ready', after: 'pending_approval', user_email: 'sec@example.test'},
       {before: 'pending_approval', after: 'approved', user_email: 'admin@example.test'},
       {before: 'approved', after: 'sent', user_email: 'admin@example.test'},
     ])

@@ -85,6 +85,7 @@ export interface InvoiceHistory {
  */
 export type InvoiceStatus =
   | 'draft'
+  | 'ready'
   | 'pending_approval'
   | 'approved'
   | 'rejected'

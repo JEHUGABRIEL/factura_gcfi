@@ -58,15 +58,16 @@ test('canChangeStatus : brouillon uniquement pour la secrétaire', () => {
   assert.equal(canChangeStatus(invoice('draft'), undefined), false)
 })
 
-test('canSubmitForApproval : brouillon uniquement, jamais sans rôle', () => {
-  assert.equal(canSubmitForApproval(invoice('draft'), 'secretary'), true)
-  assert.equal(canSubmitForApproval(invoice('draft'), 'admin'), true)
-  assert.equal(canSubmitForApproval(invoice('draft'), 'superadmin'), true)
+test('canSubmitForApproval : document prêt à imprimer uniquement, jamais sans rôle', () => {
+  assert.equal(canSubmitForApproval(invoice('ready'), 'secretary'), true)
+  assert.equal(canSubmitForApproval(invoice('ready'), 'admin'), true)
+  assert.equal(canSubmitForApproval(invoice('ready'), 'superadmin'), true)
+  assert.equal(canSubmitForApproval(invoice('draft'), 'secretary'), false)
   assert.equal(canSubmitForApproval(invoice('pending_approval'), 'secretary'), false)
   assert.equal(canSubmitForApproval(invoice('approved'), 'admin'), false)
   assert.equal(canSubmitForApproval(invoice('sent'), 'admin'), false)
-  assert.equal(canSubmitForApproval(invoice('draft'), null), false)
-  assert.equal(canSubmitForApproval(invoice('draft'), undefined), false)
+  assert.equal(canSubmitForApproval(invoice('ready'), null), false)
+  assert.equal(canSubmitForApproval(invoice('ready'), undefined), false)
 })
 
 test('canViewApprovals : administrateurs uniquement', () => {

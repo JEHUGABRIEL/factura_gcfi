@@ -1,6 +1,7 @@
 import { db } from '../db/db'
 import type { Invoice } from '../db/db'
 import { notifyApproval } from './approvalNotify'
+import { syncPending } from './sync'
 import { useAuthStore } from '../store/auth'
 
 /** Identifiant du profil connecté, écrit dans les champs `*By` du circuit. */
@@ -31,8 +32,9 @@ export async function stageInvoiceTransition(invoice: Invoice, patch: Partial<In
   })
 }
 
-/** Brouillon → en attente d'approbation. */
+/** Prêt à imprimer → en attente d'approbation pour envoi. */
 export async function submitForApproval(invoice: Invoice): Promise<void> {
+  if (invoice.status !== 'ready') throw new Error('Terminez le document avant de le soumettre.')
   const now = new Date().toISOString()
   await stageInvoiceTransition(
     invoice,
@@ -47,7 +49,15 @@ export async function submitForApproval(invoice: Invoice): Promise<void> {
     },
   )
 
-  if (invoice.id) void notifyApproval(invoice.id, 'submitted')
+  const invoiceId = invoice.id
+  if (invoiceId && navigator.onLine) {
+    void syncPending().then(async () => {
+      const current = await db.invoices.get(invoiceId)
+      if (current?.status === 'pending_approval' && current.syncStatus === 'synced') {
+        await notifyApproval(invoiceId, 'submitted')
+      }
+    }).catch(error => console.warn('Synchronisation de la soumission impossible :', error))
+  }
 }
 
 /** En attente → approuvée : la facture pourra être envoyée puis signée. */

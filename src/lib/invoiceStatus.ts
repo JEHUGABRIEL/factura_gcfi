@@ -17,6 +17,7 @@ export const INVOICE_STATUSES = [
  * statut, qui contournerait l'approbation.
  */
 export const WORKFLOW_STATUSES = [
+  { value: 'ready', label: 'Prêt à imprimer' },
   { value: 'pending_approval', label: 'En attente d’approbation' },
   { value: 'approved', label: 'Approuvée' },
   { value: 'rejected', label: 'Rejetée' },
@@ -36,6 +37,7 @@ export function statusLabel(status: Invoice['status']): string {
 
 export const STATUS_BADGE_CLASS: Record<Invoice['status'], string> = {
   draft: 'bg-gray-200 text-brand-black',
+  ready: 'bg-teal-100 text-teal-800',
   sent: 'bg-blue-100 text-blue-800',
   paid: 'bg-green-100 text-green-800',
   partial: 'bg-amber-100 text-amber-800',

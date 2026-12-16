@@ -52,7 +52,7 @@ type SigningImages = { signature: string; cachet: string }
 export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
   const signed = needsSignedPdf(row.status)
   if (signed && !images) throw new Error('Signature et cachet requis pour ce document.')
-  const draft = ['draft', 'pending_approval', 'rejected'].includes(row.status)
+  const awaitingSignature = ['draft', 'pending_approval', 'rejected'].includes(row.status)
   const date = row.date.split('-').reverse().join('/')
   const title = (row.document_type === 'proforma' ? 'PROFORMA : ' : 'FACTURE : ') + row.number
   const name = row.client_type === 'walkin' ? row.walkin_client?.name ?? row.client_snapshot.name : row.client_snapshot.name
@@ -72,7 +72,7 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
     { margin: [0, 3], table: { widths: ['*'], body: [[{ stack: [
       ...(signed && images ? [{ svg: signatureStamp(images), width: 205, alignment: 'center' }] : []),
       { text: 'LE DIRECTEUR', alignment: 'center', bold: true },
-      ...(draft ? [{ text: 'En attente de signature', alignment: 'center', color: '#777777', italics: true }] : []),
+      ...(awaitingSignature ? [{ text: 'En attente de signature', alignment: 'center', color: '#777777', italics: true }] : []),
     ] }]] }, ...(signed ? { layout: 'noBorders' } : {}) },
     { text: company.directorName, bold: true },
   ] }] }
@@ -86,7 +86,7 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
           <text x="120" y="171" font-size="76" font-weight="bold" fill="#0A0A0A"><tspan fill="${red}">C</tspan>FI</text>
           <text x="120" y="207" font-size="38" fill="#0A0A0A">Telecom</text>
         </g></svg>` },
-    watermark: draft ? { text: 'BROUILLON', color: '#888888', opacity: 0.15, angle: -45, fontSize: 52 } : undefined,
+    watermark: row.status === 'draft' ? { text: 'BROUILLON', color: '#888888', opacity: 0.15, angle: -45, fontSize: 52 } : undefined,
     footer: (page: number, pages: number) => ({ margin: [30, 8], stack: [
       ...(page === pages ? [{ text: company.thanks, alignment: 'center', margin: [0, 6] }] : []),
       { absolutePosition: { x: 26, y: 63 }, table: { widths: [535], body: [[legal]] }, layout: { hLineColor: () => red, vLineColor: () => red, hLineWidth: () => 1.4, vLineWidth: () => 1.4 } },
