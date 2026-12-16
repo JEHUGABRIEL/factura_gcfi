@@ -50,12 +50,15 @@ import {
 import { FALLBACK_ROLE } from '../lib/roles'
 import { showToast } from '../lib/toast'
 import { useAuthStore } from '../store/auth'
+import { sessionHasVerifiedMfa } from '../lib/mfa'
 
 export default function InvoiceDetail() {
   const { confirm, confirmationModal } = useConfirmation()
   const { id } = useParams()
   const navigate = useNavigate()
   const userProfile = useAuthStore((state) => state.userProfile)
+  const session = useAuthStore((state) => state.session)
+  const mfaVerified = sessionHasVerifiedMfa(session?.access_token)
   const role = userProfile?.disabled ? null : (userProfile?.role ?? FALLBACK_ROLE)
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false)
   const [isConverting, setIsConverting] = useState(false)
@@ -147,6 +150,10 @@ export default function InvoiceDetail() {
 
   async function handleApprove() {
     if (!invoice) return
+    if (!mfaVerified) {
+      showToast({ type: 'error', message: 'Vérifiez votre second facteur avant d’approuver.' })
+      return
+    }
     if (!canDecideApproval(invoice, role)) {
       showToast({ type: 'error', message: 'Action non autorisée' })
       return
@@ -289,7 +296,7 @@ export default function InvoiceDetail() {
   const mayEdit = canEditInvoice(invoice, role)
   const mayChangeStatus = canChangeStatus(invoice, role)
   const maySubmitForApproval = canSubmitForApproval(invoice, role)
-  const mayDecideApproval = canDecideApproval(invoice, role)
+  const mayDecideApproval = canDecideApproval(invoice, role) && mfaVerified
   const signedPdfRestricted = needsSignedPdf(invoice.status) && !canDownloadSignedPdf(role)
   const maySend = canSendInvoice(invoice, role)
   const mayDelete = canDeleteInvoice(role)
@@ -704,7 +711,7 @@ export default function InvoiceDetail() {
         <InvoiceHistory invoiceId={invoice.id ?? ''} />
       )}
 
-      {canDecideApproval(invoice, role) && (
+      {canDecideApproval(invoice, role) && mfaVerified && (
         <RejectInvoiceModal
           open={showReject}
           invoiceNumber={invoice.number}

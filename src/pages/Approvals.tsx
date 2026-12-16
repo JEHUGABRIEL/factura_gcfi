@@ -15,6 +15,7 @@ import { canDecideApproval } from '../lib/permissions'
 import { FALLBACK_ROLE } from '../lib/roles'
 import { showToast } from '../lib/toast'
 import { useAuthStore } from '../store/auth'
+import { sessionHasVerifiedMfa } from '../lib/mfa'
 
 /**
  * Demandes d'approbation (ticket 73.E). Le PDG y voit les factures
@@ -22,6 +23,8 @@ import { useAuthStore } from '../store/auth'
  */
 export default function Approvals() {
   const userProfile = useAuthStore((state) => state.userProfile)
+  const session = useAuthStore((state) => state.session)
+  const mfaVerified = sessionHasVerifiedMfa(session?.access_token)
   const role = userProfile?.disabled ? null : (userProfile?.role ?? FALLBACK_ROLE)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [rejectTarget, setRejectTarget] = useState<Invoice | null>(null)
@@ -46,6 +49,10 @@ export default function Approvals() {
 
   async function handleApprove(invoice: Invoice) {
     if (!invoice.id) return
+    if (!mfaVerified) {
+      showToast({ type: 'error', message: 'Vérifiez votre second facteur avant de décider.' })
+      return
+    }
     if (!canDecideApproval(invoice, role)) {
       showToast({ type: 'error', message: 'Action non autorisée' })
       return
@@ -133,7 +140,7 @@ export default function Approvals() {
                   <button
                     type="button"
                     onClick={() => void handleApprove(invoice)}
-                    disabled={busyId === invoice.id}
+                    disabled={busyId === invoice.id || !mfaVerified}
                     className="mr-2 rounded bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
                   >
                     {busyId === invoice.id ? 'Approbation…' : 'Approuver'}
@@ -141,7 +148,7 @@ export default function Approvals() {
                   <button
                     type="button"
                     onClick={() => setRejectTarget(invoice)}
-                    disabled={busyId === invoice.id}
+                    disabled={busyId === invoice.id || !mfaVerified}
                     className="rounded border border-brand-red px-3 py-1.5 text-xs font-semibold text-brand-red hover:bg-brand-red hover:text-white disabled:opacity-60"
                   >
                     Rejeter

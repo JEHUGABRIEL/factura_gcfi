@@ -2,6 +2,17 @@ import type { Factor } from '@supabase/supabase-js'
 
 export const MFA_CODE_LENGTH = 6
 
+export function sessionHasVerifiedMfa(accessToken: string | undefined): boolean {
+  if (!accessToken) return false
+  try {
+    const payload = accessToken.split('.')[1]
+    const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')))
+    return claims.aal === 'aal2'
+  } catch {
+    return false
+  }
+}
+
 export function isMfaChallengeRequired(
   currentLevel: string | null | undefined,
   nextLevel: string | null | undefined,
