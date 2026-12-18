@@ -21,13 +21,22 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
       create table storage.objects(bucket_id text);
     `)
     const schema = readFileSync(new URL('../../supabase-schema.sql', import.meta.url), 'utf8')
+    // Installer la version texte, puis migrer une facture réellement référencée.
+    const legacy = schema.slice(0, schema.indexOf('-- Même conversion déterministe'))
+    await db.exec(legacy)
+    await db.exec("insert into invoices(id,number,client_snapshot,date) values ('ancienne-facture','LEGACY','{}',current_date)")
     await db.exec(schema)
+    const { businessId } = await import('../db/businessIds.ts')
+    const migrated = await db.query<{ id: string }>("select id from invoices where number='LEGACY'")
+    assert.equal(migrated.rows[0].id, await businessId('ancienne-facture'))
+    await db.exec("delete from invoices where number='LEGACY'")
     await db.exec(schema)
     for (const migration of [
       '20261213009300_initial_password_change.sql',
       '20261213009400_temporary_password_reset.sql',
       '20261215009500_invoice_ready_to_print.sql',
       '20261215009600_lock_pending_invoice_edits.sql',
+      '20261218009900_uuid_payments.sql',
     ]) {
       const path = new URL(`../../supabase/migrations/${migration}`, import.meta.url)
       await db.exec(readFileSync(path, 'utf8'))
@@ -51,52 +60,52 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
       "select set_config('request.jwt.claim.sub',$1,false), set_config('request.jwt.claims',$2,false)",
       [id, JSON.stringify({ aal })],
     )
-    const transition = (status: string) => db.query("update invoices set status=$1 where id='fixture' returning status", [status])
+    const transition = (status: string) => db.query("update invoices set status=$1 where id='10000000-0000-4000-8000-000000000000' returning status", [status])
     const denied = (operation: Promise<unknown>) => assert.rejects(operation, {code: '42501'})
     await db.exec('reset role')
     await db.query('update public.profiles set must_change_password = true where id = $1', [secretary])
     await db.exec('set role authenticated')
     await login(secretary)
-    await denied(db.exec("insert into invoices(id,number,client_snapshot,date) values ('bloquee','TEST-B','{}',current_date)"))
+    await denied(db.exec("insert into invoices(id,number,client_snapshot,date) values ('10000000-0000-4000-8000-000000000001','TEST-B','{}',current_date)"))
     await db.exec('reset role')
     await db.query("update auth.users set encrypted_password = 'nouveau-hachage-de-recette' where id = $1", [secretary])
     await db.exec('set role authenticated')
     assert.equal((await db.query<{ must_change_password: boolean }>('select must_change_password from public.profiles')).rows[0].must_change_password, false)
     await login(secretary)
-    await db.exec("insert into invoices(id,number,client_snapshot,date) values ('fixture','TEST','{}',current_date)")
-    await db.exec("insert into invoices(id,number,client_snapshot,date,document_type,status) values ('proforma-prete','TEST-PRO','{}',current_date,'proforma','ready')")
+    await db.exec("insert into invoices(id,number,client_snapshot,date) values ('10000000-0000-4000-8000-000000000000','TEST','{}',current_date)")
+    await db.exec("insert into invoices(id,number,client_snapshot,date,document_type,status) values ('10000000-0000-4000-8000-000000000002','TEST-PRO','{}',current_date,'proforma','ready')")
     assert.deepEqual(
-      (await db.query("select status, approval_requested_at from invoices where id='proforma-prete'")).rows,
+      (await db.query("select status, approval_requested_at from invoices where id='10000000-0000-4000-8000-000000000002'")).rows,
       [{status: 'ready', approval_requested_at: null}],
     )
-    await denied(db.query("update invoices set notes='Modification non autorisée' where id='proforma-prete'"))
-    await denied(db.query("update invoices set status='pending_approval', total=1 where id='proforma-prete'"))
-    await db.query("update invoices set status='pending_approval' where id='proforma-prete'")
-    await db.exec("insert into invoices(id,number,client_snapshot,date,due_date) values ('rappel','TEST-R','{}',current_date,current_date+5)")
-    await db.query("insert into reminder_reads(user_id,invoice_id,offset_days) values ($1,'rappel',-1)", [secretary])
-    await denied(db.query("insert into reminder_reads(user_id,invoice_id,offset_days) values ($1,'rappel',-1)", [admin]))
+    await denied(db.query("update invoices set notes='Modification non autorisée' where id='10000000-0000-4000-8000-000000000002'"))
+    await denied(db.query("update invoices set status='pending_approval', total=1 where id='10000000-0000-4000-8000-000000000002'"))
+    await db.query("update invoices set status='pending_approval' where id='10000000-0000-4000-8000-000000000002'")
+    await db.exec("insert into invoices(id,number,client_snapshot,date,due_date) values ('10000000-0000-4000-8000-000000000003','TEST-R','{}',current_date,current_date+5)")
+    await db.query("insert into reminder_reads(user_id,invoice_id,offset_days) values ($1,'10000000-0000-4000-8000-000000000003',-1)", [secretary])
+    await denied(db.query("insert into reminder_reads(user_id,invoice_id,offset_days) values ($1,'10000000-0000-4000-8000-000000000003',-1)", [admin]))
     assert.equal((await db.query("select * from reminder_reads")).rows.length, 1)
     await login(admin)
     assert.equal((await db.query("select * from reminder_reads")).rows.length, 0)
     await login(secretary)
-    await db.exec("insert into invoices(id,number,client_snapshot,date,due_date) values ('push-test','TEST-PUSH','{}',current_date,(now() at time zone 'Africa/Bangui')::date-1)")
+    await db.exec("insert into invoices(id,number,client_snapshot,date,due_date) values ('10000000-0000-4000-8000-000000000004','TEST-PUSH','{}',current_date,(now() at time zone 'Africa/Bangui')::date-1)")
     const subscriptions = await db.query<{id:string}>("insert into push_subscriptions(user_id,endpoint,keys) values ($1,'https://example.invalid/test','{\"auth\":\"test\",\"p256dh\":\"test\"}') returning id", [secretary])
     await login(admin)
     assert.equal((await db.query('select id from push_subscriptions')).rows.length, 0)
-    await denied(db.query("select public.prepare_push_reminders('push-test')"))
+    await denied(db.query("select public.prepare_push_reminders('10000000-0000-4000-8000-000000000004')"))
     await db.exec('reset role; set role service_role')
-    await db.query("select public.prepare_push_reminders('push-test')")
-    const claim = () => db.query<{offset_days:number;due_date:string}>("select offset_days,due_date::text from public.claim_push_reminders('push-test')")
+    await db.query("select public.prepare_push_reminders('10000000-0000-4000-8000-000000000004')")
+    const claim = () => db.query<{offset_days:number;due_date:string}>("select offset_days,due_date::text from public.claim_push_reminders('10000000-0000-4000-8000-000000000004')")
     const jobs = (await claim()).rows
     assert.equal(jobs.length, 1)
     assert.equal(jobs[0].offset_days, 1)
     assert.equal((await claim()).rows.length, 0)
-    await db.query("select public.finish_push_reminder('push-test',$1,1,$2)", [jobs[0].due_date,subscriptions.rows[0].id])
-    await db.query("select public.prepare_push_reminders('push-test')")
+    await db.query("select public.finish_push_reminder('10000000-0000-4000-8000-000000000004',$1,1,$2)", [jobs[0].due_date,subscriptions.rows[0].id])
+    await db.query("select public.prepare_push_reminders('10000000-0000-4000-8000-000000000004')")
     assert.equal((await claim()).rows.length, 0)
     await db.exec('reset role; set role authenticated')
     await login(secretary)
-    const sent = await db.query<{reminders_sent:{offset:number;channel:string;sentAt:string}[]}>("select reminders_sent from invoices where id='push-test'")
+    const sent = await db.query<{reminders_sent:{offset:number;channel:string;sentAt:string}[]}>("select reminders_sent from invoices where id='10000000-0000-4000-8000-000000000004'")
     assert.equal(sent.rows[0].reminders_sent.length, 1)
     assert.equal(sent.rows[0].reminders_sent[0].channel, 'push')
     assert.equal(sent.rows[0].reminders_sent[0].offset, 1)
@@ -104,9 +113,9 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     const removed = await db.query('delete from push_subscriptions where id=$1 returning id', [subscriptions.rows[0].id])
     assert.equal(removed.rows.length, 1)
     assert.equal((await db.query('select id from push_subscriptions')).rows.length, 0)
-    const settings = () => db.query("select reminders_enabled, reminder_offsets from invoices where id='rappel'")
+    const settings = () => db.query("select reminders_enabled, reminder_offsets from invoices where id='10000000-0000-4000-8000-000000000003'")
     assert.deepEqual((await settings()).rows, [{ reminders_enabled: true, reminder_offsets: [-2,-1,1,2] }])
-    await db.exec("update invoices set reminders_enabled=false, reminder_offsets='[-1,2]' where id='rappel'")
+    await db.exec("update invoices set reminders_enabled=false, reminder_offsets='[-1,2]' where id='10000000-0000-4000-8000-000000000003'")
     assert.deepEqual((await settings()).rows, [{ reminders_enabled: false, reminder_offsets: [-1,2] }])
     for (const status of ['approved', 'rejected', 'sent', 'paid']) {
       await assert.rejects(transition(status), {code: '42501', message: /permission denied/i})
@@ -121,11 +130,11 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     assert.equal((await transition('approved')).rows.length, 0)
     await login(admin, 'aal1')
     assert.equal((await transition('approved')).rows.length, 0)
-    await denied(db.query("insert into invoice_history(invoice_id,action) values ('fixture','status_changed')"))
+    await denied(db.query("insert into invoice_history(invoice_id,action) values ('10000000-0000-4000-8000-000000000000','status_changed')"))
     await login(admin)
-    await denied(db.query("update invoices set notes='Modification pendant examen' where id='fixture'"))
-    await denied(db.query("update invoices set status='approved', total=1 where id='fixture'"))
-    await denied(db.query("update invoices set client_snapshot = '{\"name\":\"Client modifié\"}' where id='fixture'"))
+    await denied(db.query("update invoices set notes='Modification pendant examen' where id='10000000-0000-4000-8000-000000000000'"))
+    await denied(db.query("update invoices set status='approved', total=1 where id='10000000-0000-4000-8000-000000000000'"))
+    await denied(db.query("update invoices set client_snapshot = '{\"name\":\"Client modifié\"}' where id='10000000-0000-4000-8000-000000000000'"))
     await transition('approved')
     await login(secretary)
     assert.equal((await transition('sent')).rows.length, 0)
@@ -135,22 +144,30 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     await denied(db.query("delete from invoice_history where action='status_changed' returning id"))
     await denied(db.query("update invoice_history set action='updated' where action='status_changed' returning id"))
     const log = await db.query(`select changes->'status'->>'before' as before,
-      changes->'status'->>'after' as after,user_email from invoice_history where invoice_id='fixture' order by id`)
+      changes->'status'->>'after' as after,user_email from invoice_history where invoice_id='10000000-0000-4000-8000-000000000000' order by id`)
     assert.deepEqual(log.rows, [
       {before: 'draft', after: 'ready', user_email: 'sec@example.test'},
       {before: 'ready', after: 'pending_approval', user_email: 'sec@example.test'},
       {before: 'pending_approval', after: 'approved', user_email: 'admin@example.test'},
       {before: 'approved', after: 'sent', user_email: 'admin@example.test'},
     ])
+    await login(secretary)
+    const payment = await db.query<{id:string}>("insert into payments(invoice_id,amount,date,payment_method,user_id) values ('10000000-0000-4000-8000-000000000000',30000,now(),'Espèces',$1) returning id", [secretary])
+    const afterPayment = () => db.query("select status from invoices where id='10000000-0000-4000-8000-000000000000'")
+    assert.deepEqual((await afterPayment()).rows, [{status:'paid'}])
+    await denied(db.query('update payments set deleted_at=now() where id=$1',[payment.rows[0].id]))
+    await login(admin)
+    await db.query('update payments set deleted_at=now() where id=$1',[payment.rows[0].id])
+    assert.deepEqual((await afterPayment()).rows, [{status:'sent'}])
     await db.exec("reset role; update profiles set role='superadmin' where role='admin'; set role authenticated")
     await transition('draft')
     await transition('pending_approval')
-    await db.query("update invoices set status='rejected', rejection_reason='Corriger la désignation' where id='fixture'")
+    await db.query("update invoices set status='rejected', rejection_reason='Corriger la désignation' where id='10000000-0000-4000-8000-000000000000'")
     await denied(transition('sent'))
     await denied(transition('approved'))
-    await db.query("update invoices set status='ready', notes='Corrigée' where id='fixture'")
+    await db.query("update invoices set status='ready', notes='Corrigée' where id='10000000-0000-4000-8000-000000000000'")
     assert.deepEqual(
-      (await db.query("select status, notes, rejection_reason, approval_requested_at from invoices where id='fixture'")).rows,
+      (await db.query("select status, notes, rejection_reason, approval_requested_at from invoices where id='10000000-0000-4000-8000-000000000000'")).rows,
       [{status: 'ready', notes: 'Corrigée', rejection_reason: null, approval_requested_at: null}],
     )
     await transition('pending_approval')

@@ -4,6 +4,8 @@ import { statusLabel } from './invoiceStatus'
 import type { InvoiceStatusValue } from './invoiceStatus'
 
 export const ACTION_LABELS: Record<InvoiceHistoryAction, string> = {
+  payment_added: 'Paiement enregistré',
+  payment_deleted: 'Paiement supprimé',
   created: 'Créée',
   updated: 'Modifiée',
   status_changed: 'Statut modifié',

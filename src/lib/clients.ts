@@ -1,3 +1,4 @@
+import { uuid } from '../db/db.ts'
 import type { Client } from '../db/db'
 import { findClientDuplicate } from './clientDuplicates.ts'
 import type { ClientDuplicate } from './clientDuplicates.ts'
@@ -46,12 +47,6 @@ export type CreateClientOptions = {
   excludeId?: string
 }
 
-function newId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
-  }
-  return Math.random().toString(36).slice(2) + Date.now().toString(36)
-}
 
 function trimmedOrUndefined(value: string | undefined): string | undefined {
   const trimmed = value?.trim()
@@ -100,7 +95,7 @@ export async function createClient(
   }
 
   const client: Client = {
-    id: newId(),
+    id: uuid(),
     name,
     phone: trimmedOrUndefined(input.phone),
     whatsappPhone: trimmedOrUndefined(input.whatsappPhone),

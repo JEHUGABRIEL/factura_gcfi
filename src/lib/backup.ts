@@ -1,6 +1,7 @@
+import { businessId, invoiceIds } from '../db/businessIds'
 import { reminderSettings } from './reminders'
 import { db } from '../db/db'
-import type { Client, Invoice, Product } from '../db/db'
+import type { Client, Invoice, Product, Payment } from '../db/db'
 
 /**
  * Identifiant du format de sauvegarde (ticket 71). Les fichiers exportés avant
@@ -16,6 +17,7 @@ export type BackupFile = {
   exportedAt: string
   clients: Client[]
   products: Product[]
+  payments?: Payment[]
   invoices: Invoice[]
 }
 
@@ -26,15 +28,17 @@ export type RestoreCounts = {
 }
 
 export async function createBackup(): Promise<BackupFile> {
-  const [clients, products, invoices] = await Promise.all([
+  const [clients, products, invoices, payments] = await Promise.all([
     db.clients.toArray(),
     db.products.toArray(),
     db.invoices.toArray(),
+    db.payments.toArray(),
   ])
 
   return {
     app: BACKUP_APP_ID,
     version: 1,
+    payments,
     exportedAt: new Date().toISOString(),
     clients,
     products,
@@ -78,12 +82,19 @@ export async function restoreBackup(text: string): Promise<RestoreCounts> {
   const products = Array.isArray(parsed.products) ? parsed.products : []
   const invoices = Array.isArray(parsed.invoices) ? parsed.invoices : []
 
+  const payments = Array.isArray(parsed.payments) ? parsed.payments : []
+  for (const row of [...clients, ...products]) if (row.id) row.id = await businessId(row.id)
+  for (const invoice of invoices) {
+    await invoiceIds(invoice)
+    for (const step of invoice.pendingStatusWrites ?? []) await invoiceIds(step)
+  }
   await db.transaction(
     'rw',
-    db.clients,
+    [db.payments, db.clients,
     db.products,
-    db.invoices,
+    db.invoices],
     async () => {
+      await db.payments.bulkPut(payments.map(p => ({ ...p, syncStatus: 'pending' as const })))
       await db.clients.bulkPut(
         clients.map((client) => ({ ...client, syncStatus: 'pending' as const })),
       )

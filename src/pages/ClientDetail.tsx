@@ -1,3 +1,4 @@
+import { businessId } from '../db/businessIds'
 import Pagination from '../components/Pagination'
 import { usePagination } from '../hooks/usePagination'
 import PageTitle from '../components/PageTitle'
@@ -47,9 +48,9 @@ function InfoItem({ label, value }: { label: string; value?: string }) {
 
 export default function ClientDetail() {
   const { id } = useParams<{ id: string }>()
-  const clientId = id ?? ''
 
   const data = useLiveQuery(async () => {
+    const clientId = await businessId(id ?? '')
     const [client, invoices] = await Promise.all([
       db.clients.get(clientId),
       db.invoices.where('clientId').equals(clientId).toArray(),
@@ -64,7 +65,7 @@ export default function ClientDetail() {
       )
 
     return { client, invoices: active }
-  }, [clientId])
+  }, [id])
 
   const [filter, setFilter] = useState<DocumentFilter>('all')
 

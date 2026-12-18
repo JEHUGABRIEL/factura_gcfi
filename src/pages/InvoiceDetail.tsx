@@ -1,3 +1,4 @@
+import { businessId } from '../db/businessIds'
 import { useConfirmation } from '../hooks/useConfirmation'
 import PageTitle from '../components/PageTitle'
 import { ClipboardCheck, FileText as TitleIcon } from 'lucide-react'
@@ -78,7 +79,7 @@ export default function InvoiceDetail() {
 
   const invoice = useLiveQuery(async () => {
     if (!id) return null
-    const found = await db.invoices.get(id)
+    const found = await db.invoices.get(await businessId(id))
     return found ?? null
   }, [id])
 

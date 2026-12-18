@@ -1,3 +1,4 @@
+import { businessId } from '../db/businessIds'
 import { Link, useParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import InvoiceForm from '../components/InvoiceForm'
@@ -8,7 +9,7 @@ export default function InvoiceEdit() {
 
   const invoice = useLiveQuery(async () => {
     if (!id) return null
-    const found = await db.invoices.get(id)
+    const found = await db.invoices.get(await businessId(id))
     return found ?? null
   }, [id])
 

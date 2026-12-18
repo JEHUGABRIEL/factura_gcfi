@@ -77,6 +77,7 @@ type InvoiceRow = {
   vat_rate: number | string | null
   vat_amount: number | string
   total: number | string
+  payment_base_status?: Invoice['paymentBaseStatus']
   status: Invoice['status']
   notes: string | null
   payment_method: string | null
@@ -153,7 +154,7 @@ function invoicePayload(invoice: Invoice) {
     vat_rate: invoice.vatRate ?? 0,
     vat_amount: invoice.vatAmount,
     total: invoice.total,
-    status: invoice.status,
+    status: invoice.paymentSourceStatus ?? invoice.status,
     notes: invoice.notes ?? null,
     payment_method: invoice.paymentMethod ?? null,
     payment_details: invoice.paymentDetails ?? null,
@@ -238,6 +239,7 @@ function invoiceFromRow(row: InvoiceRow): Invoice {
     vatAmount: asNumber(row.vat_amount),
     total: asNumber(row.total),
     status: row.status,
+    paymentBaseStatus: row.payment_base_status,
     notes: row.notes ?? undefined,
     paymentMethod: row.payment_method ?? undefined,
     paymentDetails: row.payment_details ?? undefined,
@@ -275,7 +277,7 @@ async function pushInvoices(): Promise<Counts> {
           .eq('id', invoice.id).maybeSingle()
         if (readError) throw readError
         // Réponse perdue après commit : reconnaître le même instant PostgreSQL.
-        if (existing?.status !== step.status ||
+        if (existing?.status !== payload.status ||
             Date.parse(existing.updated_at) !== Date.parse(step.updatedAt)) {
           if (existing && step.transitionFrom && existing.status !== step.transitionFrom) {
             throw new Error('La facture a changé de statut sur le serveur.')
@@ -313,6 +315,7 @@ async function pushInvoices(): Promise<Counts> {
             current.pendingStatusWrites?.shift()
           } else if (!first && current.updatedAt === step.updatedAt && current.status === step.status) {
             current.syncStatus = 'synced'
+            delete current.paymentSourceStatus
             delete current.transitionFrom
             delete current.transitionUserId
           }
@@ -362,6 +365,8 @@ async function pushPending<
       // Forme « callback » de update : évite le cast de Partial<T>,
       // que Dexie ne peut pas vérifier sur un paramètre générique.
       await localTable.update(item.id, (row) => {
+        if ('updatedAt' in row && 'updatedAt' in item && row.updatedAt !== item.updatedAt) return
+        if ('deletedAt' in row && !('deletedAt' in item)) return
         row.syncStatus = 'synced'
       })
       synced += 1
@@ -443,11 +448,33 @@ async function pullRemoteData(): Promise<number> {
     }
     if (local?.syncStatus === 'pending') continue
     if (local?.deletedAt && local.deletedAt > row.updated_at) continue
-    await db.invoices.put(invoiceFromRow(row))
+    // Un paiement encore local conserve son effet sur le statut affiché.
+    const pendingPayment = await db.payments.where('invoiceId').equals(row.id)
+      .filter(payment => payment.syncStatus === 'pending').first()
+    const remoteInvoice = invoiceFromRow(row)
+    if (local && pendingPayment && ['approved','sent','partial','paid'].includes(remoteInvoice.status)) {
+      remoteInvoice.status = local.status
+      remoteInvoice.paymentBaseStatus = local.paymentBaseStatus
+    }
+    await db.invoices.put(remoteInvoice)
     pulled += 1
   }
 
   const batchSize = 500
+  for (let start = 0; ; start += batchSize) {
+    const result = await supabase.from('payments').select('*').order('id').range(start, start + batchSize - 1)
+    if (result.error) throw result.error
+    await db.transaction('rw', db.payments, async () => {
+      for (const row of result.data) {
+        if ((await db.payments.get(row.id))?.syncStatus === 'pending') continue
+        await db.payments.put({ id: row.id, invoiceId: row.invoice_id, amount: Number(row.amount), date: row.date,
+          paymentMethod: row.payment_method, reference: row.reference ?? undefined, notes: row.notes ?? undefined,
+          userId: row.user_id, createdAt: row.created_at, updatedAt: row.updated_at, deletedAt: row.deleted_at ?? undefined, syncStatus: 'synced' })
+        pulled++
+      }
+    })
+    if (result.data.length < batchSize) break
+  }
   for (let start = 0; ; start += batchSize) {
     const reads = await supabase.from('reminder_reads').select('user_id,invoice_id,offset_days,read_at')
       .order('invoice_id').order('offset_days').range(start, start + batchSize - 1)
@@ -533,14 +560,19 @@ export async function syncPending(): Promise<SyncOutcome> {
     entry => entry.action !== 'status_changed',
   )
 
+  const payments = await pushPending(db.payments, 'payments', p => ({
+    id: p.id, invoice_id: p.invoiceId, amount: p.amount, date: p.date, payment_method: p.paymentMethod,
+    reference: p.reference ?? null, notes: p.notes ?? null, user_id: p.userId,
+    created_at: p.createdAt, updated_at: p.updatedAt, deleted_at: p.deletedAt ?? null, sync_status: 'synced',
+  }))
   const reads = await pushPending(db.reminder_reads, 'reminder_reads', r => ({
     user_id: r.userId, invoice_id: r.invoiceId, offset_days: r.offset, read_at: r.readAt,
   }), { onConflict: 'user_id,invoice_id,offset_days', ignoreDuplicates: true }, r => r.userId === session?.user.id)
 
   const synced =
-    reads.synced + clients.synced + products.synced + invoices.synced + history.synced
+    payments.synced + reads.synced + clients.synced + products.synced + invoices.synced + history.synced
   const failed =
-    reads.failed + clients.failed + products.failed + invoices.failed + history.failed
+    payments.failed + reads.failed + clients.failed + products.failed + invoices.failed + history.failed
 
   let pulled: number
   try {
@@ -564,7 +596,7 @@ export async function syncPending(): Promise<SyncOutcome> {
     message:
       failed === 0
         ? undefined
-        : [clients, products, invoices, history, reads].find(result => result.message)?.message ??
+        : [clients, products, invoices, payments, history, reads].find(result => result.message)?.message ??
           `${failed} enregistrement(s) n’ont pas pu être synchronisés.`,
   }
 }

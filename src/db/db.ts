@@ -1,8 +1,24 @@
 import { reminderSettings } from '../lib/reminders.ts'
 import Dexie from 'dexie'
+import { migrateBusinessIds } from './businessIds.ts'
 import type { Table } from 'dexie'
 
 export type SyncStatus = 'pending' | 'synced' | 'failed'
+
+export interface Payment {
+  id?: string
+  invoiceId: string
+  amount: number
+  date: string
+  paymentMethod: string
+  reference?: string
+  userId?: string
+  notes?: string
+  createdAt: string
+  updatedAt: string
+  syncStatus: SyncStatus
+  deletedAt?: string
+}
 
 export interface Client {
   id?: string
@@ -59,6 +75,8 @@ export type InvoiceHistoryAction =
   | 'deleted'
   /** Fusion de fiches clients (ticket 76) : `mergedFrom` / `mergedTo`. */
   | 'client_merged'
+  | 'payment_added'
+  | 'payment_deleted'
 
 export interface InvoiceHistory {
   /** Clé auto-incrémentée locale (jamais transmise au serveur). */
@@ -107,6 +125,8 @@ export interface ReminderRead {
 
 export interface Invoice {
   /** Étapes locales à confirmer dans l’ordre lors de la synchronisation. */
+  paymentSourceStatus?: InvoiceStatus
+  paymentBaseStatus?: 'sent' | 'approved'
   pendingStatusWrites?: Omit<Invoice, 'pendingStatusWrites'>[]
   transitionFrom?: InvoiceStatus
   transitionUserId?: string
@@ -180,6 +200,7 @@ export const DB_NAME = 'factura-rca'
 export class FacturaDB extends Dexie {
   declare local_settings: Table<{ key: string; userId: string }, string>
   declare reminder_reads: Table<ReminderRead, string>
+  declare payments: Table<Payment, string>
   declare clients: Table<Client, string>
   declare products: Table<Product, string>
   declare invoices: Table<Invoice, string>
@@ -277,6 +298,7 @@ export class FacturaDB extends Dexie {
     )
     this.version(8).stores({ reminder_reads: 'id, userId, syncStatus' })
     this.version(9).stores({ local_settings: 'key' })
+    this.version(10).stores({ payments: 'id, invoiceId, date, createdAt, syncStatus' }).upgrade(migrateBusinessIds)
   }
 }
 
