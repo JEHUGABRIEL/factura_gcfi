@@ -3,12 +3,16 @@
  * Usage : npm run icons (après `npm install -D sharp`).
  */
 import path from 'node:path'
-import { copyFile } from 'node:fs/promises'
+import { copyFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
+import { gcfiLogoSvg } from '../supabase/functions/_shared/gcfi-logo.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const source = path.join(root, 'public', 'favicon.svg')
+await writeFile(path.join(root, 'public', 'logo.svg'), gcfiLogoSvg() + '\n')
+await writeFile(path.join(root, 'public', 'logo-gray.svg'), gcfiLogoSvg(732, 992, '0 0 732 992', true) + '\n')
+await writeFile(source, gcfiLogoSvg(512, 512, '-269 -139 1270 1270') + '\n')
 const icons = [
   { file: 'pwa-install-192.png', size: 192 },
   { file: 'pwa-install-512.png', size: 512 },

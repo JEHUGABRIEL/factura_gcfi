@@ -1,5 +1,6 @@
 import { company, numberToFrenchWords } from './company.ts'
 import { needsSignedPdf } from './signed-status.ts'
+import { gcfiLogoSvg } from './gcfi-logo.ts'
 
 export interface InvoiceRow {
   status: string
@@ -26,13 +27,8 @@ export interface InvoiceRow {
 }
 
 export const paperFonts = { Papier: { normal: 'Times-Roman', bold: 'Times-Bold', italics: 'Times-Italic', bolditalics: 'Times-BoldItalic' } }
-// Logo vectoriel GCFI utilisé sur le papier à en-tête (public/logo.svg).
-const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <path fill="#C8102E" d="M179.9 26.0 L385.2 40.2 L395.8 43.7 L381.6 50.8 L417.0 57.8 L371.0 132.2 L225.9 132.2 L187.0 164.0 L187.0 365.7 L169.3 386.9 L95.0 316.2 L91.5 107.4 L151.6 40.2 Z" />
-  <path fill="#0A0A0A" d="M268.4 185.2 L420.5 192.3 L420.5 358.6 L378.1 401.1 L300.2 397.5 L257.8 486.0 L250.7 319.7 L342.7 312.6 L339.2 263.1 L300.2 256.0 Z" />
-</svg>`
-const logoPaths = logo.slice(logo.indexOf('<path'), logo.lastIndexOf('</svg>'))
-const headerLogo = `<svg xmlns="http://www.w3.org/2000/svg" width="329" height="460" viewBox="91.5 26 329 460">${logoPaths}</svg>`
+const logo = gcfiLogoSvg(512, 512, '-200 -56 1120 1120')
+const headerLogo = gcfiLogoSvg()
 const red = '#C8102E'
 
 const amount = (value: number) => Math.round(value).toLocaleString('fr-FR').replace(/[\u202f ]/g, '\u00a0')
