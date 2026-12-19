@@ -125,6 +125,7 @@ type AuthState = {
   session: Session | null
   userProfile: UserProfile | null
   profileLoading: boolean
+  profileUnavailable: boolean
   loading: boolean
   init: () => () => void
   setSession: (session: Session | null) => Promise<void>
@@ -138,6 +139,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   session: null,
   userProfile: null,
   profileLoading: false,
+  profileUnavailable: false,
   loading: true,
 
   init: () => {
@@ -147,6 +149,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         session: hasStoredTestSession() ? createTestSession() : null,
         userProfile: null,
         profileLoading: false,
+        profileUnavailable: false,
         loading: false,
       })
       return () => {}
@@ -154,11 +157,8 @@ export const useAuthStore = create<AuthState>((set) => ({
 
     set({ loading: true })
 
-    supabase.auth
-      .getSession()
-      .then(({ data }) => useAuthStore.getState().setSession(data.session))
-      .catch(() => useAuthStore.getState().setSession(null))
-
+    // INITIAL_SESSION restaure la session. Un second chargement pourrait
+    // écraser une session plus récente après une connexion ou un défi MFA.
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       void useAuthStore.getState().setSession(session)
     })
@@ -176,6 +176,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         session: null,
         userProfile: null,
         profileLoading: false,
+        profileUnavailable: false,
         loading: false,
       })
       return
@@ -198,17 +199,19 @@ export const useAuthStore = create<AuthState>((set) => ({
           session: null,
           userProfile: null,
           profileLoading: false,
+          profileUnavailable: false,
           loading: false,
         })
         return
       }
 
-      set({ userProfile: profile, profileLoading: false })
+      set({ userProfile: profile, profileLoading: false, profileUnavailable: row === null })
     } catch {
       if (useAuthStore.getState().session !== session) return
       set({
         userProfile: profileFromRow(null, session.user),
         profileLoading: false,
+        profileUnavailable: true,
       })
     }
   },
@@ -278,7 +281,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       return
     }
     await supabase.auth.signOut()
-    set({ session: null, userProfile: null, profileLoading: false })
+    set({ session: null, userProfile: null, profileLoading: false, profileUnavailable: false })
   },
 
   hasRole: (...roles: UserRole[]): boolean => {

@@ -34,7 +34,7 @@ export default function ResetPassword({ initial = false }: { initial?: boolean }
       })
       if (updateError) throw updateError
       if (initial) await useAuthStore.getState().refreshProfile()
-      navigate('/', { replace: true })
+      else navigate('/', { replace: true })
     } catch (err) {
       setError(
         err instanceof Error && err.message

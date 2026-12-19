@@ -11,8 +11,9 @@ import { canEditInvoice, canSendInvoice, canSubmitForApproval } from '../lib/per
 import type { UserRole } from '../lib/roles'
 import { showToast } from '../lib/toast'
 import { isValidEmail } from '../lib/userProfiles'
-import { invoiceWhatsAppMessage, whatsappNumber, whatsappUrl } from '../lib/whatsapp'
-import { downloadInvoicePdf } from '../pdf/exportPdf'
+import { whatsappNumber, whatsappUrl } from '../lib/whatsapp'
+import { pdfFileName } from '../lib/document'
+import { downloadInvoicePdf, invoicePdfBlob } from '../pdf/exportPdf'
 
 type Channel = 'whatsapp' | 'email'
 
@@ -31,6 +32,7 @@ export default function InvoiceShareDialog({ invoice, role, onClose, onDownload 
   const [temporary, setTemporary] = useState<Partial<Record<Channel, string>>>({})
   const [busy, setBusy] = useState(false)
   const [prepared, setPrepared] = useState(false)
+  const [nativePdf, setNativePdf] = useState<{ invoice: Invoice; file: File | null }>()
   const [error, setError] = useState<string | null>(null)
   const id = invoice.id
   const maySend = Boolean(id) && canSendInvoice(invoice, role)
@@ -42,7 +44,10 @@ export default function InvoiceShareDialog({ invoice, role, onClose, onDownload 
   const contacts = client ?? (clientId ? null : invoice.clientSnapshot)
   const email = temporary.email ?? contacts?.email
   const whatsapp = temporary.whatsapp ?? contacts?.whatsappPhone
-  const whatsappLink = whatsappUrl(whatsapp, invoiceWhatsAppMessage(invoice))
+  const whatsappLink = whatsappUrl(whatsapp)
+  const canTryNativeShare = maySend && Boolean(whatsappLink) &&
+    typeof navigator.share === 'function' && typeof navigator.canShare === 'function'
+  const nativeFile = nativePdf?.invoice === invoice ? nativePdf.file : undefined
   const readyToSubmit = canSubmitForApproval(invoice, role)
   const editBeforeSubmit = (invoice.status === 'draft' || invoice.status === 'rejected') && canEditInvoice(invoice, role)
 
@@ -50,6 +55,19 @@ export default function InvoiceShareDialog({ invoice, role, onClose, onDownload 
     const element = dialog.current
     if (element && !element.open) element.showModal()
   }, [])
+
+  useEffect(() => {
+    if (!canTryNativeShare) return
+    let active = true
+    // Le clic doit ouvrir immédiatement le menu de partage de l’appareil.
+    void invoicePdfBlob(invoice).then(blob => {
+      const file = new File([blob], pdfFileName(invoice.number), { type: 'application/pdf' })
+      if (active) setNativePdf({ invoice, file: navigator.canShare({ files: [file] }) ? file : null })
+    }).catch(() => {
+      if (active) setNativePdf({ invoice, file: null })
+    })
+    return () => { active = false }
+  }, [canTryNativeShare, invoice])
 
   function changeContact(channel: Channel) {
     setContact((channel === 'whatsapp' ? whatsapp : email) ?? '')
@@ -87,9 +105,24 @@ export default function InvoiceShareDialog({ invoice, role, onClose, onDownload 
     }
   }
 
-  async function prepareWhatsApp() {
+  async function prepareWhatsApp(downloadOnly = false) {
     if (!maySend || !whatsappLink || busy) return
     setError(null)
+    if (nativeFile && !downloadOnly) {
+      setBusy(true)
+      try {
+        await navigator.share({ files: [nativeFile] })
+        setPrepared(true)
+      } catch (reason) {
+        if (!(reason instanceof DOMException && reason.name === 'AbortError')) {
+          setNativePdf({ invoice, file: null })
+          setError('Le partage de fichier est indisponible. Téléchargez le PDF pour le joindre dans WhatsApp.')
+        }
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
     const tab = window.open('', '_blank')
     if (!tab) {
       setError('Autorisez les fenêtres contextuelles pour ouvrir WhatsApp.')
@@ -146,9 +179,9 @@ export default function InvoiceShareDialog({ invoice, role, onClose, onDownload 
         {!maySend ? (
           <div className="space-y-3 text-sm text-stone-700">
             {invoice.status === 'pending_approval' ? <p>Le document est en cours d’approbation pour signature.</p>
-              : invoice.status === 'approved' || invoice.status === 'sent' ? <p>Un administrateur doit partager le document signé.</p>
-                : invoice.status === 'paid' || invoice.status === 'partial' || invoice.status === 'cancelled' || invoice.status === 'converted'
-                  ? <p>Le partage est disponible pour les documents approuvés ou envoyés.</p>
+              : invoice.status === 'approved' || invoice.status === 'sent' || invoice.status === 'paid' ? <p>Un administrateur doit partager le document signé.</p>
+                : invoice.status === 'partial' || invoice.status === 'cancelled' || invoice.status === 'converted'
+                  ? <p>Le partage est disponible pour les documents approuvés, envoyés ou payés.</p>
                   : invoice.status === 'ready'
                     ? <p>Soumettez le document à l’approbation pour signature avant l’envoi.</p>
                     : <p>Terminez le document, puis soumettez-le à l’approbation pour signature avant l’envoi.</p>}
@@ -179,9 +212,16 @@ export default function InvoiceShareDialog({ invoice, role, onClose, onDownload 
                 {whatsappLink ? (
                   <>
                     <p className="text-stone-600">{whatsapp}</p>
-                    <p className="text-stone-600">Factura télécharge le PDF et ouvre la conversation. Joignez le fichier dans WhatsApp.</p>
+                    {nativeFile && <p className="text-stone-600">Choisissez WhatsApp, puis le destinataire.</p>}
+                    {(!canTryNativeShare || nativeFile === null) && <p className="text-stone-600">Joignez le PDF téléchargé dans la conversation.</p>}
                     <div className="flex flex-wrap gap-2">
-                      <button type="button" className={buttonClass} onClick={() => void prepareWhatsApp()} disabled={busy}>Préparer et ouvrir WhatsApp</button>
+                      <button type="button" className={buttonClass} onClick={() => void prepareWhatsApp()}
+                        disabled={busy || (canTryNativeShare && nativeFile === undefined)}>
+                        {nativeFile ? 'Partager le PDF' : canTryNativeShare && nativeFile === undefined ? 'Chargement du PDF…' : 'Télécharger et ouvrir WhatsApp'}
+                      </button>
+                      {nativeFile && <button type="button" className={buttonClass} onClick={() => void prepareWhatsApp(true)} disabled={busy}>
+                        Télécharger et ouvrir WhatsApp
+                      </button>}
                       {prepared && <button type="button" className={buttonClass} onClick={() => void finishSharing('whatsapp')} disabled={busy}>Confirmer l’envoi</button>}
                     </div>
                   </>

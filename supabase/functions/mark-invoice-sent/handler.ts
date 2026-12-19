@@ -44,10 +44,10 @@ export async function handleRequest(req: Request) {
     if (!data) throw new HttpError(404, 'Facture introuvable.')
 
     const invoice = data as InvoiceRow
-    if (invoice.status !== 'approved' && invoice.status !== 'sent') {
+    if (!['approved', 'sent', 'paid'].includes(invoice.status)) {
       throw new HttpError(
         403,
-        'Seule une facture approuvée ou déjà envoyée peut être marquée envoyée.',
+        'Seule une facture approuvée, envoyée ou payée peut être partagée.',
       )
     }
 

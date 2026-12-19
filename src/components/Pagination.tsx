@@ -1,10 +1,10 @@
 ﻿import { ChevronLeft, ChevronRight } from 'lucide-react'
 
-type Props = { page: number; totalPages: number; count: number; setPage: (page: number) => void }
+type Props = { page: number; totalPages: number; count: number; setPage: (page: number) => void; showSinglePage?: boolean }
 const button = 'inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-sm font-medium hover:bg-stone-50 disabled:opacity-40'
 
-export default function Pagination({ page, totalPages, count, setPage }: Props) {
-  if (totalPages === 1) return null
+export default function Pagination({ page, totalPages, count, setPage, showSinglePage = false }: Props) {
+  if (totalPages === 1 && !showSinglePage) return null
   return (
     <nav aria-label="Pagination des résultats" className="flex flex-wrap items-center justify-between gap-2 px-1 py-3">
       <span aria-live="polite" className="text-sm text-stone-600">Page {page} sur {totalPages} · {count} résultats</span>

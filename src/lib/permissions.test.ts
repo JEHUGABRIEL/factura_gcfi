@@ -127,7 +127,7 @@ test('canSendInvoice : facture approuvée ou déjà envoyée, administrateur act
     assert.equal(canSendInvoice(invoice('sent'), role), true)
     assert.equal(canSendInvoice(invoice('draft'), role), false)
     assert.equal(canSendInvoice(invoice('pending_approval'), role), false)
-    assert.equal(canSendInvoice(invoice('paid'), role), false)
+    assert.equal(canSendInvoice(invoice('paid'), role), true)
   }
   assert.equal(canSendInvoice(invoice('approved'), null), false)
   assert.equal(canSendInvoice(invoice('approved'), undefined), false)

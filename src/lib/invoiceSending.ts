@@ -10,6 +10,7 @@ export type SentStamp = {
   sentAt: string
   sentBy?: string
   sentChannel: SentChannel
+  status?: 'paid'
 }
 
 const SENT_CHANNEL_LABELS: Record<SentChannel, string> = {
@@ -44,6 +45,7 @@ export async function recordInvoiceSent(
     ok?: boolean
     sentAt?: string
     sentBy?: string
+    status?: 'paid'
   }>('mark-invoice-sent', { body: { invoiceId, channel } })
 
   if (error || !data?.sentAt) {
@@ -56,6 +58,7 @@ export async function recordInvoiceSent(
     sentAt: data.sentAt,
     sentBy: data.sentBy,
     sentChannel: channel,
+    status: data.status,
   }
 }
 
@@ -70,17 +73,18 @@ export async function applyInvoiceSentLocally(
 ): Promise<void> {
   if (!invoice.id) throw new Error('Facture sans identifiant.')
 
-  const resent = invoice.status === 'sent'
-  await db.invoices.update(invoice.id, {
-    status: 'sent',
-    sentAt: stamp.sentAt,
-    sentBy: stamp.sentBy,
-    sentChannel: stamp.sentChannel,
-    updatedAt: stamp.sentAt,
-    syncStatus: 'synced',
+  const id = invoice.id
+  await db.invoices.update(id, current => {
+    if (stamp.status === 'paid' || !['approved', 'sent'].includes(current.status)) return
+    current.status = 'sent'
+    current.sentAt = stamp.sentAt
+    current.sentBy = stamp.sentBy
+    current.sentChannel = stamp.sentChannel
+    current.updatedAt = stamp.sentAt
+    current.syncStatus = 'synced'
   })
 
-  if (resent) {
-    await logInvoiceAction(invoice.id, 'updated', { sentAt: stamp.sentAt, sentChannel: stamp.sentChannel, resent: true })
+  if (invoice.status === 'sent' || invoice.status === 'paid' || stamp.status === 'paid') {
+    await logInvoiceAction(id, 'updated', { sentAt: stamp.sentAt, sentChannel: stamp.sentChannel, resent: true })
   }
 }

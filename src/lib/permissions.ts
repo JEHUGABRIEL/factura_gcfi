@@ -8,6 +8,10 @@ export function isLockedInvoice(invoice: InvoiceStatus): boolean {
   return ['approved', 'sent', 'partial', 'paid', 'converted', 'cancelled'].includes(invoice.status)
 }
 
+export function canDuplicateInvoice(invoice: InvoiceStatus): boolean {
+  return !isLockedInvoice(invoice) || invoice.status === 'cancelled' || invoice.status === 'paid'
+}
+
 export function canCancelInvoice(invoice: InvoiceStatus, role: Role): boolean {
   return (isAdmin(role) || role === 'secretary') &&
     (['approved', 'sent', 'partial'].includes(invoice.status) ||
@@ -87,7 +91,7 @@ export function canDownloadSignedPdf(role: Role): boolean {
 /** Envoi ou renvoi par un administrateur actif. */
 export function canSendInvoice(invoice: InvoiceStatus, role: Role): boolean {
   if (!isAdmin(role)) return false
-  return invoice.status === 'approved' || invoice.status === 'sent'
+  return invoice.status === 'approved' || invoice.status === 'sent' || invoice.status === 'paid'
 }
 
 /**

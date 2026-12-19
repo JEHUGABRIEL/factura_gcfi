@@ -2,8 +2,33 @@ import { Buffer } from 'node:buffer'
 import PdfPrinter from 'npm:pdfmake@0.2.20/src/printer.js'
 import { PNG } from 'npm:pngjs@7.0.0'
 import { invoiceDefinition, paperFonts, type InvoiceRow } from '../_shared/invoice-pdf.ts'
+import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
+import { HttpError } from '../_shared/http.ts'
+import { readCompanyImages } from './assets.ts'
 
 const printer = new PdfPrinter(paperFonts)
+
+export async function renderStoredInvoicePdf(
+  row: InvoiceRow & { id: string; approved_by?: string | null },
+  caller: SupabaseClient,
+  admin: SupabaseClient,
+) {
+  const { data, error } = await caller.from('payments')
+    .select('date, amount, payment_method').eq('invoice_id', row.id).is('deleted_at', null).order('date')
+  if (error) throw new HttpError(500, 'Lecture des paiements impossible.')
+  const payments = (data ?? []).map(payment => ({ ...payment, amount: Number(payment.amount) }))
+  const totalPaid = payments.reduce((sum, payment) => sum + payment.amount, 0)
+  let approverLabel: string | undefined
+  if (typeof row.approved_by === 'string' && /^[\da-f-]{36}$/i.test(row.approved_by)) {
+    const { data: approver } = await admin.from('profiles')
+      .select('full_name, email').eq('id', row.approved_by).maybeSingle()
+    approverLabel = approver?.full_name?.trim() || approver?.email
+  }
+  return renderSignedPdf({
+    ...row, payments, total_paid: totalPaid, balance: Number(row.total) - totalPaid,
+    approved_by_label: approverLabel,
+  }, await readCompanyImages(admin))
+}
 
 /** Renforce les traits sur les copies utilisées pour le PDF. */
 export function darkenInk(bytes: Buffer): string {

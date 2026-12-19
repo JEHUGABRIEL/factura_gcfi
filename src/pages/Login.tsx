@@ -1,7 +1,8 @@
 import AppBrand from '../components/AppBrand'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { authDestination } from '../lib/authDestination'
 import {
   EMAIL_NOT_CONFIRMED_MESSAGE,
   signInErrorMessage,
@@ -12,6 +13,7 @@ import { useAuthStore } from '../store/auth'
 export default function Login() {
   const signIn = useAuthStore((state) => state.signIn)
   const navigate = useNavigate()
+  const destination = authDestination(useLocation().state)
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -28,7 +30,7 @@ export default function Login() {
     setSubmitting(true)
     try {
       await signIn(email, password)
-      navigate('/', { replace: true })
+      navigate(destination, { replace: true })
     } catch (err) {
       // Le store traduit déjà l'email non confirmé : ce message est reconnu
       // tel quel pour proposer le renvoi de l'email de confirmation.

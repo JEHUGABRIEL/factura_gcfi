@@ -109,20 +109,20 @@ export default function InvoiceHistory({ invoiceId }: Props) {
                 aria-hidden="true"
                 className="absolute -left-[27px] top-1.5 h-3 w-3 rounded-full border-2 border-brand-white bg-brand-red"
               />
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <p className="text-sm font-semibold text-brand-black">
+              <div className="grid gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline">
+                <p className="text-sm font-semibold text-brand-black [overflow-wrap:anywhere]">
                   {actionTitle(entry, data.invoiceNumbers)}
                 </p>
                 <time
                   dateTime={entry.timestamp}
-                  className="text-xs text-gray-500"
+                  className="whitespace-nowrap text-xs text-gray-500"
                 >
                   {formatDateTime(entry.timestamp)}
                 </time>
               </div>
 
               {entry.userEmail && (
-                <p className="mt-0.5 text-xs text-gray-500">
+                <p className="mt-0.5 text-xs text-gray-500 [overflow-wrap:anywhere]">
                   {entry.userEmail}
                 </p>
               )}
@@ -130,7 +130,7 @@ export default function InvoiceHistory({ invoiceId }: Props) {
               {changeRows.length > 0 && (
                 <ul className="mt-2 space-y-1 text-sm text-gray-700">
                   {changeRows.map(([field, change]) => (
-                    <li key={field}>
+                    <li key={field} className="[overflow-wrap:anywhere]">
                       <span className="font-medium text-brand-black">
                         {FIELD_LABELS[field] ?? field} :
                       </span>{' '}

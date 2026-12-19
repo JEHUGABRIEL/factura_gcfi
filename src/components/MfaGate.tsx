@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { authReturnState } from '../lib/authDestination'
 import { isMfaChallengeRequired } from '../lib/mfa'
 import { supabase } from '../lib/supabase'
 import { isTestSessionEnabled } from '../lib/testSession'
@@ -11,6 +12,7 @@ export default function MfaGate({ children }: { children: ReactNode }) {
   const session = useAuthStore((state) => state.session)
   const profileLoading = useAuthStore((state) => state.profileLoading)
   const navigate = useNavigate()
+  const location = useLocation()
   const [checkedAccessToken, setCheckedAccessToken] = useState<string | null>(
     null,
   )
@@ -20,7 +22,7 @@ export default function MfaGate({ children }: { children: ReactNode }) {
     Boolean(session) && !skipCheck && checkedAccessToken !== session.access_token
 
   useEffect(() => {
-    if (!session || isTestSessionEnabled) return
+    if (!session || isTestSessionEnabled || checkedAccessToken === session.access_token) return
 
     let cancelled = false
 
@@ -34,7 +36,7 @@ export default function MfaGate({ children }: { children: ReactNode }) {
           data &&
           isMfaChallengeRequired(data.currentLevel, data.nextLevel)
         ) {
-          navigate('/mfa', { replace: true })
+          navigate('/mfa', { replace: true, state: authReturnState(location) })
           return
         }
 
@@ -47,7 +49,7 @@ export default function MfaGate({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [session, navigate])
+  }, [session, navigate, location, checkedAccessToken])
 
   if (skipCheck) return <>{children}</>
   if (profileLoading || checking) return <Loading />

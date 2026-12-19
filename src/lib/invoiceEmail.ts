@@ -43,6 +43,7 @@ export async function sendInvoiceEmail(
     reason?: string
     sentAt?: string
     sentBy?: string
+    status?: 'paid'
   }>('send-invoice-email', { body: { invoiceId, to } })
 
   if (error) {
@@ -71,5 +72,6 @@ export async function sendInvoiceEmail(
     sentAt: data.sentAt,
     sentBy: data.sentBy,
     sentChannel: 'email',
+    status: data.status,
   }
 }

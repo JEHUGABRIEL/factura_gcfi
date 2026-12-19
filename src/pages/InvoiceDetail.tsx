@@ -48,6 +48,7 @@ import {
   canConvertProforma,
   canDeleteInvoice,
   canEditInvoice,
+  canDuplicateInvoice,
   canSendInvoice,
   canSubmitForApproval,
 } from '../lib/permissions'
@@ -403,7 +404,7 @@ export default function InvoiceDetail() {
               aria-haspopup="dialog"
               className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
             >
-              {invoice.status === 'sent' ? 'Renvoyer' : 'Envoyer au client'}
+              {invoice.status === 'paid' ? 'Partager au client' : invoice.status === 'sent' ? 'Renvoyer' : 'Envoyer au client'}
             </button>
           )}
           {maySubmitForApproval && (
@@ -434,7 +435,7 @@ export default function InvoiceDetail() {
               Supprimer
             </button>
           )}
-          {(!locked || invoice.status === 'cancelled') && <button
+          {canDuplicateInvoice(invoice) && <button
             type="button"
             onClick={() => setShowDuplicate(true)}
             className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
@@ -501,11 +502,14 @@ export default function InvoiceDetail() {
             {balance < 0 && <span className="rounded bg-orange-100 px-2 py-1 font-semibold text-orange-900">Trop-perçu : {formatAmount(-balance)} FCFA</span>}
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="mobile-card-table w-full text-left text-sm">
               <thead><tr><th className="p-2">Date</th><th className="p-2">Montant</th><th className="p-2">Moyen</th><th className="p-2">Référence</th><th className="p-2">Action</th></tr></thead>
               <tbody>{paymentData?.payments.map(payment => <tr key={payment.id} className="border-t">
-                <td className="p-2">{formatDate(payment.date)}</td><td className="p-2">{formatAmount(payment.amount)} FCFA</td><td className="p-2">{payment.paymentMethod}</td><td className="p-2">{payment.reference || '—'}</td>
-                <td className="p-2">
+                <td data-label="Date" className="p-2 whitespace-nowrap">{formatDate(payment.date)}</td>
+                <td data-label="Montant" className="p-2 whitespace-nowrap">{formatAmount(payment.amount)} FCFA</td>
+                <td data-label="Moyen" className="p-2">{payment.paymentMethod}</td>
+                <td data-label="Référence" className="p-2 [overflow-wrap:anywhere]">{payment.reference || '—'}</td>
+                <td data-label="Actions" className="p-2">
                   <TableActions>
                     {userProfile && !userProfile.disabled && !userProfile.mustChangePassword && <button type="button" className="text-[#234536] hover:bg-emerald-50" title="Télécharger le reçu signé" aria-label={`Télécharger le reçu du paiement de ${formatAmount(payment.amount)} FCFA`} aria-busy={receiptLoadingId === payment.id} disabled={receiptLoadingId !== null} onClick={() => void handleDownloadReceipt(payment)}><ReceiptDownload size={17} aria-hidden="true" /></button>}
                     {canDeleteInvoice(role) && mfaVerified && <button type="button" className="text-brand-red hover:bg-red-50" title="Supprimer ce paiement" aria-label={`Supprimer le paiement de ${formatAmount(payment.amount)} FCFA`} onClick={() => void handleDeletePayment(payment)}><PaymentTrash size={17} aria-hidden="true" /></button>}
@@ -617,7 +621,7 @@ export default function InvoiceDetail() {
       </div>
 
       <div className={activeTab === 'preview' ? 'space-y-6' : 'hidden'}>
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="invoice-info-grid grid min-w-0 gap-4 md:grid-cols-2">
         <section className="ui-card p-4">
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-brand-black">
             Client
@@ -792,7 +796,7 @@ export default function InvoiceDetail() {
         </div>
       </section>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="invoice-info-grid grid min-w-0 gap-4 md:grid-cols-2">
         <section className="ui-card p-4">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-black">
             Notes

@@ -1,7 +1,7 @@
 import Reminders from './pages/Reminders'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './components/Layout'
 import MfaGate from './components/MfaGate'
 import ActivityLog from './pages/ActivityLog'
@@ -34,6 +34,15 @@ import type { UserRole } from './lib/roles'
 import { syncPending } from './lib/sync'
 import { useAuthStore } from './store/auth'
 import { claimLocalWorkspace } from './db/db'
+import { authDestination, authReturnState } from './lib/authDestination'
+
+function RequireLogin() {
+  const location = useLocation()
+  const state = location.pathname === '/mfa'
+    ? { returnTo: authDestination(location.state) }
+    : authReturnState(location)
+  return <Navigate to="/login" replace state={state} />
+}
 
 function LocalWorkspace({ userId }: { userId: string }) {
   const [access, setAccess] = useState<'loading' | 'allowed' | 'blocked' | 'error'>('loading')
@@ -85,9 +94,19 @@ function AdminOnly({
   const session = useAuthStore((state) => state.session)
   const userProfile = useAuthStore((state) => state.userProfile)
   const profileLoading = useAuthStore((state) => state.profileLoading)
+  const profileUnavailable = useAuthStore((state) => state.profileUnavailable)
+  const refreshProfile = useAuthStore((state) => state.refreshProfile)
 
-  if (!session) return <Navigate to="/login" replace />
+  if (!session) return <RequireLogin />
   if (profileLoading) return <Loading />
+  if (profileUnavailable) return (
+    <section className="ui-card space-y-3 p-5">
+      <p role="alert">Impossible de vérifier vos droits. Vérifiez la connexion puis réessayez.</p>
+      <button type="button" className="rounded-lg border px-4 py-2 text-sm font-semibold" onClick={() => void refreshProfile()}>
+        Réessayer
+      </button>
+    </section>
+  )
   if (!userProfile || userProfile.disabled || !check(userProfile.role)) {
     return <Navigate to="/" replace />
   }
@@ -119,7 +138,7 @@ function App() {
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route
             path="/mfa"
-            element={session ? <Mfa /> : <Navigate to="/login" replace />}
+            element={session ? <Mfa /> : <RequireLogin />}
           />
           <Route
             path="/"
@@ -131,7 +150,7 @@ function App() {
                   </InitialPasswordGate>
                 </MfaGate>
               ) : (
-                <Navigate to="/login" replace />
+                <RequireLogin />
               )
             }
           >

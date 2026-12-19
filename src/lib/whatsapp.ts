@@ -42,10 +42,10 @@ export function invoiceWhatsAppMessage(invoice: Invoice): string {
 
 export function whatsappUrl(
   phone: string | undefined,
-  message: string,
+  message?: string,
 ): string | null {
   const number = whatsappNumber(phone)
   if (!number) return null
 
-  return `https://wa.me/${number}?text=${encodeURIComponent(message)}`
+  return `https://wa.me/${number}${message ? `?text=${encodeURIComponent(message)}` : ''}`
 }

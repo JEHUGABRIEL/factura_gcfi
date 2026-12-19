@@ -339,7 +339,7 @@ export default function ActivityLog() {
       </div>
 
       <div className="overflow-x-auto ui-card">
-        <table role="table" className="mobile-card-table w-full text-left text-sm">
+        <table role="table" className="mobile-card-table activity-table w-full text-left text-sm">
           <thead role="rowgroup" className="ui-table-head">
             <tr role="row">
               <th scope="col" className="px-4 py-3 font-semibold">Date/heure</th>
@@ -382,7 +382,7 @@ export default function ActivityLog() {
                   <td role="cell" data-label="Date et heure" className="whitespace-nowrap px-4 py-3">
                     {formatDateTime(entry.timestamp)}
                   </td>
-                  <td role="cell" data-label="Utilisateur" className="px-4 py-3">
+                  <td role="cell" data-label="Utilisateur" className="px-4 py-3 [overflow-wrap:anywhere]">
                     {entry.userEmail ?? 'Utilisateur inconnu'}
                   </td>
                   <td role="cell" data-label="Facture" className="whitespace-nowrap px-4 py-3">
@@ -400,7 +400,7 @@ export default function ActivityLog() {
                     {ACTION_LABELS[entry.action]}
                   </td>
                   <td role="cell" data-label="Détails"
-                    className="max-w-md truncate px-4 py-3 text-gray-600"
+                    className="px-4 py-3 text-gray-600 [overflow-wrap:anywhere]"
                     title={details}
                   >
                     {details}

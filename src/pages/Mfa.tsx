@@ -2,7 +2,8 @@ import AppBrand from '../components/AppBrand'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Factor } from '@supabase/supabase-js'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { authDestination } from '../lib/authDestination'
 import {
   isMfaChallengeRequired,
   mfaErrorMessage,
@@ -17,6 +18,7 @@ export default function Mfa() {
   const session = useAuthStore((state) => state.session)
   const signOut = useAuthStore((state) => state.signOut)
   const navigate = useNavigate()
+  const destination = authDestination(useLocation().state)
 
   const [factor, setFactor] = useState<Factor | null>(null)
   const [code, setCode] = useState('')
@@ -35,12 +37,13 @@ export default function Mfa() {
 
       if (cancelled) return
 
-      if (
-        levelError ||
-        !data ||
-        !isMfaChallengeRequired(data.currentLevel, data.nextLevel)
-      ) {
-        navigate('/', { replace: true })
+      if (levelError || !data) {
+        setError('Impossible de vérifier votre session. Rechargez cette page pour réessayer.')
+        setLoading(false)
+        return
+      }
+      if (!isMfaChallengeRequired(data.currentLevel, data.nextLevel)) {
+        navigate(destination, { replace: true })
         return
       }
 
@@ -67,7 +70,7 @@ export default function Mfa() {
     return () => {
       cancelled = true
     }
-  }, [session, navigate])
+  }, [session, navigate, destination])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -86,7 +89,7 @@ export default function Mfa() {
           code,
         })
       if (verifyError) throw verifyError
-      navigate('/', { replace: true })
+      navigate(destination, { replace: true })
     } catch (err) {
       setError(mfaErrorMessage(err))
       setCode('')

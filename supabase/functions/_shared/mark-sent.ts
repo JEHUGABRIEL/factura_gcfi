@@ -7,6 +7,7 @@ export type SentStamp = {
   sentAt: string
   sentBy: string
   sentChannel: SentChannel
+  status?: 'paid'
 }
 
 /** Le JWT de l’administrateur porte son identité jusque dans le trigger SQL. */
@@ -36,6 +37,12 @@ export async function markInvoiceSent(
     throw new HttpError(500, 'Mise à jour du statut d’envoi impossible.')
   }
 
-  if (!data) throw new HttpError(409, 'Le statut de la facture a changé.')
+  if (!data) {
+    const { data: paid, error: readError } = await caller.from('invoices').select('id')
+      .eq('id', invoiceId).eq('status', 'paid').is('deleted_at', null).maybeSingle()
+    if (readError) throw new HttpError(500, 'Vérification du statut impossible.')
+    if (paid) return { sentAt, sentBy: userId, sentChannel: channel, status: 'paid' }
+    throw new HttpError(409, 'Le statut de la facture a changé.')
+  }
   return { sentAt, sentBy: userId, sentChannel: channel }
 }

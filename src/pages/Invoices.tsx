@@ -27,7 +27,7 @@ import {
   statusLabel,
 } from '../lib/invoiceStatus'
 import { reportInvoiceDeletion } from '../lib/securityAlerts'
-import { canDeleteInvoice, canDownloadSignedPdf, canEditInvoice, isLockedInvoice } from '../lib/permissions'
+import { canDeleteInvoice, canDownloadSignedPdf, canDuplicateInvoice, canEditInvoice, isLockedInvoice } from '../lib/permissions'
 import { FALLBACK_ROLE } from '../lib/roles'
 import { showToast } from '../lib/toast'
 import { useAuthStore } from '../store/auth'
@@ -448,7 +448,7 @@ export default function Invoices() {
                         <Share2 aria-hidden="true" className="h-4 w-4" />
                       </button>
                     )}
-                    {(!isLockedInvoice(invoice) || invoice.status === 'cancelled') && <button
+                    {canDuplicateInvoice(invoice) && <button
                       type="button"
                       onClick={() => setDuplicateTarget(invoice)}
                       title={`Dupliquer ${invoice.number}`}

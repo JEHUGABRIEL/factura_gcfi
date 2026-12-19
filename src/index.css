@@ -115,6 +115,28 @@ body,
     min-width: 9rem;
     overflow-wrap: break-word;
   }
+
+  .activity-table {
+    min-width: 54rem;
+  }
+
+  .activity-table td[data-label="Utilisateur"] {
+    min-width: 11rem;
+  }
+
+  .activity-table td[data-label="Détails"] {
+    min-width: 16rem;
+  }
+}
+
+.invoice-info-grid > section,
+.invoice-info-grid dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.invoice-info-grid dt {
+  flex-shrink: 0;
 }
 
 /* Les listes restent des tableaux sur ordinateur et se lisent par fiche sur mobile. */
@@ -194,6 +216,11 @@ body,
   .invoice-list-table td[data-label="Client"],
   .invoice-list-table td[data-label="Statut"],
   .invoice-list-table td[data-label="Actions"]:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .activity-table td[data-label="Utilisateur"],
+  .activity-table td[data-label="Facture"] {
     grid-column: 1 / -1;
   }
 

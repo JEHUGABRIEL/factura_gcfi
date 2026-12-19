@@ -227,7 +227,7 @@ export default function Products() {
           </tbody>
         </table>
       </div>
-      <Pagination {...pagination} />
+      {products !== undefined && <Pagination {...pagination} showSinglePage />}
 
       {isFormOpen && (
         <div className="fixed inset-0 flex items-center justify-center bg-black/50 p-4">

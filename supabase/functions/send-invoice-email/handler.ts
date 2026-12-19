@@ -7,8 +7,7 @@ import {
   recordSecurityEvent,
   sendSecurityAlert,
 } from '../_shared/security.ts'
-import { readCompanyImages } from '../generate-signed-pdf/assets.ts'
-import { renderSignedPdf } from '../generate-signed-pdf/render.ts'
+import { renderStoredInvoicePdf } from '../generate-signed-pdf/render.ts'
 import { invoiceEmail, invoicePdfFilename } from './messages.ts'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -69,10 +68,10 @@ export async function handleRequest(req: Request) {
     if (!data) throw new HttpError(404, 'Facture introuvable.')
 
     const invoice = data as InvoiceRow
-    if (invoice.status !== 'approved' && invoice.status !== 'sent') {
+    if (!['approved', 'sent', 'paid'].includes(invoice.status)) {
       throw new HttpError(
         409,
-        'Seule une facture approuvée ou déjà envoyée peut être expédiée.',
+        'Seule une facture approuvée, envoyée ou payée peut être expédiée.',
       )
     }
 
@@ -82,8 +81,7 @@ export async function handleRequest(req: Request) {
 
     // Le contrôle de statut précède la lecture des images : une facture non
     // expédiable ne déclenche aucun accès au bucket.
-    const images = await readCompanyImages(admin)
-    const pdfBase64 = await renderSignedPdf(data, images)
+    const pdfBase64 = await renderStoredInvoicePdf(data, caller, admin)
 
     const event = {
       type: 'signed_pdf_generated' as const,
