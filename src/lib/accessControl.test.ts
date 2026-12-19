@@ -166,6 +166,19 @@ test('schéma : factures, journal et reset suivent la matrice métier', () => {
   assert.match(reset, /errcode = '42501'/i)
 })
 
+test('paiements : DELETE RLS réservé aux administrateurs MFA', () => {
+  assert.match(
+    schema,
+    /create policy payments_delete on public\.payments for delete to authenticated using\(public\.is_admin\(\)\)/i,
+  )
+  assert.match(
+    schema,
+    /create policy payments_update on public\.payments for update to authenticated using\(public\.is_active_staff\(\) and \(deleted_at is null or public\.is_admin\(\)\)\) with check\(public\.is_active_staff\(\) and \(deleted_at is null or public\.is_admin\(\)\)\)/i,
+  )
+  assert.match(schema, /create trigger payments_guard_update before update on public\.payments/i)
+  assert.match(schema, /new\.amount is distinct from old\.amount[\s\S]*new\.deleted_at is distinct from old\.deleted_at/i)
+})
+
 test('ticket 70 : journal append-only et événements de sécurité', () => {
   assert.match(
     schema,

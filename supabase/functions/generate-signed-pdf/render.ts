@@ -6,7 +6,7 @@ import { invoiceDefinition, paperFonts, type InvoiceRow } from '../_shared/invoi
 const printer = new PdfPrinter(paperFonts)
 
 /** Renforce les traits sur les copies utilisées pour le PDF. */
-function darkenInk(bytes: Buffer): string {
+export function darkenInk(bytes: Buffer): string {
   const png = PNG.sync.read(bytes)
   for (let index = 0; index < png.data.length; index += 4) {
     const lightest = Math.max(png.data[index], png.data[index + 1], png.data[index + 2])

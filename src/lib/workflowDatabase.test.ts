@@ -37,6 +37,8 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
       '20261215009500_invoice_ready_to_print.sql',
       '20261215009600_lock_pending_invoice_edits.sql',
       '20261218009900_uuid_payments.sql',
+      '20261219009500_payment_receipts.sql',
+      '20261219010000_guard_payment_corrections.sql',
     ]) {
       const path = new URL(`../../supabase/migrations/${migration}`, import.meta.url)
       await db.exec(readFileSync(path, 'utf8'))
@@ -155,10 +157,21 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     const payment = await db.query<{id:string}>("insert into payments(invoice_id,amount,date,payment_method,user_id) values ('10000000-0000-4000-8000-000000000000',30000,now(),'Espèces',$1) returning id", [secretary])
     const afterPayment = () => db.query("select status from invoices where id='10000000-0000-4000-8000-000000000000'")
     assert.deepEqual((await afterPayment()).rows, [{status:'paid'}])
+    await denied(db.query('select public.get_or_create_payment_receipt_number($1)',[payment.rows[0].id]))
+    await db.exec('reset role; set role service_role')
+    const allocatedNumber = await db.query<{get_or_create_payment_receipt_number:string}>('select public.get_or_create_payment_receipt_number($1)',[payment.rows[0].id])
+    const repeatedNumber = await db.query<{get_or_create_payment_receipt_number:string}>('select public.get_or_create_payment_receipt_number($1)',[payment.rows[0].id])
+    assert.match(allocatedNumber.rows[0].get_or_create_payment_receipt_number, /^REC-\d{4}-0001$/)
+    assert.deepEqual(repeatedNumber.rows, allocatedNumber.rows)
+    await db.exec('reset role; set role authenticated')
+    await login(secretary)
+    await denied(db.query('update payments set amount=500000 where id=$1',[payment.rows[0].id]))
     await denied(db.query('update payments set deleted_at=now() where id=$1',[payment.rows[0].id]))
+    assert.deepEqual((await db.query('delete from payments where id=$1 returning id',[payment.rows[0].id])).rows, [])
     await login(admin)
     await db.query('update payments set deleted_at=now() where id=$1',[payment.rows[0].id])
     assert.deepEqual((await afterPayment()).rows, [{status:'sent'}])
+    assert.equal((await db.query<{deleted:boolean}>('select deleted_at is not null as deleted from payments where id=$1',[payment.rows[0].id])).rows[0].deleted, true)
     await db.exec("reset role; update profiles set role='superadmin' where role='admin'; set role authenticated")
     await transition('draft')
     await transition('pending_approval')

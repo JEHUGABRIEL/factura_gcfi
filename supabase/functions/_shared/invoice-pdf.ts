@@ -33,6 +33,7 @@ const logo = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" v
 </svg>`
 const logoPaths = logo.slice(logo.indexOf('<path'), logo.lastIndexOf('</svg>'))
 const headerLogo = `<svg xmlns="http://www.w3.org/2000/svg" width="329" height="460" viewBox="91.5 26 329 460">${logoPaths}</svg>`
+const red = '#C8102E'
 
 const amount = (value: number) => Math.round(value).toLocaleString('fr-FR').replace(/[\u202f ]/g, '\u00a0')
 
@@ -42,7 +43,7 @@ const amount = (value: number) => Math.round(value).toLocaleString('fr-FR').repl
  * La signature reste au-dessus de « LE DIRECTEUR » ; le cachet la chevauche
  * légèrement avec une rotation de 5° pour un rendu naturel.
  */
-function signatureStamp({ signature, cachet }: SigningImages) {
+export function signatureStamp({ signature, cachet }: SigningImages) {
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="230" height="95" viewBox="0 0 230 95">
     <g transform="rotate(5 145 51)">
@@ -52,7 +53,24 @@ function signatureStamp({ signature, cachet }: SigningImages) {
   </svg>`
 }
 
-type SigningImages = { signature: string; cachet: string }
+export type SigningImages = { signature: string; cachet: string }
+
+export function companyHeaderDefinition() {
+  return { columnGap: 5, columns: [{ svg: headerLogo, width: 35, margin: [0, -10, 0, 0] }, { width: 435, stack: [
+    { text: [{ text: company.name.split(' ')[0] + ' ' }, { text: company.name.split(' ').slice(1).join(' '), color: red }], fontSize: 16, bold: true },
+    { text: company.subtitle, fontSize: 16, bold: true, characterSpacing: 0.854 },
+    { canvas: [{ type: 'rect', x: 2, y: 0, w: 433, h: 1.5, color: red }], margin: [0, 0, 0, 3] },
+    { margin: [-17, 0, 0, 0], table: { widths: ['*'], body: [[{ text: company.isoMention, color: 'white', fillColor: 'black', italics: true, alignment: 'center', characterSpacing: 0.84, noWrap: true }]] }, layout: 'noBorders' },
+  ] }] }
+}
+
+export function companyLegalTableDefinition() {
+  return { fontSize: 6.5, table: { widths: [314, 202], body: [[
+    company.legalMentions,
+    [company.bankCode + ' ' + company.bankName + ' – ' + company.bankAccount,
+      'Tél. : ' + company.phone, 'Email : ' + company.email, 'RCCM : ' + company.rccm + '    NIF : ' + company.nif],
+  ]] } }
+}
 
 export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
   const signed = needsSignedPdf(row.status)
@@ -69,17 +87,12 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
     ['Client', name],
     ['Objet', row.object_label || '—'],
   ]
-  const red = '#C8102E'
   const totalRow = (label: string, value: number, highlighted = false) => [
     { text: label, colSpan: 4, alignment: 'right', bold: true, italics: highlighted, color: highlighted ? red : 'black' },
     {}, {}, {},
     { text: amount(value), alignment: 'right', bold: true, italics: highlighted, color: highlighted ? red : 'black' },
   ]
-  const legal = { fontSize: 6.5, table: { widths: [314, 202], body: [[
-    company.legalMentions,
-    [company.bankCode + ' ' + company.bankName + ' – ' + company.bankAccount,
-      'Tél. : ' + company.phone, 'Email : ' + company.email, 'RCCM : ' + company.rccm + '    NIF : ' + company.nif],
-  ]] } }
+  const legal = companyLegalTableDefinition()
   const signatureBlock = { columns: [{ text: '', width: '*' }, { width: signed ? 215 : 180, alignment: 'right', stack: [
     { text: 'Fait à Bangui, le ' + date, bold: true, margin: [0, 0, 0, 4] },
     { text: 'Directeur Général', italics: true },
@@ -103,12 +116,7 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
       { absolutePosition: { x: 26, y: 63 }, table: { widths: [535], body: [[legal]] }, layout: { hLineColor: () => red, vLineColor: () => red, hLineWidth: () => 1.4, vLineWidth: () => 1.4 } },
     ] }),
     content: [
-      { columnGap: 5, columns: [{ svg: headerLogo, width: 35, margin: [0, -10, 0, 0] }, { width: 435, stack: [
-        { text: [{ text: company.name.split(' ')[0] + ' ' }, { text: company.name.split(' ').slice(1).join(' '), color: red }], fontSize: 16, bold: true },
-        { text: company.subtitle, fontSize: 16, bold: true, characterSpacing: 0.854 },
-        { canvas: [{ type: 'rect', x: 2, y: 0, w: 433, h: 1.5, color: red }], margin: [0, 0, 0, 3] },
-        { margin: [-17, 0, 0, 0], table: { widths: ['*'], body: [[{ text: company.isoMention, color: 'white', fillColor: 'black', italics: true, alignment: 'center', characterSpacing: 0.84, noWrap: true }]] }, layout: 'noBorders' },
-      ] }] },
+      companyHeaderDefinition(),
       { margin: [5, 23, 0, 0], stack: references.map(([label, value]) => ({ bold: true, margin: [0, 0, 0, 2], columns: [{ text: label, width: 31, decoration: 'underline' }, { text: ':', width: 8 }, { text: value, width: '*' }] })) },
       { margin: [45, 16], table: { widths: ['*'], body: [[{ text: title, alignment: 'center', fontSize: 14, bold: true }]] } },
       { table: { headerRows: 1, dontBreakRows: true, widths: ['5%', '55%', '15%', '10%', '15%'], body: [

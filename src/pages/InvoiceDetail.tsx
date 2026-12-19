@@ -54,6 +54,8 @@ import { useAuthStore } from '../store/auth'
 import { sessionHasVerifiedMfa } from '../lib/mfa'
 import PaymentModal from '../components/PaymentModal'
 import { addPayment, deletePayment, getInvoiceBalance } from '../lib/payments'
+import type { Payment } from '../db/db'
+import { downloadPaymentReceipt } from '../pdf/PaymentReceipt'
 
 export default function InvoiceDetail() {
   const { confirm, confirmationModal } = useConfirmation()
@@ -71,6 +73,7 @@ export default function InvoiceDetail() {
   const [showDuplicate, setShowDuplicate] = useState(false)
   const [activeTab, setActiveTab] = useState<'preview' | 'history'>('preview')
   const [paymentOpen, setPaymentOpen] = useState(false)
+  const [receiptLoadingId, setReceiptLoadingId] = useState<string | null>(null)
 
   /** Les erreurs s'affichent en notification, jamais dans le corps de la page. */
   function reportError(err: unknown, fallback: string) {
@@ -172,6 +175,38 @@ export default function InvoiceDetail() {
       return
     }
     await runWorkflow(() => approveInvoice(invoice))
+  }
+
+  async function handleDeletePayment(payment: { id?: string; amount: number }) {
+    if (!payment.id || !canDeleteInvoice(role) || !mfaVerified) {
+      showToast({ type: 'error', message: 'Suppression réservée aux administrateurs avec MFA.' })
+      return
+    }
+    if (!await confirm({
+      title: 'Supprimer ce paiement',
+      message: `Le paiement de ${formatAmount(payment.amount)} FCFA sera supprimé de façon réversible et le solde de la facture sera recalculé.`,
+      confirmLabel: 'Supprimer le paiement',
+      variant: 'danger',
+    })) return
+    try {
+      await deletePayment(payment.id)
+      showToast({ type: 'success', message: 'Paiement supprimé. Le statut et le solde de la facture ont été recalculés.' })
+    } catch (error) {
+      reportError(error, 'Suppression du paiement impossible.')
+    }
+  }
+
+  async function handleDownloadReceipt(payment: Payment) {
+    if (receiptLoadingId || !userProfile || userProfile.disabled || userProfile.mustChangePassword) return
+    setReceiptLoadingId(payment.id ?? null)
+    try {
+      const receiptNumber = await downloadPaymentReceipt(payment)
+      showToast({ type: 'success', message: `Reçu ${receiptNumber} téléchargé.` })
+    } catch (error) {
+      reportError(error, 'Téléchargement du reçu impossible.')
+    } finally {
+      setReceiptLoadingId(null)
+    }
   }
 
   async function handleDownloadPdf() {
@@ -450,7 +485,10 @@ export default function InvoiceDetail() {
               <thead><tr><th className="p-2">Date</th><th className="p-2">Montant</th><th className="p-2">Moyen</th><th className="p-2">Référence</th><th className="p-2">Action</th></tr></thead>
               <tbody>{paymentData?.payments.map(payment => <tr key={payment.id} className="border-t">
                 <td className="p-2">{formatDate(payment.date)}</td><td className="p-2">{formatAmount(payment.amount)} FCFA</td><td className="p-2">{payment.paymentMethod}</td><td className="p-2">{payment.reference || '—'}</td>
-                <td className="p-2">{role !== 'secretary' && mfaVerified && <button type="button" className="text-brand-red underline" onClick={() => void deletePayment(payment.id!).then(() => showToast({type:'success',message:'Paiement supprimé.'})).catch(error => reportError(error,'Suppression impossible.'))}>Supprimer</button>}</td>
+                <td className="flex flex-wrap gap-3 p-2">
+                  {userProfile && !userProfile.disabled && !userProfile.mustChangePassword && <button type="button" className="text-[#234536] underline disabled:opacity-60" title="Télécharger le reçu signé" aria-label={`Télécharger le reçu du paiement de ${formatAmount(payment.amount)} FCFA`} disabled={receiptLoadingId !== null} onClick={() => void handleDownloadReceipt(payment)}>{receiptLoadingId === payment.id ? 'Génération…' : 'Télécharger le reçu'}</button>}
+                  {canDeleteInvoice(role) && mfaVerified && <button type="button" className="text-brand-red underline" title="Supprimer ce paiement" aria-label={`Supprimer le paiement de ${formatAmount(payment.amount)} FCFA`} onClick={() => void handleDeletePayment(payment)}>Supprimer</button>}
+                </td>
               </tr>)}</tbody>
             </table>
             {paymentData?.payments.length === 0 && <p className="p-2 text-sm text-stone-600">Aucun paiement enregistré.</p>}

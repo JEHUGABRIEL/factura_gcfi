@@ -11,6 +11,7 @@ import { useAuthStore } from '../store/auth'
 import { showToast } from '../lib/toast'
 
 const PAGE_SIZE = 50
+const currentJournalTimestamp = () => Date.now()
 
 const inputClass =
   'w-full rounded border border-gray-300 bg-brand-white px-3 py-2 text-sm text-brand-black outline-none focus:border-brand-red'
@@ -85,7 +86,7 @@ export default function ActivityLog() {
       message: 'Les actions déjà enregistrées seront masquées pour votre compte sur ce navigateur. Vous pourrez réafficher l’historique complet à tout moment.',
       confirmLabel: 'Réinitialiser la vue',
       variant: 'warning',
-    })) updateJournalStart(Date.now())
+    })) updateJournalStart(currentJournalTimestamp())
   }
 
   const data = useLiveQuery(async () => {

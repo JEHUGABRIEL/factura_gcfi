@@ -1217,6 +1217,28 @@ create policy payments_update on public.payments for update to authenticated usi
 drop policy if exists payments_delete on public.payments;
 create policy payments_delete on public.payments for delete to authenticated using(public.is_admin());
 
+-- Les secrétaires peuvent rejouer un upsert identique pour synchroniser une
+-- ligne, mais ne peuvent ni corriger ses données comptables ni la supprimer.
+create or replace function public.guard_payment_update() returns trigger
+language plpgsql set search_path='' as $$
+begin
+ if not public.is_admin() and (
+   new.id is distinct from old.id or new.invoice_id is distinct from old.invoice_id or
+   new.amount is distinct from old.amount or new.date is distinct from old.date or
+   new.payment_method is distinct from old.payment_method or new.reference is distinct from old.reference or
+   new.user_id is distinct from old.user_id or new.notes is distinct from old.notes or
+   new.created_at is distinct from old.created_at or new.updated_at is distinct from old.updated_at or
+   new.deleted_at is distinct from old.deleted_at
+ ) then
+   raise exception 'Seul un administrateur peut corriger ou supprimer un paiement' using errcode='42501';
+ end if;
+ return new;
+end $$;
+revoke all on function public.guard_payment_update() from public;
+drop trigger if exists payments_guard_update on public.payments;
+create trigger payments_guard_update before update on public.payments
+for each row execute function public.guard_payment_update();
+
 create or replace function public.recalculate_payment_status() returns trigger language plpgsql security definer set search_path='' as $$
 declare
  target uuid; inv public.invoices; paid numeric; base text; next_status text;
@@ -1241,3 +1263,52 @@ end $$;
 revoke all on function public.recalculate_payment_status() from public;
 drop trigger if exists payments_recalculate on public.payments;
 create trigger payments_recalculate after insert or update or delete on public.payments for each row execute function public.recalculate_payment_status();
+
+create table if not exists public.payment_receipt_counters (
+  receipt_year integer primary key check (receipt_year between 2000 and 9999),
+  last_number integer not null check (last_number > 0)
+);
+create table if not exists public.payment_receipt_numbers (
+  payment_id uuid primary key references public.payments(id) on delete cascade,
+  receipt_year integer not null,
+  receipt_sequence integer not null check (receipt_sequence > 0),
+  receipt_number text not null unique,
+  created_at timestamptz not null default now(),
+  unique (receipt_year, receipt_sequence)
+);
+alter table public.payment_receipt_counters enable row level security;
+alter table public.payment_receipt_numbers enable row level security;
+revoke all on public.payment_receipt_counters, public.payment_receipt_numbers from public, anon, authenticated;
+grant all on public.payment_receipt_counters, public.payment_receipt_numbers to service_role;
+create or replace function public.get_or_create_payment_receipt_number(target_payment uuid)
+returns text language plpgsql security definer set search_path='' as $$
+declare
+  payment_date timestamptz;
+  receipt_year_value integer;
+  receipt_sequence_value integer;
+  existing_number text;
+  created_number text;
+begin
+  select p.date into payment_date from public.payments p
+  join public.invoices i on i.id = p.invoice_id
+  where p.id = target_payment and p.deleted_at is null
+    and i.deleted_at is null and i.document_type <> 'proforma'
+    and i.status in ('approved', 'sent', 'partial', 'paid')
+  for update of p;
+  if not found then
+    raise exception 'Paiement ou facture indisponible pour le reçu' using errcode='42501';
+  end if;
+  select r.receipt_number into existing_number from public.payment_receipt_numbers r where r.payment_id = target_payment;
+  if found then return existing_number; end if;
+  receipt_year_value := extract(year from payment_date at time zone 'Africa/Bangui')::integer;
+  insert into public.payment_receipt_counters(receipt_year, last_number) values (receipt_year_value, 1)
+  on conflict (receipt_year) do update set last_number = public.payment_receipt_counters.last_number + 1
+  returning last_number into receipt_sequence_value;
+  created_number := 'REC-' || receipt_year_value::text || '-' || lpad(receipt_sequence_value::text, 4, '0');
+  insert into public.payment_receipt_numbers(payment_id, receipt_year, receipt_sequence, receipt_number)
+  values (target_payment, receipt_year_value, receipt_sequence_value, created_number);
+  return created_number;
+end;
+$$;
+revoke all on function public.get_or_create_payment_receipt_number(uuid) from public, anon, authenticated;
+grant execute on function public.get_or_create_payment_receipt_number(uuid) to service_role;
