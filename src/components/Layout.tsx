@@ -99,8 +99,11 @@ export default function Layout({ userId }: { userId: string }) {
   const sidebarOpen = openPath === location.pathname
   const menuButton = useRef<HTMLButtonElement>(null)
   const closeMenuButton = useRef<HTMLButtonElement>(null)
+  const previousPath = useRef(location.pathname)
 
   useEffect(() => {
+    if (previousPath.current === location.pathname) return
+    previousPath.current = location.pathname
     window.scrollTo(0, 0)
   }, [location.pathname])
 
@@ -221,7 +224,7 @@ export default function Layout({ userId }: { userId: string }) {
   )
 
   return (
-    <div data-mobile-menu={sidebarOpen ? 'open' : undefined} className="flex min-h-dvh flex-col lg:h-full lg:min-h-0 lg:flex-row lg:overflow-hidden">
+    <div data-mobile-menu={sidebarOpen ? 'open' : undefined} className="flex min-h-dvh min-w-0 flex-col lg:flex-row">
       <header className="sticky top-0 z-30 flex shrink-0 items-center gap-2.5 border-b border-stone-200 bg-[#fffefc] px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-6 lg:hidden">
         <button
           ref={menuButton}
@@ -253,7 +256,7 @@ export default function Layout({ userId }: { userId: string }) {
       <aside
         id="app-sidebar"
         onKeyDown={(event) => { if (sidebarOpen && event.key === 'Escape') closeMenu() }}
-        className={`fixed inset-y-0 left-0 z-50 flex min-h-0 w-[min(19rem,calc(100%-1.5rem))] shrink-0 flex-col overflow-hidden border-r border-stone-200 bg-[#fffefc] text-stone-800 transition-transform duration-200 lg:visible lg:static lg:z-auto lg:my-3 lg:ml-3 lg:w-[244px] lg:rounded-[22px] lg:border lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex min-h-0 w-[min(19rem,calc(100%-1.5rem))] shrink-0 flex-col overflow-hidden border-r border-stone-200 bg-[#fffefc] text-stone-800 transition-transform duration-200 lg:visible lg:sticky lg:inset-y-auto lg:top-3 lg:z-auto lg:my-3 lg:ml-3 lg:h-[calc(100dvh-1.5rem)] lg:w-[244px] lg:self-start lg:rounded-[22px] lg:border lg:translate-x-0 ${
           sidebarOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'
         }`}
       >
@@ -372,20 +375,20 @@ export default function Layout({ userId }: { userId: string }) {
         </footer>
       </aside>
 
-      <main className="min-h-0 min-w-0 flex-1 bg-[#f1efeb] px-4 pb-6 pt-4 sm:p-6 lg:overflow-auto lg:p-8">
+      <main className="min-h-0 min-w-0 flex-1 bg-[#f1efeb] px-4 pb-6 pt-4 sm:p-6 lg:p-8">
         <dialog
           ref={reminderDialog}
           aria-labelledby="reminder-heading"
           onCancel={event => { event.preventDefault(); closePanel() }}
           className="fixed inset-y-0 left-auto right-0 m-0 ml-auto h-full max-h-full w-full max-w-md border-0 bg-white p-0 shadow-2xl backdrop:bg-black/40"
         >
-          <div className="flex h-full flex-col">
+          <div className="flex h-full min-h-0 flex-col">
             <header className="flex items-center gap-3 border-b border-gray-200 p-5">
               <span className="rounded-xl bg-red-50 p-2.5 text-brand-red"><Bell size={20} /></span>
               <h2 id="reminder-heading" className="flex-1 text-lg font-bold">Rappels non lus <span className="text-sm font-medium text-gray-500">({unread.length})</span></h2>
               <button type="button" title="Fermer" aria-label="Fermer" className="rounded-lg p-2 text-gray-600 hover:bg-gray-100" onClick={closePanel}><X size={18} /></button>
             </header>
-            <div className="flex-1 overflow-y-auto"><ReminderList rows={unread} markRead={markRead} close={closePanel} /></div>
+            <div className="min-h-0 flex-1 overflow-y-auto"><ReminderList rows={unread} markRead={markRead} close={closePanel} /></div>
             <footer className="border-t border-gray-200 p-5"><Link to="/reminders" className="block rounded-lg bg-brand-black px-4 py-3 text-center text-sm font-semibold text-white hover:bg-gray-800" onClick={() => { closePanel(); setOpenPath(null) }}>Tous les rappels</Link></footer>
           </div>
         </dialog>

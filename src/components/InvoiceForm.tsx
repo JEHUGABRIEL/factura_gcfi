@@ -10,7 +10,8 @@ import Autocomplete from './Autocomplete'
 import type { AutocompleteOption } from './Autocomplete'
 import ClientFormModal from './ClientFormModal'
 import DesignationAutocomplete from './DesignationAutocomplete'
-import { company, paymentMethodOptions } from '../config/company'
+import { company } from '../config/company'
+import PaymentMethodFields from './PaymentMethodFields'
 import { db, uuid } from '../db/db'
 import type {
   ClientType,
@@ -40,9 +41,8 @@ import { stageInvoiceTransition } from '../lib/invoiceWorkflow'
 import { nextInvoiceNumber } from '../lib/invoices'
 import { referenceFromInvoiceNumber } from '../lib/invoiceNumber'
 import {
-  CUSTOM_PAYMENT_METHOD_ID,
   isPaymentDetailsLocked,
-  paymentMethodOption,
+  paymentFieldsForOption,
   paymentMethodOptionId,
 } from '../lib/paymentMethods'
 import { FALLBACK_ROLE } from '../lib/roles'
@@ -392,16 +392,11 @@ export default function InvoiceForm({ invoice }: Props) {
    * quand l'option le fournit (ticket 75).
    */
   function handlePaymentMethodChange(id: string) {
-    const option = paymentMethodOption(id)
+    const next = paymentFieldsForOption(id, paymentMethod)
     setPaymentMethodId(id)
-    if (!option) return
-
-    // Saisie libre : le libellé redevient un champ texte (on garde le texte
-    // courant pour ne pas laisser la facture sans moyen de paiement), le
-    // numéro aussi.
-    if (id !== CUSTOM_PAYMENT_METHOD_ID) setPaymentMethod(option.label)
-    setPaymentDetails(option.details)
-    setDetailsLocked(isPaymentDetailsLocked(id))
+    setPaymentMethod(next.label)
+    setPaymentDetails(next.details)
+    setDetailsLocked(next.locked)
   }
 
   function updateLine(key: string, changes: Partial<LineState>) {
@@ -804,7 +799,7 @@ export default function InvoiceForm({ invoice }: Props) {
               <legend className="sr-only">Rappels</legend>
               <label><input type="checkbox" checked={remindersEnabled} onChange={e => setRemindersEnabled(e.target.checked)} /> M'envoyer un rappel avant/après l'échéance</label>
               {remindersEnabled && <>
-                <div className="flex gap-3">{reminderDays.map(day => <label key={day}>
+                <div className="flex flex-wrap gap-3">{reminderDays.map(day => <label key={day}>
                   <input type="checkbox" checked={reminderOffsets.includes(day)} onChange={e => {
                     const checked = e.target.checked
                     setReminderOffsets(days => checked ? [...days, day] : days.filter(d => d !== day))
@@ -828,7 +823,7 @@ export default function InvoiceForm({ invoice }: Props) {
                 onChange={(event) => setReference(event.target.value)}
                 readOnly={!invoice || referenceLocked}
                 placeholder="N°73/D-GCFI/26"
-                className={`${inputClass} w-full ${
+                className={`${inputClass} w-full min-w-0 ${
                   !invoice || referenceLocked ? 'bg-brand-gray text-gray-600' : ''
                 }`}
               />
@@ -1085,84 +1080,10 @@ export default function InvoiceForm({ invoice }: Props) {
             <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-black">
               Paiement
             </h2>
-            <div className="flex flex-wrap gap-3">
-              <div className="min-w-0 flex-1 basis-48">
-                <label
-                  htmlFor="invoice-payment-method"
-                  className="mb-1 block text-sm font-medium text-brand-black"
-                >
-                  Moyen de paiement
-                </label>
-                <select
-                  id="invoice-payment-method"
-                  value={paymentMethodId}
-                  onChange={(event) =>
-                    handlePaymentMethodChange(event.target.value)
-                  }
-                  className={`${inputClass} w-full`}
-                >
-                  {paymentMethodOptions.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-                <p className="mt-1 text-xs text-gray-500">
-                  Le numéro est prérempli automatiquement. Cliquez sur
-                  « Modifier » pour le changer au cas par cas.
-                </p>
-              </div>
-
-              {paymentMethodId === CUSTOM_PAYMENT_METHOD_ID && (
-                <div className="min-w-0 flex-1 basis-48">
-                  <label
-                    htmlFor="invoice-payment-label"
-                    className="mb-1 block text-sm font-medium text-brand-black"
-                  >
-                    Libellé
-                  </label>
-                  <input
-                    id="invoice-payment-label"
-                    value={paymentMethod}
-                    onChange={(event) => setPaymentMethod(event.target.value)}
-                    placeholder="Par Western Union"
-                    className={`${inputClass} w-full`}
-                  />
-                </div>
-              )}
-
-              <div>
-                <label
-                  htmlFor="invoice-payment-details"
-                  className="mb-1 block text-sm font-medium text-brand-black"
-                >
-                  Détails
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="invoice-payment-details"
-                    value={paymentDetails}
-                    onChange={(event) => setPaymentDetails(event.target.value)}
-                    readOnly={detailsLocked}
-                    placeholder={detailsLocked ? '' : 'Numéro ou mention'}
-                    className={`${inputClass} ${
-                      detailsLocked ? 'bg-brand-gray text-gray-600' : ''
-                    }`}
-                  />
-                  {detailsLocked && (
-                    <button
-                      type="button"
-                      onClick={() => setDetailsLocked(false)}
-                      title="Modifier le numéro"
-                      aria-label="Modifier le numéro"
-                      className="rounded border border-gray-300 p-1.5 text-brand-black hover:bg-brand-gray"
-                    >
-                      <Pencil size={14} />
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
+            <PaymentMethodFields methodId={paymentMethodId} method={paymentMethod}
+              details={paymentDetails} detailsLocked={detailsLocked}
+              onMethodChange={handlePaymentMethodChange} onLabelChange={setPaymentMethod}
+              onDetailsChange={setPaymentDetails} onUnlock={() => setDetailsLocked(false)} />
           </div>
         </section>
 

@@ -272,7 +272,7 @@ export default function FacturaHelp({ role, dialogRef, onOpen, onClose }: Props)
                   </div>
                   <div className="flex items-start gap-3">
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#e8efe9] text-[#234536]"><Bot size={17} aria-hidden="true" /></span>
-                    <div className="max-w-[90%] space-y-3 rounded-2xl rounded-tl-md border border-stone-200 bg-white px-4 py-3 text-sm leading-6 shadow-sm">
+                    <div className="min-w-0 max-w-[90%] space-y-3 rounded-2xl rounded-tl-md border border-stone-200 bg-white px-4 py-3 text-sm leading-6 shadow-sm [overflow-wrap:anywhere]">
                       {reply.state === 'welcome' && <p>Bonjour ! Comment puis-je vous aider dans Factura aujourd’hui ?</p>}
                       {reply.state === 'unknown' && (
                         <>

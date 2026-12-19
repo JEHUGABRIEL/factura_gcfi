@@ -33,3 +33,12 @@ export function isPaymentDetailsLocked(id: string): boolean {
   const option = paymentMethodOption(id)
   return Boolean(option && option.details)
 }
+
+export function paymentFieldsForOption(id: string, currentLabel: string) {
+  const option = paymentMethodOption(id)
+  return {
+    label: id === CUSTOM_PAYMENT_METHOD_ID ? currentLabel : option?.label ?? currentLabel,
+    details: option?.details ?? '',
+    locked: isPaymentDetailsLocked(id),
+  }
+}

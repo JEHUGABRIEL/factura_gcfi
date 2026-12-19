@@ -244,7 +244,7 @@ export default function Invoices() {
       </div>
 
       <div className="ui-card mb-2 flex flex-wrap items-end gap-x-3 gap-y-2 p-3">
-        <div className="min-w-56 flex-1">
+        <div className="min-w-0 flex-1 basis-56">
           <label
             htmlFor="invoice-search"
             className="mb-1 block text-sm font-medium text-brand-black"
