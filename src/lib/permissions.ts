@@ -27,11 +27,10 @@ export function canCreateInvoice(): boolean {
   return true
 }
 
-/** Le contenu est figé pendant l’approbation. Une secrétaire ne modifie que les brouillons. */
+/** Les brouillons et les documents rejetés peuvent être corrigés avant soumission. */
 export function canEditInvoice(invoice: InvoiceStatus, role: Role): boolean {
-  if (invoice.status === 'pending_approval' || isLockedInvoice(invoice)) return false
-  if (isAdmin(role)) return true
-  return role === 'secretary' && invoice.status === 'draft'
+  return (isAdmin(role) || role === 'secretary') &&
+    (invoice.status === 'draft' || invoice.status === 'rejected')
 }
 
 /** Seuls les administrateurs peuvent supprimer définitivement une facture. */
@@ -39,11 +38,15 @@ export function canDeleteInvoice(role: Role): boolean {
   return isAdmin(role)
 }
 
+export function canDeleteDocument(invoice: InvoiceStatus, role: Role): boolean {
+  return canDeleteInvoice(role) && canEditInvoice(invoice, role)
+}
+
 /** La secrétaire ne fait évoluer que les brouillons ; une facture envoyée est verrouillée. */
 export function canChangeStatus(invoice: InvoiceStatus, role: Role): boolean {
-  if (isLockedInvoice(invoice) || invoice.status === 'pending_approval') return false
+  if (!canEditInvoice(invoice, role)) return false
   if (isAdmin(role)) return true
-  return role === 'secretary' && invoice.status === 'draft'
+  return role === 'secretary'
 }
 
 /**

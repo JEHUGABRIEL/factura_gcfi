@@ -697,7 +697,7 @@ create policy "invoices_update_by_role" on public.invoices
     public.is_admin()
     or (
       public.is_active_staff()
-      and status in ('draft', 'ready')
+      and status in ('draft', 'ready', 'rejected')
       and deleted_at is null
     )
   )
@@ -709,7 +709,7 @@ create policy "invoices_update_by_role" on public.invoices
       -- est une décision d'administrateur. Un compte non admin ne peut
       -- écrire que `draft`, `ready` ou `pending_approval` — donc ni `approved`,
       -- ni `rejected`, ni `sent`, ni `paid` par un appel direct à PostgREST.
-      and status in ('draft', 'ready', 'pending_approval')
+      and status in ('draft', 'ready', 'pending_approval', 'rejected')
       and deleted_at is null
     )
   );
@@ -720,7 +720,7 @@ drop policy if exists "invoices_send_approved" on public.invoices;
 create policy "invoices_delete_admin" on public.invoices
   for delete
   to authenticated
-  using (public.is_admin());
+  using (public.is_admin() and status in ('draft', 'rejected'));
 
 -- Contrôle OLD/NEW après résolution d'un éventuel INSERT ... ON CONFLICT.
 -- Le trigger AFTER ne traite que l'opération réellement effectuée.
@@ -747,12 +747,12 @@ begin
           and new.status in ('approved','sent','partial','paid') and public.is_active_staff())
      and (not public.is_active_staff() or
      (not public.is_admin() and (previous_status, new.status) not in (
-       ('draft', 'ready'), ('ready', 'pending_approval'), ('draft', 'pending_approval')
+       ('draft', 'ready'), ('rejected', 'ready'), ('ready', 'pending_approval'), ('draft', 'pending_approval')
      )) or
      (new.status = 'ready' and previous_status not in ('draft', 'rejected')) or
      (new.status = 'pending_approval' and previous_status not in ('draft', 'ready')) or
      (new.status = 'rejected' and previous_status <> 'pending_approval') or
-     (new.status = 'approved' and previous_status not in ('draft', 'pending_approval')) or
+     (new.status = 'approved' and previous_status <> 'pending_approval') or
      (new.status = 'sent' and previous_status <> 'approved') or
      (new.status in ('paid','partial') and previous_status not in ('sent','partial','paid'))) then
     raise exception 'permission denied: transition % -> %', previous_status, new.status
@@ -762,14 +762,6 @@ begin
   select email into strict actor_email from auth.users where id = actor;
   if nullif(actor_email, '') is null then
     raise exception 'Email de l’auteur requis' using errcode = '42501';
-  end if;
-  if previous_status = 'draft' and new.status = 'approved' then
-    if new.approved_by is distinct from actor::text or new.approved_at is null
-       or new.approval_requested_by is not null or new.approval_requested_at is not null then
-      raise exception 'permission denied: approbation immédiate invalide' using errcode = '42501';
-    end if;
-    insert into public.invoice_history(invoice_id, action, user_id, user_email, changes)
-      values (new.id, 'auto_approved', actor::text, actor_email, jsonb_build_object('reason', 'created_by_admin'));
   end if;
   insert into public.invoice_history(invoice_id, action, user_id, user_email, changes)
     values (new.id, 'status_changed', actor::text, actor_email,
@@ -790,7 +782,7 @@ returns trigger language plpgsql set search_path = ''
 as $$
 declare
   metadata_columns constant text[] := array[
-    'status', 'updated_at', 'sync_status', 'deleted_at', 'client_id', 'reminders_sent',
+    'status', 'updated_at', 'sync_status', 'reminders_sent',
     'approval_requested_by', 'approval_requested_at', 'approved_by', 'approved_at',
     'rejection_reason', 'sent_at', 'sent_by', 'sent_channel', 'client_snapshot'
   ];
@@ -816,6 +808,15 @@ begin
   end if;
   if tg_op = 'UPDATE' and new.status = 'cancelled' then return new; end if;
   if current_user = 'authenticated' and not public.is_admin() then
+    if tg_op = 'UPDATE' and old.status = 'rejected' and new.status = 'rejected' then
+      if row(new.deleted_at, new.approved_at, new.approved_by, new.rejection_reason,
+        new.approval_requested_at, new.approval_requested_by, new.sent_at, new.sent_by, new.sent_channel)
+        is distinct from row(old.deleted_at, old.approved_at, old.approved_by, old.rejection_reason,
+        old.approval_requested_at, old.approval_requested_by, old.sent_at, old.sent_by, old.sent_channel) then
+        raise exception 'permission denied: les métadonnées de décision sont protégées' using errcode = '42501';
+      end if;
+      return new;
+    end if;
     if tg_op = 'UPDATE' and old.status = 'ready' then
       -- Une secrétaire peut soumettre un document terminé sans toucher à son contenu.
       if new.status <> 'pending_approval' or
@@ -1356,10 +1357,35 @@ begin
       or new.cancelled_by is not null or new.cancellation_reason is not null then
       raise exception 'Annulation invalide.' using errcode = '42501';
     end if;
+    if new.document_type = 'proforma' then
+      new.payment_method := null;
+      new.payment_details := null;
+    end if;
     return new;
   end if;
 
+  if old.status = 'ready' then
+    if tg_op = 'DELETE' then
+      raise exception 'Document prêt à imprimer verrouillé.' using errcode = '42501';
+    end if;
+    before_row := to_jsonb(old);
+    after_row := to_jsonb(new);
+    if before_row = after_row then return new; end if;
+    if new.status = 'pending_approval' and public.is_active_staff() then
+      fields := array['status','updated_at','sync_status','approval_requested_by','approval_requested_at'];
+    elsif new.status = 'converted' and old.document_type = 'proforma' and public.is_admin() then
+      fields := array['status','updated_at'];
+    elsif current_user <> 'authenticated' and new.status = 'ready' then
+      fields := array['reminders_sent'];
+    end if;
+    if fields is not null and after_row - fields = before_row - fields then return new; end if;
+    raise exception 'Document prêt à imprimer verrouillé.' using errcode = '42501';
+  end if;
+
   if old.status not in ('approved','sent','partial','paid','converted','cancelled') then
+    if old.status = 'pending_approval' and tg_op = 'DELETE' then
+      raise exception 'Dossier en attente d’approbation verrouillé.' using errcode = '42501';
+    end if;
     if tg_op = 'DELETE' then return old; end if;
     if old.status = 'pending_approval' and new.status not in ('pending_approval','approved','rejected') then
       raise exception 'Décidez de l’approbation avant toute correction.' using errcode = '42501';
@@ -1367,6 +1393,10 @@ begin
     if new.status = 'cancelled' or new.cancelled_at is not null
       or new.cancelled_by is not null or new.cancellation_reason is not null then
       raise exception 'Annulation invalide.' using errcode = '42501';
+    end if;
+    if old.status in ('draft', 'rejected') and new.document_type = 'proforma' then
+      new.payment_method := null;
+      new.payment_details := null;
     end if;
     return new;
   end if;

@@ -140,14 +140,14 @@ test('schéma : factures, journal et reset suivent la matrice métier', () => {
   const invoiceUpdate = policyBlock('invoices_update_by_role')
   assert.match(invoiceUpdate, /public\.is_admin\(\)/i)
   assert.match(invoiceUpdate, /public\.is_active_staff\(\)/i)
-  assert.match(invoiceUpdate, /status in \('draft', 'ready'\)/i)
+  assert.match(invoiceUpdate, /status in \('draft', 'ready', 'rejected'\)/i)
   assert.doesNotMatch(invoiceUpdate, /status in \('draft', 'sent'\)/i)
-  assert.match(invoiceUpdate, /status in \('draft', 'ready', 'pending_approval'\)/i)
+  assert.match(invoiceUpdate, /status in \('draft', 'ready', 'pending_approval', 'rejected'\)/i)
   assert.match(invoiceUpdate, /deleted_at is null/i)
 
   assert.match(
     policyBlock('invoices_delete_admin'),
-    /using \(public\.is_admin\(\)\)/i,
+    /using \(public\.is_admin\(\) and status in \('draft', 'rejected'\)\)/i,
   )
   assert.match(
     policyBlock('invoice_history_select_admin'),
@@ -284,14 +284,14 @@ test('ticket 70 : Edge Functions, connexion et push câblés aux alertes', () =>
   )
 })
 
-test('ticket 73.G : la secrétaire ne peut écrire ni sent, ni approved, ni rejected', () => {
+test('ticket 73.G : la secrétaire ne peut pas décider d’une approbation', () => {
   const invoiceUpdate = policyBlock('invoices_update_by_role')
 
-  // Le WITH CHECK n'autorise, hors admin, que le brouillon et la soumission.
-  assert.match(invoiceUpdate, /status in \('draft', 'ready', 'pending_approval'\)/i)
+  // Le statut rejeté est modifiable, mais seul un administrateur peut rejeter.
+  assert.match(invoiceUpdate, /status in \('draft', 'ready', 'pending_approval', 'rejected'\)/i)
   assert.doesNotMatch(invoiceUpdate, /'sent'/i)
   assert.doesNotMatch(invoiceUpdate, /'approved'/i)
-  assert.doesNotMatch(invoiceUpdate, /'rejected'/i)
+  assert.match(functionBlock('audit_invoice_transition'), /not public\.is_admin\(\)[\s\S]*new\.status = 'rejected'/i)
 
   // L'ancienne policy d'envoi direct doit être supprimée, pas conservée.
   assert.doesNotMatch(
@@ -317,11 +317,11 @@ test('le journal des transitions est produit dans la transaction SQL', () => {
 test('contournement console : une secrétaire ne peut pas modifier une facture sent', () => {
   const invoiceUpdate = policyBlock('invoices_update_by_role')
 
-  assert.match(invoiceUpdate, /status in \('draft', 'ready'\)/i)
+  assert.match(invoiceUpdate, /status in \('draft', 'ready', 'rejected'\)/i)
   assert.doesNotMatch(invoiceUpdate, /status in \('draft', 'sent'\)/i)
   assert.match(
     invoiceUpdate,
-    /public\.is_admin\(\) or \( public\.is_active_staff\(\) and status in \('draft', 'ready'\) and deleted_at is null \)/i,
+    /public\.is_admin\(\) or \( public\.is_active_staff\(\) and status in \('draft', 'ready', 'rejected'\) and deleted_at is null \)/i,
   )
 })
 

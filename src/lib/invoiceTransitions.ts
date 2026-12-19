@@ -31,7 +31,7 @@ export function canTransitionStatus(
     return true
   }
   if (role === 'secretary') {
-    return (from === 'draft' && to === 'ready') || (from === 'ready' && to === 'pending_approval')
+    return ((from === 'draft' || from === 'rejected') && to === 'ready') || (from === 'ready' && to === 'pending_approval')
   }
   return false
 }

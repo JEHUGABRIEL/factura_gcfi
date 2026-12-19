@@ -192,8 +192,8 @@ test('duplication : nouveau brouillon, données commerciales conservées, statut
   assert.equal(copy.reference, original.reference)
   assert.equal(copy.dueDate, original.dueDate)
   assert.equal(copy.notes, original.notes)
-  assert.equal(copy.paymentMethod, original.paymentMethod)
-  assert.equal(copy.paymentDetails, original.paymentDetails)
+  assert.equal(copy.paymentMethod, undefined)
+  assert.equal(copy.paymentDetails, undefined)
 
   // Les champs techniques de l'original ne suivent pas le nouveau document.
   assert.equal('convertedFrom' in copy, false)

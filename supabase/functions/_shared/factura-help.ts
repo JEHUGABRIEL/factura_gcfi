@@ -29,7 +29,7 @@ export const helpGuide = {
     title: 'Soumettre un document pour envoi',
     steps: [
       'Vérifiez les lignes puis choisissez « Terminer » dans le formulaire si le document est encore en brouillon.',
-      'Sur la fiche du document prêt à imprimer, cliquez sur « Soumettre pour envoi » puis confirmez avec « Soumettre ».',
+      'Sur la fiche du document prêt à imprimer, cliquez sur « Soumettre pour approbation » puis confirmez avec « Soumettre ».',
       'Synchronisez la facture pour qu’un administrateur puisse la consulter et prendre sa décision.',
     ],
   },

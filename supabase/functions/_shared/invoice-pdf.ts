@@ -126,7 +126,7 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
         ...(row.vat_amount ? [totalRow('TVA (' + row.vat_rate + ' %)', row.vat_amount)] : []),
         totalRow('Net à payer', row.total),
       ] } },
-      ...((row.total_paid ?? 0) > 0 ? [
+      ...(row.document_type === 'invoice' && (row.total_paid ?? 0) > 0 ? [
         { text: 'Paiements', bold: true, margin: [0, 10, 0, 3] },
         { columns: [{ text: 'Total payé : ' + amount(row.total_paid ?? 0), bold: true }, { text: 'Solde restant : ' + amount(row.balance ?? row.total), bold: true, alignment: 'right' }] },
         ...(row.payments ?? []).map(payment => ({ columns: [formatPaymentDate(payment.date), amount(payment.amount) + ' FCFA', payment.payment_method] })),
@@ -136,9 +136,11 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
         : []),
       { margin: [0, 10], bold: true, text: 'Arrêté la présente facture à la somme de : ' + numberToFrenchWords(Math.round(row.total)) + ' Francs CFA' },
       row.notes ? 'NB : ' + row.notes : '',
-      { text: 'Conditions et modalités de paiement', bold: true, margin: [0, 10, 0, 2] },
-      { table: { widths: [130, 112], body: [['SECRETARIAT', 'GCFI Telecom'], [row.payment_method || company.defaultPaymentMethod,
-        row.payment_method ? row.payment_details ?? '' : company.defaultPaymentDetails]] } },
+      ...(row.document_type === 'invoice' ? [
+        { text: 'Conditions et modalités de paiement', bold: true, margin: [0, 10, 0, 2] },
+        { table: { widths: [130, 112], body: [['SECRETARIAT', 'GCFI Telecom'], [row.payment_method || company.defaultPaymentMethod,
+          row.payment_method ? row.payment_details ?? '' : company.defaultPaymentDetails]] } },
+      ] : []),
       { ...signatureBlock, margin: [0, 55, 0, 0], unbreakable: true },
     ],
   }

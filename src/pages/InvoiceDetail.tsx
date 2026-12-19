@@ -47,6 +47,7 @@ import {
   canDecideApproval,
   canConvertProforma,
   canDeleteInvoice,
+  canDeleteDocument,
   canEditInvoice,
   canDuplicateInvoice,
   canSendInvoice,
@@ -160,7 +161,7 @@ export default function InvoiceDetail() {
     }
     if (
       !await confirm({
-      title: "Soumettre pour envoi",
+      title: "Soumettre pour approbation",
       message: `Soumettre le document ${invoice.number} pour un envoi par WhatsApp ou email ?\n\nUn administrateur devra l’approuver avant l’envoi.`,
       confirmLabel: "Soumettre",
       variant: "warning",
@@ -316,7 +317,7 @@ export default function InvoiceDetail() {
 
   async function handleDelete() {
     if (!invoice?.id) return
-    if (!canDeleteInvoice(role) || isLockedInvoice(invoice)) {
+    if (!canDeleteDocument(invoice, role)) {
       showToast({ type: 'error', message: 'Action non autorisée' })
       return
     }
@@ -331,7 +332,7 @@ export default function InvoiceDetail() {
       const id = invoice.id
       await db.transaction('rw', db.invoices, async () => {
         const current = await db.invoices.get(id)
-        if (!current || isLockedInvoice(current)) throw new Error('Document verrouillé.')
+        if (!current || !canDeleteDocument(current, role)) throw new Error('Document verrouillé.')
         const now = new Date().toISOString()
         await db.invoices.update(id, { deletedAt: now, updatedAt: now, syncStatus: 'pending' })
       })
@@ -356,7 +357,7 @@ export default function InvoiceDetail() {
   const signedPdfRestricted = needsSignedPdf(invoice.status) && !canDownloadSignedPdf(role)
   const maySend = canSendInvoice(invoice, role)
   const locked = isLockedInvoice(invoice)
-  const mayDelete = canDeleteInvoice(role) && !locked
+  const mayDelete = canDeleteDocument(invoice, role)
   const isPendingApproval = invoice.status === 'pending_approval'
 
   return (
@@ -414,7 +415,7 @@ export default function InvoiceDetail() {
               disabled={isWorkflowBusy}
               className="rounded border border-violet-400 px-4 py-2 text-sm font-semibold text-violet-800 hover:bg-violet-50 disabled:opacity-60"
             >
-              Soumettre pour envoi
+              Soumettre pour approbation
             </button>
           )}
           {mayEdit && (

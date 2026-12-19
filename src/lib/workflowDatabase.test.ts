@@ -41,6 +41,7 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
       '20261219010000_guard_payment_corrections.sql',
       '20261219010100_immediate_approval.sql',
       '20261219010200_lock_approved_documents.sql',
+      '20261219010300_submission_and_document_edits.sql',
     ]) {
       const path = new URL(`../../supabase/migrations/${migration}`, import.meta.url)
       await db.exec(readFileSync(path, 'utf8'))
@@ -191,8 +192,20 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     const cancellation = await db.query("select user_id, changes->>'reason' as reason from invoice_history where action='cancelled'")
     assert.deepEqual(cancellation.rows, [{user_id: secretary, reason: 'Erreur de facturation'}])
     const secondDocument = '10000000-0000-4000-8000-000000000098'
-    await db.query(`insert into invoices(id,number,client_snapshot,date,status,approved_by,approved_at)
-      values ($1,'TEST-98','{}',current_date,'approved',auth.uid()::text,now())`, [secondDocument])
+    await denied(db.query(`insert into invoices(id,number,client_snapshot,date,status,approved_by,approved_at)
+      values ($1,'TEST-98','{}',current_date,'approved',auth.uid()::text,now())`, [secondDocument]))
+    await db.query(`insert into invoices(id,number,client_snapshot,date,status,document_type,payment_method)
+      values ($1,'TEST-98','{}',current_date,'ready','proforma','Virement')`, [secondDocument])
+    assert.deepEqual((await db.query('select payment_method from invoices where id=$1', [secondDocument])).rows, [{payment_method: null}])
+    await denied(db.query("update invoices set notes='Modification interdite' where id=$1", [secondDocument]))
+    await denied(db.query("update invoices set deleted_at=now() where id=$1", [secondDocument]))
+    await db.query("update invoices set status='pending_approval' where id=$1", [secondDocument])
+    await db.query("update invoices set status='rejected',rejection_reason='À corriger' where id=$1", [secondDocument])
+    await login(secretary)
+    assert.deepEqual((await db.query("update invoices set notes='Correction',status='ready' where id=$1 returning status", [secondDocument])).rows, [{status: 'ready'}])
+    await db.query("update invoices set status='pending_approval' where id=$1", [secondDocument])
+    await login(admin)
+    await db.query("update invoices set status='approved',approved_by=auth.uid()::text,approved_at=now() where id=$1", [secondDocument])
     await denied(db.query("update invoices set status='cancelled', cancelled_at=now(), cancelled_by='admin@example.test', cancellation_reason='Trop court', notes='Modification interdite' where id=$1", [secondDocument]))
     const adminCancellation = await db.query(`update invoices set status='cancelled', cancelled_at=now(),
       cancelled_by='admin@example.test', cancellation_reason='Erreur de facturation'

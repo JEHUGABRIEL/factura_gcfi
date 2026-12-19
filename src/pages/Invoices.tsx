@@ -27,7 +27,7 @@ import {
   statusLabel,
 } from '../lib/invoiceStatus'
 import { reportInvoiceDeletion } from '../lib/securityAlerts'
-import { canDeleteInvoice, canDownloadSignedPdf, canDuplicateInvoice, canEditInvoice, isLockedInvoice } from '../lib/permissions'
+import { canDeleteDocument, canDownloadSignedPdf, canDuplicateInvoice, canEditInvoice } from '../lib/permissions'
 import { FALLBACK_ROLE } from '../lib/roles'
 import { showToast } from '../lib/toast'
 import { useAuthStore } from '../store/auth'
@@ -79,7 +79,7 @@ export default function Invoices() {
 
   async function handleDelete(invoice: Invoice) {
     if (!invoice.id) return
-    if (!canDeleteInvoice(role) || isLockedInvoice(invoice)) {
+    if (!canDeleteDocument(invoice, role)) {
       showToast({ type: 'error', message: 'Action non autorisée' })
       return
     }
@@ -87,7 +87,7 @@ export default function Invoices() {
       const id = invoice.id
       await db.transaction('rw', db.invoices, async () => {
         const current = await db.invoices.get(id)
-        if (!current || isLockedInvoice(current)) throw new Error('Document verrouillé.')
+        if (!current || !canDeleteDocument(current, role)) throw new Error('Document verrouillé.')
         const now = new Date().toISOString()
         await db.invoices.update(id, { deletedAt: now, updatedAt: now, syncStatus: 'pending' })
       })
@@ -460,7 +460,7 @@ export default function Invoices() {
                         <Pencil aria-hidden="true" className="h-4 w-4" />
                       </Link>
                     ) : null}
-                    {canDeleteInvoice(role) && !isLockedInvoice(invoice) && (
+                    {canDeleteDocument(invoice, role) && (
                       <button
                         type="button"
                         onClick={() => setDeleteConfirm({ open: true, invoice })}
