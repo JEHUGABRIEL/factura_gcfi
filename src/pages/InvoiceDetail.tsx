@@ -1,8 +1,7 @@
 import { businessId } from '../db/businessIds'
 import { useConfirmation } from '../hooks/useConfirmation'
 import PageTitle from '../components/PageTitle'
-import { ClipboardCheck, Download as ReceiptDownload, Trash2 as PaymentTrash, FileText as TitleIcon } from 'lucide-react'
-import TableActions from '../components/TableActions'
+import { ClipboardCheck, Trash2 as PaymentTrash, FileText as TitleIcon } from 'lucide-react'
 import { reminderLabel } from '../lib/reminders'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -59,8 +58,6 @@ import { useAuthStore } from '../store/auth'
 import { sessionHasVerifiedMfa } from '../lib/mfa'
 import PaymentModal from '../components/PaymentModal'
 import { addPayment, deletePayment, getInvoiceBalance } from '../lib/payments'
-import type { Payment } from '../db/db'
-import { downloadPaymentReceipt } from '../pdf/PaymentReceipt'
 import { useMfaAssurance } from '../hooks/useMfaAssurance'
 import { replaceInvoiceWithServerVersion } from '../lib/sync'
 
@@ -82,7 +79,6 @@ export default function InvoiceDetail() {
   const [showCancellation, setShowCancellation] = useState(false)
   const [activeTab, setActiveTab] = useState<'preview' | 'history'>('preview')
   const [paymentOpen, setPaymentOpen] = useState(false)
-  const [receiptLoadingId, setReceiptLoadingId] = useState<string | null>(null)
   const [resolvingConflict, setResolvingConflict] = useState(false)
 
   /** Les erreurs s'affichent en notification, jamais dans le corps de la page. */
@@ -222,19 +218,6 @@ export default function InvoiceDetail() {
       showToast({ type: 'success', message: 'Paiement supprimé. Le statut et le solde de la facture ont été recalculés.' })
     } catch (error) {
       reportError(error, 'Suppression du paiement impossible.')
-    }
-  }
-
-  async function handleDownloadReceipt(payment: Payment) {
-    if (receiptLoadingId || !userProfile || userProfile.disabled || userProfile.mustChangePassword) return
-    setReceiptLoadingId(payment.id ?? null)
-    try {
-      const receiptNumber = await downloadPaymentReceipt(payment)
-      showToast({ type: 'success', message: `Reçu ${receiptNumber} téléchargé.` })
-    } catch (error) {
-      reportError(error, 'Téléchargement du reçu impossible.')
-    } finally {
-      setReceiptLoadingId(null)
     }
   }
 
@@ -378,6 +361,7 @@ export default function InvoiceDetail() {
   const signedPdfRestricted = needsSignedPdf(invoice.status) && !canDownloadSignedPdf(role)
   const maySend = canSendInvoice(invoice, role)
   const locked = isLockedInvoice(invoice) || ['ready', 'pending_approval'].includes(invoice.status)
+  const mayDeletePayment = canDeleteInvoice(role) && mfaVerified
   const mayDelete = canDeleteDocument(invoice, role)
   const isPendingApproval = invoice.status === 'pending_approval'
 
@@ -534,18 +518,17 @@ export default function InvoiceDetail() {
           </div>
           <div className="overflow-x-auto">
             <table className="mobile-card-table w-full text-left text-sm">
-              <thead><tr><th className="p-2">Date</th><th className="p-2">Montant</th><th className="p-2">Moyen</th><th className="p-2">Référence</th><th className="p-2">Action</th></tr></thead>
+              <thead><tr><th className="p-2">Date</th><th className="p-2">Montant</th><th className="p-2">Moyen</th><th className="p-2">Référence</th>{mayDeletePayment && <th className="p-2">Action</th>}</tr></thead>
               <tbody>{paymentData?.payments.map(payment => <tr key={payment.id} className="border-t">
                 <td data-label="Date" className="p-2 whitespace-nowrap">{formatDate(payment.date)}</td>
                 <td data-label="Montant" className="p-2 whitespace-nowrap">{formatAmount(payment.amount)} FCFA</td>
                 <td data-label="Moyen" className="p-2">{payment.paymentMethod}</td>
                 <td data-label="Référence" className="p-2 [overflow-wrap:anywhere]">{payment.reference || '—'}</td>
-                <td data-label="Actions" className="p-2">
-                  <TableActions>
-                    {userProfile && !userProfile.disabled && !userProfile.mustChangePassword && <button type="button" className="text-[#234536] hover:bg-emerald-50" title="Télécharger le reçu signé" aria-label={`Télécharger le reçu du paiement de ${formatAmount(payment.amount)} FCFA`} aria-busy={receiptLoadingId === payment.id} disabled={receiptLoadingId !== null} onClick={() => void handleDownloadReceipt(payment)}><ReceiptDownload size={17} aria-hidden="true" /></button>}
-                    {canDeleteInvoice(role) && mfaVerified && <button type="button" className="text-brand-red hover:bg-red-50" title="Supprimer ce paiement" aria-label={`Supprimer le paiement de ${formatAmount(payment.amount)} FCFA`} onClick={() => void handleDeletePayment(payment)}><PaymentTrash size={17} aria-hidden="true" /></button>}
-                  </TableActions>
-                </td>
+                {mayDeletePayment && <td data-label="Actions" className="p-2">
+                  <button type="button" className="rounded p-1 text-brand-red hover:bg-red-50" title="Supprimer ce paiement" aria-label={`Supprimer le paiement de ${formatAmount(payment.amount)} FCFA`} onClick={() => void handleDeletePayment(payment)}>
+                    <PaymentTrash size={17} aria-hidden="true" />
+                  </button>
+                </td>}
               </tr>)}</tbody>
             </table>
             {paymentData?.payments.length === 0 && <p className="p-2 text-sm text-stone-600">Aucun paiement enregistré.</p>}

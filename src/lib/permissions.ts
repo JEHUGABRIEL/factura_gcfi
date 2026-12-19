@@ -8,8 +8,8 @@ export function isLockedInvoice(invoice: InvoiceStatus): boolean {
   return ['approved', 'sent', 'partial', 'paid', 'converted', 'cancelled'].includes(invoice.status)
 }
 
-export function canDuplicateInvoice(invoice: InvoiceStatus): boolean {
-  return !isLockedInvoice(invoice) || invoice.status === 'cancelled' || invoice.status === 'paid'
+export function canDuplicateInvoice(invoice: Pick<Invoice, 'deletedAt'>): boolean {
+  return !invoice.deletedAt
 }
 
 export function canCancelInvoice(invoice: InvoiceStatus, role: Role): boolean {

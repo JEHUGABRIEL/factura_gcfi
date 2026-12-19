@@ -33,21 +33,6 @@ const red = '#C8102E'
 
 const amount = (value: number) => Math.round(value).toLocaleString('fr-FR').replace(/[\u202f ]/g, '\u00a0')
 
-/**
- * Compose la signature et le cachet dans un seul SVG : pdfmake sait faire
- * tourner un groupe SVG, mais ignore une propriété de rotation sur une image.
- * La signature reste au-dessus de « LE DIRECTEUR » ; le cachet la chevauche
- * légèrement avec une rotation de 5° pour un rendu naturel.
- */
-export function signatureStamp({ signature, cachet }: SigningImages) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="340" height="190" viewBox="0 0 340 190">
-    <g transform="rotate(5 192 95)">
-      <image href="data:image/png;base64,${cachet}" x="56" y="19" width="272" height="152" preserveAspectRatio="xMidYMid meet"/>
-    </g>
-    <image href="data:image/png;base64,${signature}" x="45" y="41" width="143" height="89" preserveAspectRatio="xMidYMid meet"/>
-  </svg>`
-}
-
 export type SigningImages = { signature: string; cachet: string }
 
 function invoiceSigningArtwork({ signature, cachet }: SigningImages) {
