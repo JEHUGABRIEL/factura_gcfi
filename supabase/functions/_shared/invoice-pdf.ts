@@ -102,7 +102,7 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
     background: { absolutePosition: { x: 50, y: 112 },
       svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${340 * watermarkScale}" height="${320 * watermarkScale}" viewBox="0 0 340 320">
         <g transform="rotate(-45 170 160)" opacity="0.18">
-          <g transform="translate(4 101) scale(0.27)">${logo}</g>
+          <g transform="translate(-9 101) scale(0.27)">${logo}</g>
           <text x="113" y="171" font-size="76" font-weight="bold" fill="#0A0A0A"><tspan fill="${red}">C</tspan><tspan x="166">FI</tspan></text>
           <text x="120" y="207" font-size="38" fill="#0A0A0A">Telecom</text>
         </g></svg>` },
