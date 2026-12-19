@@ -20,7 +20,6 @@ export interface InvoiceRow {
   notes: string | null
   payment_method: string | null
   payment_details: string | null
-  approved_by_label?: string | null
   payments?: { date: string; amount: number; payment_method: string }[]
   total_paid?: number
   balance?: number
@@ -87,7 +86,6 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
     ['Date', shortDate],
     ['Client', name],
     ['Objet', row.object_label || '—'],
-    ...(signed && row.approved_by_label ? [['Approuvée par', row.approved_by_label]] : []),
   ]
   const totalRow = (label: string, value: number, highlighted = false) => [
     { text: label, colSpan: 4, alignment: 'right', bold: true, italics: highlighted, color: highlighted ? red : 'black' },

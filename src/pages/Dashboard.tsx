@@ -127,24 +127,24 @@ export default function Dashboard() {
     firstName || (role ? ROLE_LABELS[role] : 'Utilisateur')
 
   const cards = [
-    { label: 'Factures', value: data.invoices, icon: FileText, iconClass: 'bg-[#e8efe9] text-[#234536]' },
-    { label: 'Encaissé ce mois', value: `${data.collected.toLocaleString('fr-FR')} FCFA`, icon: FileText, iconClass: 'bg-green-50 text-green-800' },
-    { label: 'Impayés', value: data.unpaid.toLocaleString('fr-FR') + ' FCFA', icon: TriangleAlert, iconClass: 'bg-amber-50 text-amber-800' },
-    { label: 'Brouillons', value: data.drafts, icon: FilePenLine, iconClass: 'bg-stone-100 text-stone-700' },
-    { label: 'À approuver', value: data.pendingApproval, icon: ClipboardCheck, iconClass: 'bg-amber-50 text-amber-800' },
-    { label: 'Proformas ouvertes', value: data.pendingProformas, icon: Clock, iconClass: 'bg-blue-50 text-blue-800' },
+    { label: 'Factures', value: data.invoices, icon: FileText, iconClass: 'bg-red-50 text-brand-red' },
+    { label: 'Encaissé ce mois', value: `${data.collected.toLocaleString('fr-FR')} FCFA`, icon: FileText, iconClass: 'bg-brand-gray text-brand-black' },
+    { label: 'Impayés', value: data.unpaid.toLocaleString('fr-FR') + ' FCFA', icon: TriangleAlert, iconClass: 'bg-red-50 text-brand-red' },
+    { label: 'Brouillons', value: data.drafts, icon: FilePenLine, iconClass: 'bg-brand-gray text-brand-black' },
+    { label: 'À approuver', value: data.pendingApproval, icon: ClipboardCheck, iconClass: 'bg-red-50 text-brand-red' },
+    { label: 'Proformas ouvertes', value: data.pendingProformas, icon: Clock, iconClass: 'bg-brand-gray text-brand-black' },
   ]
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-5 rounded-2xl bg-[#244638] px-5 py-6 text-white sm:px-7 lg:flex-row lg:items-end lg:justify-between">
+      <header className="flex flex-col gap-5 border-l-4 border-brand-red pl-4 text-brand-black sm:pl-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <p className="text-sm font-medium text-[#d1e1d6]">{todayLabel()}</p>
+          <p className="text-sm font-medium text-stone-600">{todayLabel()}</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">Tableau de bord</h1>
-          <p className="mt-2 text-sm text-[#d1e1d6]">Bienvenue, {greetingName}</p>
+          <p className="mt-2 text-sm text-stone-600">Bienvenue, {greetingName}</p>
         </div>
         <Link
           to="/invoices/new"
-          className="inline-flex w-fit items-center gap-2 rounded-xl bg-[#fffefc] px-4 py-2.5 text-sm font-bold text-[#244638] hover:bg-[#e8efe9]"
+          className="inline-flex w-fit items-center gap-2 rounded-xl bg-brand-red px-4 py-2.5 text-sm font-bold text-white hover:bg-red-800"
         >
           <Plus size={17} aria-hidden="true" />
           Nouvelle facture
@@ -283,18 +283,18 @@ export default function Dashboard() {
         <h2 className="text-lg font-semibold">Accès rapides</h2>
         <div className="mt-4 divide-y divide-stone-100">
           <Link to="/invoices" className="flex items-center gap-3 rounded-lg px-2 py-3 text-sm font-medium hover:bg-stone-50">
-            <FileText size={17} aria-hidden="true" className="text-[#466453]" />
+            <FileText size={17} aria-hidden="true" className="text-brand-red" />
             Toutes les factures
             <ArrowRight size={15} aria-hidden="true" className="ml-auto text-stone-500" />
           </Link>
           <Link to="/reminders" className="flex items-center gap-3 rounded-lg px-2 py-3 text-sm font-medium hover:bg-stone-50">
-            <Clock size={17} aria-hidden="true" className="text-[#466453]" />
+            <Clock size={17} aria-hidden="true" className="text-brand-red" />
             Voir les rappels
             <ArrowRight size={15} aria-hidden="true" className="ml-auto text-stone-500" />
           </Link>
           <button type="button" onClick={() => void handleSync()} disabled={syncing || !online}
             className="flex w-full items-center gap-3 rounded-lg px-2 py-3 text-left text-sm font-medium hover:bg-stone-50 disabled:opacity-50">
-            <RefreshCw size={17} aria-hidden="true" className={syncing ? 'animate-spin text-[#466453]' : 'text-[#466453]'} />
+            <RefreshCw size={17} aria-hidden="true" className={syncing ? 'animate-spin text-brand-red' : 'text-brand-red'} />
             {syncing ? 'Synchronisation…' : 'Synchroniser'}
           </button>
         </div>

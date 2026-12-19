@@ -211,7 +211,8 @@ export default function InvoiceShareDialog({ invoice, role, onClose, onDownload 
                 <h3 className="flex items-center gap-2 font-semibold"><MessageCircle aria-hidden="true" size={17} /> WhatsApp</h3>
                 {whatsappLink ? (
                   <>
-                    <p className="text-stone-600">{whatsapp}</p>
+                    <p className="text-stone-600">Destinataire : {whatsapp}</p>
+                    <p className="text-stone-600">Utilisez le compte WhatsApp GCFI (+236 72 72 72 08) pour envoyer le PDF.</p>
                     {nativeFile && <p className="text-stone-600">Choisissez WhatsApp, puis le destinataire.</p>}
                     {(!canTryNativeShare || nativeFile === null) && <p className="text-stone-600">Joignez le PDF téléchargé dans la conversation.</p>}
                     <div className="flex flex-wrap gap-2">

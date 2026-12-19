@@ -375,7 +375,7 @@ export default function Layout({ userId }: { userId: string }) {
         </footer>
       </aside>
 
-      <main className="min-h-0 min-w-0 flex-1 bg-[#f1efeb] px-4 pb-6 pt-4 sm:p-6 lg:p-8">
+      <main className={`min-h-0 min-w-0 flex-1 px-4 pb-6 pt-4 sm:p-6 lg:p-8 ${location.pathname === '/' ? 'bg-brand-gray' : 'bg-[#f1efeb]'}`}>
         <dialog
           ref={reminderDialog}
           aria-labelledby="reminder-heading"

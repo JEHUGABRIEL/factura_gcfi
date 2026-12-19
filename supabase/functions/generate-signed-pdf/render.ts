@@ -9,7 +9,7 @@ import { readCompanyImages } from './assets.ts'
 const printer = new PdfPrinter(paperFonts)
 
 export async function renderStoredInvoicePdf(
-  row: InvoiceRow & { id: string; approved_by?: string | null },
+  row: InvoiceRow & { id: string },
   caller: SupabaseClient,
   admin: SupabaseClient,
 ) {
@@ -18,15 +18,8 @@ export async function renderStoredInvoicePdf(
   if (error) throw new HttpError(500, 'Lecture des paiements impossible.')
   const payments = (data ?? []).map(payment => ({ ...payment, amount: Number(payment.amount) }))
   const totalPaid = payments.reduce((sum, payment) => sum + payment.amount, 0)
-  let approverLabel: string | undefined
-  if (typeof row.approved_by === 'string' && /^[\da-f-]{36}$/i.test(row.approved_by)) {
-    const { data: approver } = await admin.from('profiles')
-      .select('full_name, email').eq('id', row.approved_by).maybeSingle()
-    approverLabel = approver?.full_name?.trim() || approver?.email
-  }
   return renderSignedPdf({
     ...row, payments, total_paid: totalPaid, balance: Number(row.total) - totalPaid,
-    approved_by_label: approverLabel,
   }, await readCompanyImages(admin))
 }
 

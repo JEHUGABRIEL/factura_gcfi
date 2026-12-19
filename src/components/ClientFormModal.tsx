@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { db } from '../db/db'
 import type { Client } from '../db/db'
@@ -29,11 +29,18 @@ type Props = {
 }
 
 const fieldClass =
-  'w-full rounded border border-gray-300 bg-brand-white px-3 py-2 text-sm text-brand-black outline-none focus:border-brand-red'
+  'mt-1 block w-full min-w-0 rounded border border-gray-300 bg-brand-white px-2 py-1.5 text-sm text-brand-black outline-none focus:border-brand-red'
 
 export default function ClientFormModal({ client, onClose, onSaved }: Props) {
   const role = useAuthStore((state) => state.userProfile?.role)
   const canForce = canForceClientCreation(role)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  useEffect(() => {
+    const element = dialog.current
+    if (element && !element.open) element.showModal()
+  }, [])
 
   const [form, setForm] = useState<FormState>({
     name: client?.name ?? '',
@@ -132,94 +139,34 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
     : ''
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black/50 p-4">
+    <dialog ref={dialog} aria-labelledby={titleId}
+      onCancel={event => { event.preventDefault(); if (!saving) onClose() }}
+      className="m-auto w-[calc(100%-1rem)] max-w-lg rounded-2xl bg-transparent p-0 backdrop:bg-black/50 sm:w-[calc(100%-2rem)]">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md ui-modal"
+        className="ui-modal !p-3 sm:!p-4"
       >
-        <h2 className="mb-6 text-xl font-bold text-brand-black">
+        <h2 id={titleId} className="mb-3 text-lg font-bold text-brand-black">
           {client ? 'Modifier le client' : 'Nouveau client'}
         </h2>
 
-        <label
-          htmlFor="client-name"
-          className="mb-1 block text-sm font-medium text-brand-black"
-        >
-          Nom *
-        </label>
-        <input
-          id="client-name"
-          required
-          value={form.name}
-          onChange={(event) => update('name', event.target.value)}
-          className={`${fieldClass} mb-4`}
-        />
-
-        <label
-          htmlFor="client-phone"
-          className="mb-1 block text-sm font-medium text-brand-black"
-        >
-          Téléphone
-        </label>
-        <input
-          id="client-phone"
-          type="tel"
-          value={form.phone}
-          onChange={(event) => update('phone', event.target.value)}
-          className={`${fieldClass} mb-4`}
-        />
-
-        <label htmlFor="client-whatsapp" className="mb-1 block text-sm font-medium text-brand-black">
-          WhatsApp <span className="font-normal text-gray-500">(facultatif)</span>
-        </label>
-        <input
-          id="client-whatsapp"
-          type="tel"
-          autoComplete="off"
-          value={form.whatsappPhone}
-          onChange={(event) => update('whatsappPhone', event.target.value)}
-          className={`${fieldClass} mb-4`}
-        />
-
-        <label
-          htmlFor="client-email"
-          className="mb-1 block text-sm font-medium text-brand-black"
-        >
-          Email
-        </label>
-        <input
-          id="client-email"
-          type="email"
-          value={form.email}
-          onChange={(event) => update('email', event.target.value)}
-          className={`${fieldClass} mb-4`}
-        />
-
-        <label
-          htmlFor="client-address"
-          className="mb-1 block text-sm font-medium text-brand-black"
-        >
-          Adresse
-        </label>
-        <input
-          id="client-address"
-          value={form.address}
-          onChange={(event) => update('address', event.target.value)}
-          className={`${fieldClass} mb-4`}
-        />
-
-        <label
-          htmlFor="client-nif"
-          className="mb-1 block text-sm font-medium text-brand-black"
-        >
-          NIF
-        </label>
-        <input
-          id="client-nif"
-          value={form.nif}
-          onChange={(event) => update('nif', event.target.value)}
-          className={`${fieldClass} mb-2`}
-        />
+        <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
+          {([
+            ['name', 'Nom *', 'text', 'organization'],
+            ['nif', 'NIF', 'text', 'off'],
+            ['phone', 'Téléphone', 'tel', 'tel'],
+            ['whatsappPhone', 'WhatsApp', 'tel', 'off'],
+            ['email', 'Email', 'email', 'email'],
+            ['address', 'Adresse', 'text', 'street-address'],
+          ] as const).map(([field, label, type, autoComplete]) => (
+            <label key={field} className="block min-w-0 text-sm font-medium text-brand-black">
+              {label}
+              <input type={type} autoComplete={autoComplete} required={field === 'name'}
+                value={form[field]} onChange={event => update(field, event.target.value)}
+                className={fieldClass} />
+            </label>
+          ))}
+        </div>
 
         {error && <p className="mt-2 text-sm text-brand-red">{error}</p>}
 
@@ -274,9 +221,10 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
           </div>
         )}
 
-        <div className="mt-6 flex justify-end gap-3">
+        <div className="sticky bottom-0 mt-3 flex flex-wrap justify-end gap-2 bg-white pt-2">
           <button
             type="button"
+            disabled={saving}
             onClick={onClose}
             className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
           >
@@ -291,6 +239,6 @@ export default function ClientFormModal({ client, onClose, onSaved }: Props) {
           </button>
         </div>
       </form>
-    </div>
+    </dialog>
   )
 }
