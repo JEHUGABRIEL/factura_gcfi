@@ -196,6 +196,14 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     await denied(transition('draft'))
     await login(secretary)
     assert.deepEqual((await cancel('sec@example.test')).rows, [{status: 'cancelled'}])
+    const insertHistory = `insert into invoice_history(entry_id,invoice_id,action,user_id,user_email)
+      values ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000000',
+        'updated',$1,'sec@example.test')`
+    await denied(db.query(insertHistory + ' on conflict (entry_id) do nothing', [secretary]))
+    await db.query(insertHistory, [secretary])
+    await assert.rejects(db.query(insertHistory, [secretary]), {
+      code: '23505', constraint: 'invoice_history_entry_id_key',
+    })
     await login(admin)
     const cancellation = await db.query("select user_id, changes->>'reason' as reason from invoice_history where action='cancelled'")
     assert.deepEqual(cancellation.rows, [{user_id: secretary, reason: 'Erreur de facturation'}])

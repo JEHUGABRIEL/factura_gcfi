@@ -13,7 +13,7 @@ import type {
   WalkinClient,
 } from '../db/db'
 import { supabase } from './supabase'
-import { historyPullCandidates, remoteDeletionPatch, toIsoTimestamp } from './syncMerge'
+import { historyPullCandidates, isServerInvoiceHistory, remoteDeletionPatch, toIsoTimestamp } from './syncMerge'
 import type { RemoteHistoryRow } from './syncMerge'
 
 export type SyncOutcome = {
@@ -180,6 +180,9 @@ function invoicePayload(invoice: Invoice) {
 }
 
 function invoiceHistoryPayload(entry: InvoiceHistory) {
+  const changes = entry.changes ? { ...entry.changes } : undefined
+  // Une ancienne version pouvait joindre le statut aux changements métier.
+  if (changes) delete changes.status
   return {
     // Pas de `id` : la clé primaire distante reste un bigint local au serveur.
     // `entry_id` est l'identité partagée, générée hors ligne.
@@ -189,7 +192,7 @@ function invoiceHistoryPayload(entry: InvoiceHistory) {
     timestamp: entry.timestamp,
     user_id: entry.userId ?? null,
     user_email: entry.userEmail ?? null,
-    changes: entry.changes ?? null,
+    changes: changes ?? null,
     sync_status: 'synced',
   }
 }
@@ -420,6 +423,7 @@ async function pushPending<
   toPayload: (item: T) => Record<string, unknown>,
   options?: { onConflict?: string; ignoreDuplicates?: boolean },
   include: (item: T) => boolean = () => true,
+  write?: (payload: Record<string, unknown>) => Promise<void>,
 ): Promise<Counts> {
   const pending = await localTable
     .where('syncStatus')
@@ -438,10 +442,13 @@ async function pushPending<
     }
 
     try {
-      const { error } = await supabase
-        .from(remoteTable)
-        .upsert(toPayload(item), options)
-      if (error) throw error
+      const payload = toPayload(item)
+      if (write) {
+        await write(payload)
+      } else {
+        const { error } = await supabase.from(remoteTable).upsert(payload, options)
+        if (error) throw error
+      }
 
       // Forme « callback » de update : évite le cast de Partial<T>,
       // que Dexie ne peut pas vérifier sur un paramètre générique.
@@ -459,6 +466,15 @@ async function pushPending<
   }
 
   return { synced, failed, message }
+}
+
+async function insertInvoiceHistory(payload: Record<string, unknown>): Promise<void> {
+  // Un ON CONFLICT ciblé exige la lecture des lignes, réservée aux admins.
+  const { error } = await supabase.from('invoice_history').insert(payload)
+  if (!error) return
+  // Une réponse perdue peut provoquer un renvoi de la même entrée.
+  if (error.code === '23505' && error.message.includes('"invoice_history_entry_id_key"')) return
+  throw error
 }
 
 /**
@@ -574,7 +590,7 @@ async function pullRemoteData(): Promise<number> {
   // leurs traces locales, en distinguant les entrées confirmées par le serveur.
   const confirmedIds = new Set((history.data ?? []).map(row => row.entry_id))
   await db.invoice_history.where('syncStatus').equals('pending')
-    .filter(entry => entry.action === 'status_changed')
+    .filter(isServerInvoiceHistory)
     .modify(entry => { entry.syncStatus = confirmedIds.has(entry.remoteId) ? 'synced' : 'failed' })
   const candidates = historyPullCandidates(
     await db.invoice_history.toArray(),
@@ -638,22 +654,19 @@ async function runSync(): Promise<SyncOutcome> {
   const clients = await pushPending(db.clients, 'clients', clientPayload)
   const products = await pushPending(db.products, 'products', productPayload)
   const invoices = await pushInvoices()
-  // `entry_id` est la seule clé stable : un renvoi du même journal ne crée pas
-  // de doublon. `ignoreDuplicates` est indispensable depuis le ticket 70 : le
-  // journal est append-only, une mise à jour serait refusée par la RLS.
-  const history = await pushPending(
-    db.invoice_history,
-    'invoice_history',
-    invoiceHistoryPayload,
-    { onConflict: 'entry_id', ignoreDuplicates: true },
-    entry => entry.action !== 'status_changed',
-  )
-
   const payments = await pushPending(db.payments, 'payments', p => ({
     id: p.id, invoice_id: p.invoiceId, amount: p.amount, date: p.date, payment_method: p.paymentMethod,
     reference: p.reference ?? null, notes: p.notes ?? null, user_id: p.userId,
     created_at: p.createdAt, updated_at: p.updatedAt, deleted_at: p.deletedAt ?? null, sync_status: 'synced',
   }))
+  const history = await pushPending(
+    db.invoice_history,
+    'invoice_history',
+    invoiceHistoryPayload,
+    undefined,
+    entry => !isServerInvoiceHistory(entry),
+    insertInvoiceHistory,
+  )
   const reads = await pushPending(db.reminder_reads, 'reminder_reads', r => ({
     user_id: r.userId, invoice_id: r.invoiceId, offset_days: r.offset, read_at: r.readAt,
   }), { onConflict: 'user_id,invoice_id,offset_days', ignoreDuplicates: true }, r => r.userId === session?.user.id)

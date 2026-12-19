@@ -1,5 +1,12 @@
 import type { InvoiceHistory, InvoiceHistoryAction, SyncStatus } from '../db/db'
 
+/** Ces entrées de transition sont créées par PostgreSQL. */
+export function isServerInvoiceHistory(entry: Pick<InvoiceHistory, 'action' | 'changes'>): boolean {
+  if (['status_changed', 'auto_approved', 'cancelled'].includes(entry.action)) return true
+  const fields = Object.keys(entry.changes ?? {})
+  return entry.action === 'updated' && fields.length === 1 && fields[0] === 'status'
+}
+
 /** Écriture locale à appliquer quand la jumelle distante est supprimée. */
 export type DeletionPatch = {
   deletedAt: string
