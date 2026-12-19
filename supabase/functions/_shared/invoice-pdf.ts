@@ -56,7 +56,7 @@ function invoiceSigningArtwork({ signature, cachet }: SigningImages) {
     <g transform="rotate(15 151.5 59.25)">
       <image href="data:image/png;base64,${cachet}" x="39" y="3" width="225" height="112.5" preserveAspectRatio="xMidYMid meet"/>
     </g>
-    <image href="data:image/png;base64,${signature}" x="43" y="36" width="110" height="74" preserveAspectRatio="xMidYMid meet"/>
+    <image href="data:image/png;base64,${signature}" x="15.5" y="20" width="165" height="111" preserveAspectRatio="xMidYMid meet"/>
   </svg>`
 }
 
