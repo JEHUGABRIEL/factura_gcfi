@@ -6,7 +6,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import CopyIcon from '../components/CopyIcon'
 import ConfirmModal from '../components/ConfirmModal'
-import { Eye, Pencil, Plus, Share2, Trash2 } from 'lucide-react'
+import { Download, Eye, Pencil, Plus, Printer, Share2, Trash2 } from 'lucide-react'
 import DuplicateInvoiceModal from '../components/DuplicateInvoiceModal'
 import InvoiceShareDialog from '../components/InvoiceShareDialog'
 import { db } from '../db/db'
@@ -15,6 +15,7 @@ import { selectedPdfBlob } from '../pdf/exportPdf'
 import {
   bulkCsvFileName,
   bulkPdfFileName,
+  exportDateStamp,
   invoicesToCsv,
 } from '../lib/bulkExport'
 import { formatAmount, formatDate } from '../lib/format'
@@ -49,7 +50,7 @@ function downloadBlob(blob: Blob, filename: string) {
   document.body.appendChild(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(url)
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 export default function Invoices() {
@@ -66,7 +67,7 @@ export default function Invoices() {
   }, [])
 
   const [search, setSearch] = useState('')
-  const [status, setStatus] = useState<Invoice['status'] | 'all'>('all')
+  const [status, setStatus] = useState<Invoice['status'] | 'all' | 'unpaid'>('all')
   const [documentType, setDocumentType] = useState<Invoice['documentType'] | 'all'>('all')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
@@ -76,6 +77,7 @@ export default function Invoices() {
   const shareInvoice = shareInvoiceId ? invoices?.find(invoice => invoice.id === shareInvoiceId) : undefined
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [exporting, setExporting] = useState<'pdf' | 'print' | null>(null)
+  const [exportingList, setExportingList] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState<{ open: boolean; invoice: Invoice | null }>({ open: false, invoice: null })
 
   async function handleDelete(invoice: Invoice) {
@@ -105,9 +107,13 @@ export default function Invoices() {
   const term = search.trim().toLowerCase()
   const visibleInvoices = (invoices ?? []).filter((invoice) => {
     if (documentType !== 'all' && (invoice.documentType ?? 'invoice') !== documentType) return false
-    if (status !== 'all' && invoice.status !== status) return false
-    if (fromDate && invoice.date < fromDate) return false
-    if (toDate && invoice.date > toDate) return false
+    if (status === 'unpaid') {
+      const paid = paymentTotals?.get(invoice.id ?? '') ?? 0
+      if ((invoice.documentType ?? 'invoice') !== 'invoice' ||
+          !['approved', 'sent', 'partial'].includes(invoice.status) || invoice.total <= paid) return false
+    } else if (status !== 'all' && invoice.status !== status) return false
+    if (fromDate && invoice.date.slice(0, 10) < fromDate) return false
+    if (toDate && invoice.date.slice(0, 10) > toDate) return false
     if (!term) return true
 
     return (
@@ -135,7 +141,16 @@ export default function Invoices() {
 
   const signedPdfRestricted = !canDownloadSignedPdf(role) &&
     selectedInvoices.some(invoice => needsSignedPdf(invoice.status))
-  const selectionHasDraft = selectedInvoices.some(invoice => invoice.status === 'draft')
+  const filteredExportRows = visibleInvoices.filter(invoice => !invoice.deletedAt)
+  const allExportRows = (invoices ?? []).filter(invoice => !invoice.deletedAt)
+  const mayPrintAll = role === 'admin' || role === 'superadmin'
+  const filterDescription = [
+    documentType !== 'all' && (documentType === 'proforma' ? 'Type : proformas' : 'Type : factures'),
+    status !== 'all' && `Statut : ${status === 'unpaid' ? 'Impayées' : statusLabel(status)}`,
+    fromDate && `Du ${formatDate(fromDate)}`,
+    toDate && `Au ${formatDate(toDate)}`,
+    term && `Recherche : « ${search.trim()} »`,
+  ].filter(Boolean).join(' · ')
 
   const allVisibleSelected =
     selectableInvoices.length > 0 &&
@@ -217,10 +232,10 @@ export default function Invoices() {
   }
 
   function handleExportCsv() {
-    if (selectionHasDraft || selectedInvoices.length === 0) return
+    if (filteredExportRows.length === 0) return
 
     try {
-      const blob = new Blob([invoicesToCsv(selectedInvoices)], {
+      const blob = new Blob([invoicesToCsv(filteredExportRows)], {
         type: 'text/csv;charset=utf-8',
       })
       downloadBlob(blob, bulkCsvFileName())
@@ -230,6 +245,32 @@ export default function Invoices() {
         message:
           err instanceof Error ? err.message : 'Génération du CSV impossible.',
       })
+    }
+  }
+
+  async function handleListPdf(print: boolean, all = false) {
+    if (!role || (all && !mayPrintAll)) return
+    const rows = all ? allExportRows : filteredExportRows
+    if (!rows.length) return
+
+    const printWindow = print ? window.open('', '_blank') : null
+    if (printWindow) printWindow.opener = null
+    setExportingList(true)
+    try {
+      const { invoicesListPdf } = await import('../pdf/InvoicesListPDF')
+      const blob = await invoicesListPdf(rows, paymentTotals ?? new Map(), all ? '' : filterDescription)
+      if (printWindow) {
+        const url = URL.createObjectURL(blob)
+        printWindow.location.href = url
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      } else {
+        downloadBlob(blob, `GCFI-liste-factures-${exportDateStamp()}.pdf`)
+      }
+    } catch (error) {
+      printWindow?.close()
+      showToast({ type: 'error', message: error instanceof Error ? error.message : 'Génération de la liste impossible.' })
+    } finally {
+      setExportingList(false)
     }
   }
 
@@ -244,10 +285,37 @@ export default function Invoices() {
           onChange={event => { setSearch(event.target.value); setPage(1) }}
           aria-label="Rechercher une facture par numéro ou client"
           placeholder="Numéro ou nom du client" className="list-search" />
-        <Link to="/invoices/new" className="list-create">
-          <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
-          Nouvelle facture
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <details className="relative">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg border border-gray-300 px-3 text-sm font-medium">
+              <Printer size={16} aria-hidden="true" /> Imprimer la liste
+            </summary>
+            <div className="absolute left-0 z-20 mt-1 w-56 rounded-lg border border-gray-200 bg-brand-white p-1 shadow-lg">
+              <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-brand-gray disabled:opacity-50"
+                disabled={!role || !paymentTotals || exportingList || !filteredExportRows.length}
+                onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void handleListPdf(true) }}>
+                Imprimer la liste filtrée
+              </button>
+              {mayPrintAll && <button type="button" className="block w-full rounded px-3 py-2 text-left text-sm hover:bg-brand-gray disabled:opacity-50"
+                disabled={!paymentTotals || exportingList || !allExportRows.length}
+                onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); void handleListPdf(true, true) }}>
+                Imprimer toute la liste
+              </button>}
+            </div>
+          </details>
+          <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-300 px-3 text-sm font-medium disabled:opacity-50"
+            disabled={!role || !paymentTotals || exportingList || !filteredExportRows.length} onClick={() => void handleListPdf(false)}>
+            <Download size={16} aria-hidden="true" /> Télécharger PDF
+          </button>
+          <button type="button" className="min-h-11 rounded-lg border border-gray-300 px-3 text-sm font-medium disabled:opacity-50"
+            disabled={!role || !filteredExportRows.length || (status === 'unpaid' && !paymentTotals)} onClick={handleExportCsv}>
+            Exporter CSV
+          </button>
+          <Link to="/invoices/new" className="list-create">
+            <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
+            Nouvelle facture
+          </Link>
+        </div>
       </div>
 
       <div className="ui-card mb-2 flex flex-wrap items-end gap-x-3 gap-y-2 p-3">
@@ -275,12 +343,13 @@ export default function Invoices() {
             id="invoice-status-filter"
             value={status}
             onChange={(event) => {
-              setStatus(event.target.value as Invoice['status'] | 'all')
+              setStatus(event.target.value as typeof status)
               setPage(1)
             }}
             className={inputClass}
           >
             <option value="all">Tous les statuts</option>
+            <option value="unpaid">Impayées</option>
             {[...INVOICE_STATUSES, ...WORKFLOW_STATUSES].map((item) => (
               <option key={item.value} value={item.value}>
                 {item.label}
@@ -552,15 +621,6 @@ export default function Invoices() {
                   : 'Imprimer la sélection'}
               </button>
 
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                disabled={exporting !== null || selectionHasDraft}
-                title={selectionHasDraft ? 'Export CSV réservé aux factures émises.' : undefined}
-                className="rounded border border-brand-black px-4 py-2 text-sm font-semibold text-brand-black hover:bg-brand-gray disabled:opacity-60"
-              >
-                Exporter CSV
-              </button>
             </div>
           </div>
         </div>

@@ -3,7 +3,8 @@ declare module 'pdfmake/build/pdfmake' {
 
   const pdfMake: {
     createPdf(
-      definition: ReturnType<typeof import('../../supabase/functions/_shared/invoice-pdf').invoiceDefinition>,
+      definition: ReturnType<typeof import('../../supabase/functions/_shared/invoice-pdf').invoiceDefinition>
+        | ReturnType<typeof import('./InvoicesListPDF').invoicesListDefinition>,
       layouts: undefined,
       fonts: typeof import('../../supabase/functions/_shared/invoice-pdf').paperFonts,
       metrics: Record<string, string>,

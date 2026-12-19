@@ -40,23 +40,24 @@ const amount = (value: number) => Math.round(value).toLocaleString('fr-FR').repl
  * légèrement avec une rotation de 5° pour un rendu naturel.
  */
 export function signatureStamp({ signature, cachet }: SigningImages) {
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="230" height="95" viewBox="0 0 230 95">
-    <g transform="rotate(5 145 51)">
-      <image href="data:image/png;base64,${cachet}" x="77" y="13" width="136" height="76" preserveAspectRatio="xMidYMid meet"/>
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="340" height="190" viewBox="0 0 340 190">
+    <g transform="rotate(5 192 95)">
+      <image href="data:image/png;base64,${cachet}" x="56" y="19" width="272" height="152" preserveAspectRatio="xMidYMid meet"/>
     </g>
-    <image href="data:image/png;base64,${signature}" x="45" y="0" width="143" height="89" preserveAspectRatio="xMidYMid meet"/>
+    <image href="data:image/png;base64,${signature}" x="45" y="41" width="143" height="89" preserveAspectRatio="xMidYMid meet"/>
   </svg>`
 }
 
 export type SigningImages = { signature: string; cachet: string }
 
-export function companyHeaderDefinition() {
+export function companyHeaderDefinition(withIso = true) {
   return { columnGap: 5, columns: [{ svg: headerLogo, width: 35, margin: [0, -10, 0, 0] }, { width: 435, stack: [
     { text: [{ text: company.name.split(' ')[0] + ' ' }, { text: company.name.split(' ').slice(1).join(' '), color: red }], fontSize: 16, bold: true },
     { text: company.subtitle, fontSize: 16, bold: true, characterSpacing: 0.854 },
     { canvas: [{ type: 'rect', x: 2, y: 0, w: 433, h: 1.5, color: red }], margin: [0, 0, 0, 3] },
-    { margin: [-17, 0, 0, 0], table: { widths: ['*'], body: [[{ text: company.isoMention, color: 'white', fillColor: 'black', italics: true, alignment: 'center', characterSpacing: 0.84, noWrap: true }]] }, layout: 'noBorders' },
+    ...(withIso
+      ? [{ margin: [-17, 0, 0, 0], table: { widths: ['*'], body: [[{ text: company.isoMention, color: 'white', fillColor: 'black', italics: true, alignment: 'center', characterSpacing: 0.84, noWrap: true }]] }, layout: 'noBorders' }]
+      : [{ canvas: [{ type: 'rect', x: 2, y: 0, w: 433, h: 2, color: 'black' }] }]),
   ] }] }
 }
 
@@ -89,10 +90,10 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
     { text: amount(value), alignment: 'right', bold: true, italics: highlighted, color: highlighted ? red : 'black' },
   ]
   const legal = companyLegalTableDefinition()
-  const signatureBlock = { columns: [{ text: '', width: '*' }, { width: signed ? 215 : 180, alignment: 'right', stack: [
+  const signatureBlock = { columns: [{ text: '', width: '*' }, { width: signed ? 305 : 180, alignment: 'right', stack: [
     { text: 'Fait à Bangui, le ' + date, bold: true, margin: [0, 0, 0, 4] },
     { text: 'Directeur Général', italics: true },
-    ...(signed && images ? [{ svg: signatureStamp(images), width: 205, alignment: 'center', margin: [0, 14, 0, 0] }] : []),
+    ...(signed && images ? [{ svg: signatureStamp(images), width: 340 * 205 / 230, alignment: 'center', margin: [0, 14, 0, 0] }] : []),
     ...(awaitingSignature ? [{ text: 'En attente de signature', color: '#777777', italics: true, margin: [0, 10, 0, 0] }] : []),
     { text: company.directorName, bold: true, margin: [0, signed ? 70 : 38, 0, 0] },
   ] }] }
