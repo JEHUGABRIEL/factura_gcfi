@@ -194,7 +194,7 @@ test('aide : les liens de navigation respectent les rôles', () => {
   assert.equal(helpDestination('backup-restore', 'secretary'), null)
   assert.equal(helpDestination('backup-restore', 'admin')?.to, '/security/backups')
   assert.equal(helpDestination('client-duplicates', 'secretary')?.to, '/clients')
-  assert.equal(helpDestination('client-duplicates', 'admin')?.to, '/clients/merge')
+  assert.equal(helpDestination('client-duplicates', 'admin')?.to, '/clients')
   assert.equal(helpDestination('roles', 'admin'), null)
   assert.equal(helpDestination('delete-invoice', 'secretary')?.to, '/invoices')
 })

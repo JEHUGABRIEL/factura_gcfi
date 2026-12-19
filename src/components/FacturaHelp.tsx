@@ -32,7 +32,6 @@ function exampleForPage(pathname: string) {
   if (pathname === '/security') return 'Comment activer la double authentification ?'
   if (pathname === '/security/backups') return 'Comment sauvegarder mes données ?'
   if (pathname === '/approvals') return 'Comment approuver une facture ?'
-  if (pathname === '/clients/merge') return 'Comment fusionner deux clients ?'
   if (pathname.startsWith('/clients')) return 'Comment ajouter un client ?'
   if (pathname === '/products') return 'Comment créer un produit ?'
   if (pathname === '/reminders') return 'Comment configurer un rappel ?'

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { disablePush, enablePush, hasSubscription, permissionMessage } from '../lib/browserPush'
 import { supabase } from '../lib/supabase'
+import { showToast } from '../lib/toast'
 
 async function pushManager() {
   let timeout: ReturnType<typeof setTimeout> | undefined
@@ -48,26 +49,25 @@ export default function PushSettings({ userId }: { userId: string }) {
       if (enabled) {
         await disablePush(supabase, await pushManager(), userId)
         setEnabled(false)
-        setMessage('Notifications désactivées sur ce navigateur.')
+        showToast({ type: 'success', message: 'Notifications désactivées sur ce navigateur.' })
       } else {
         if (!key) throw new Error('La clé publique des notifications est absente de cette configuration.')
         const permission = await Notification.requestPermission()
         if (permission !== 'granted') throw new Error(permissionMessage)
         await enablePush(supabase, await pushManager(), userId, key)
         setEnabled(true)
-        setMessage('Notifications activées. Vous recevrez un rappel à 9h00 et 18h00 les jours de rappel.')
+        showToast({ type: 'success', message: 'Notifications activées. Vous recevrez un rappel à 9h00 et 18h00 les jours de rappel.' })
       }
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Modification des notifications impossible.')
+      showToast({ type: 'error', message: err instanceof Error ? err.message : 'Modification des notifications impossible.' })
     } finally { setBusy(false) }
   }
 
   if (!supported) return <p className="mt-2 text-xs">Ce navigateur ne prend pas en charge les notifications Web Push.</p>
   return <div className="mt-1 text-xs">
-    <button type="button" disabled={checking || busy} onClick={() => void toggle()}
+    <button type="button" disabled={checking || busy} onClick={() => void toggle()} title={message || undefined}
       className="rounded py-0.5 text-left font-medium text-stone-600 underline-offset-2 hover:text-brand-red hover:underline disabled:opacity-50">
       {enabled ? 'Désactiver les notifications' : 'Activer les notifications'}
     </button>
-    <p role="status" className="text-stone-600 empty:hidden">{message || (Notification.permission === 'denied' ? permissionMessage : '')}</p>
   </div>
 }

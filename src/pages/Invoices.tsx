@@ -6,7 +6,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import CopyIcon from '../components/CopyIcon'
 import ConfirmModal from '../components/ConfirmModal'
-import { Eye, Pencil, Share2, Trash2 } from 'lucide-react'
+import { Eye, Pencil, Plus, Share2, Trash2 } from 'lucide-react'
 import DuplicateInvoiceModal from '../components/DuplicateInvoiceModal'
 import InvoiceShareDialog from '../components/InvoiceShareDialog'
 import { db } from '../db/db'
@@ -233,37 +233,11 @@ export default function Invoices() {
 
   return (
     <div className={selectedInvoices.length > 0 ? 'pb-28' : undefined}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <header className="mb-4">
         <PageTitle icon={TitleIcon}>Factures</PageTitle>
-        <Link
-          to="/invoices/new"
-          className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-        >
-          Nouvelle facture
-        </Link>
-      </div>
+      </header>
 
       <div className="ui-card mb-2 flex flex-wrap items-end gap-x-3 gap-y-2 p-3">
-        <div className="min-w-0 flex-1 basis-56">
-          <label
-            htmlFor="invoice-search"
-            className="mb-1 block text-sm font-medium text-brand-black"
-          >
-            Recherche
-          </label>
-          <input
-            id="invoice-search"
-            type="search"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value)
-              setPage(1)
-            }}
-            placeholder="Numéro ou nom du client"
-            className={inputClass}
-          />
-        </div>
-
         <div>
           <label
             htmlFor="invoice-status-filter"
@@ -326,6 +300,17 @@ export default function Invoices() {
             className={inputClass}
           />
         </div>
+      </div>
+
+      <div className="list-toolbar">
+        <input id="invoice-search" type="search" value={search}
+          onChange={event => { setSearch(event.target.value); setPage(1) }}
+          aria-label="Rechercher une facture par numéro ou client"
+          placeholder="Numéro ou nom du client" className="list-search" />
+        <Link to="/invoices/new" className="list-create">
+          <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
+          Nouvelle facture
+        </Link>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border border-b-0 border-stone-200 bg-[#fffefc] px-3 py-2">

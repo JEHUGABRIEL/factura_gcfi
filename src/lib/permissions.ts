@@ -102,11 +102,6 @@ export function canForceClientCreation(role: Role): boolean {
   return isAdmin(role)
 }
 
-/** La fusion de fiches clients est réservée aux administrateurs (ticket 76). */
-export function canMergeClients(role: Role): boolean {
-  return isAdmin(role)
-}
-
 /** La gestion des comptes est réservée au superadmin. */
 export function canManageUsers(role: Role): boolean {
   return role === 'superadmin'

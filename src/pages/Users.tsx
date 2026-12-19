@@ -389,19 +389,19 @@ export default function Users() {
             : 'Réinitialisez le mot de passe des secrétaires.'}
         </p>
       </header>
-      <div className="mb-3 grid gap-2 sm:flex sm:items-center sm:justify-between">
+      <div className="list-toolbar">
         <input
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           aria-label="Rechercher par nom ou email"
           placeholder="Rechercher par nom ou email"
-          className={`${fieldClass} min-h-11 rounded-lg sm:max-w-sm`}
+          className="list-search"
         />
         {isSuperadmin && <button
           type="button"
           onClick={openCreate}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          className="list-create"
         >
           <UserPlus aria-hidden="true" className="h-4 w-4 shrink-0" />
           Ajouter un utilisateur

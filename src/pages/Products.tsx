@@ -6,7 +6,7 @@ import { Package as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import ConfirmModal from '../components/ConfirmModal'
 import { db, uuid } from '../db/db'
 import type { Product } from '../db/db'
@@ -142,24 +142,21 @@ export default function Products() {
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <header className="mb-4">
         <PageTitle icon={TitleIcon}>Produits</PageTitle>
+      </header>
+      <div className="list-toolbar">
+        <input type="search" value={search} onChange={event => setSearch(event.target.value)}
+          aria-label="Rechercher un produit par nom" placeholder="Rechercher par nom" className="list-search" />
         <button
           type="button"
           onClick={openCreate}
-          className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+          className="list-create"
         >
+          <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
           Nouveau produit
         </button>
       </div>
-
-      <input
-        type="search"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        placeholder="Rechercher par nom"
-        className={`${fieldClass} mb-2 max-w-sm`}
-      />
 
       <div className="overflow-x-auto ui-card">
         <table role="table" className="mobile-card-table w-full text-left text-sm">

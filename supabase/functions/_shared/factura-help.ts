@@ -141,7 +141,7 @@ export const helpGuide = {
     steps: [
       'Factura refuse un téléphone ou un nom normalisé déjà utilisé par un autre client actif.',
       'Face à un doublon, choisissez « Utiliser ce client » ; un administrateur peut aussi forcer la création avec « Créer quand même ».',
-      'Une secrétaire peut cliquer sur « Signaler un doublon » dans « Clients ». Un administrateur ouvre « Fusionner des doublons », choisit le client maître puis confirme la fusion.',
+      'Dans « Clients », recherchez le nom ou le téléphone avant de créer une fiche. Une secrétaire peut utiliser « Signaler un doublon » pour demander une vérification.',
     ],
   },
   products: {

@@ -8,7 +8,6 @@ import ActivityLog from './pages/ActivityLog'
 import Approvals from './pages/Approvals'
 import Backups from './pages/Backups'
 import ClientDetail from './pages/ClientDetail'
-import ClientMerge from './pages/ClientMerge'
 import Clients from './pages/Clients'
 import Dashboard from './pages/Dashboard'
 import ForgotPassword from './pages/ForgotPassword'
@@ -26,7 +25,6 @@ import Users from './pages/Users'
 import {
   canExportData,
   canAccessUsers,
-  canMergeClients,
   canViewActivityLog,
   canViewApprovals,
 } from './lib/permissions'
@@ -161,14 +159,7 @@ function App() {
             <Route path="invoices/:id" element={<InvoiceDetail />} />
             <Route path="invoices/:id/edit" element={<InvoiceEdit />} />
             <Route path="clients" element={<Clients />} />
-            <Route
-              path="clients/merge"
-              element={
-                <AdminOnly check={canMergeClients}>
-                  <ClientMerge />
-                </AdminOnly>
-              }
-            />
+            <Route path="clients/merge" element={<Navigate to="/clients" replace />} />
             <Route path="clients/:id" element={<ClientDetail />} />
             <Route path="products" element={<Products />} />
             <Route path="security/backups" element={<AdminOnly check={canExportData}><Backups /></AdminOnly>} />

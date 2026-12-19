@@ -6,19 +6,15 @@ import { Users as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import ClientFormModal from '../components/ClientFormModal'
 import ConfirmModal from '../components/ConfirmModal'
 import { company } from '../config/company'
 import { db } from '../db/db'
 import type { Client } from '../db/db'
 import { groupClientDuplicates } from '../lib/clientDuplicates'
-import { canMergeClients } from '../lib/permissions'
 import { showToast } from '../lib/toast'
 import { useAuthStore } from '../store/auth'
-
-const fieldClass =
-  'w-full rounded border border-gray-300 bg-brand-white px-3 py-2 text-sm text-brand-black outline-none focus:border-brand-red'
 
 export default function Clients() {
   const clients = useLiveQuery(async () => {
@@ -33,7 +29,6 @@ export default function Clients() {
   const [reportOpen, setReportOpen] = useState(false)
 
   const role = useAuthStore((state) => state.userProfile?.role)
-  const canMerge = canMergeClients(role)
 
   function openCreate() {
     setEditing(null)
@@ -70,8 +65,7 @@ export default function Clients() {
     }
   }
 
-  // Signalement secrétaire : les groupes détectés localement partent par
-  // email à l'administrateur, qui fusionne depuis /clients/merge.
+  // Le signalement reprend les doublons détectés sur cet appareil.
   const duplicateGroups = groupClientDuplicates(clients ?? [])
   const reportBody = duplicateGroups
     .map(
@@ -102,21 +96,18 @@ export default function Clients() {
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <header className="mb-4">
         <PageTitle icon={TitleIcon}>Clients</PageTitle>
-        <div className="flex flex-wrap items-center gap-3">
-          {canMerge ? (
-            <Link
-              to="/clients/merge"
-              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
-            >
-              Fusionner des doublons
-            </Link>
-          ) : (
+      </header>
+      <div className="list-toolbar">
+        <input type="search" value={search} onChange={event => setSearch(event.target.value)}
+          aria-label="Rechercher un client par nom ou téléphone" placeholder="Rechercher par nom ou téléphone" className="list-search" />
+        <div className="grid gap-2 sm:flex sm:shrink-0">
+          {role === 'secretary' && (
             <button
               type="button"
               onClick={() => setReportOpen(true)}
-              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
+              className="min-h-11 rounded-lg border border-gray-300 bg-brand-white px-3 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
             >
               Signaler un doublon
             </button>
@@ -124,20 +115,13 @@ export default function Clients() {
           <button
             type="button"
             onClick={openCreate}
-            className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
+            className="list-create"
           >
+            <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
             Nouveau client
           </button>
         </div>
       </div>
-
-      <input
-        type="search"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        placeholder="Rechercher par nom ou téléphone"
-        className={`${fieldClass} mb-2 max-w-sm`}
-      />
 
       <div className="overflow-x-auto ui-card">
         <table role="table" className="mobile-card-table w-full text-left text-sm">
@@ -221,8 +205,7 @@ export default function Clients() {
               Signaler un doublon
             </h2>
             <p className="mb-4 text-sm text-gray-600">
-              Le signalement part par email à l’administrateur, qui peut
-              fusionner les fiches. Aucune fiche n’est modifiée ici.
+              Le signalement ouvre un email à l’administrateur pour vérification.
             </p>
 
             {duplicateGroups.length === 0 ? (

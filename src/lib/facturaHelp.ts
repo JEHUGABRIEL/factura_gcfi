@@ -3,7 +3,6 @@ import type { UserRole } from './roles.ts'
 import {
   canAccessUsers,
   canExportData,
-  canMergeClients,
   canViewApprovals,
   canViewActivityLog,
 } from './permissions.ts'
@@ -138,9 +137,7 @@ export function helpDestination(topic: HelpTopic, role: UserRole | null) {
     case 'delete-product':
       return { to: '/products', label: 'Produits' }
     case 'client-duplicates':
-      return canMergeClients(role)
-        ? { to: '/clients/merge', label: 'Fusionner des doublons' }
-        : { to: '/clients', label: 'Clients' }
+      return { to: '/clients', label: 'Clients' }
     case 'products':
       return { to: '/products', label: 'Produits' }
     case 'reminders':
