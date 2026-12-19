@@ -58,7 +58,7 @@ export default function Invoices() {
   const role = userProfile?.disabled ? null : (userProfile?.role ?? FALLBACK_ROLE)
   const invoices = useLiveQuery(async () => {
     const rows = await db.invoices.orderBy('date').reverse().toArray()
-    return rows.filter((invoice) => !invoice.deletedAt)
+    return rows.filter((invoice) => !invoice.deletedAt || invoice.syncConflict)
   }, [])
   const paymentTotals = useLiveQuery(async () => {
     const payments = (await db.payments.toArray()).filter(p => !p.deletedAt)
@@ -67,6 +67,7 @@ export default function Invoices() {
 
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<Invoice['status'] | 'all'>('all')
+  const [documentType, setDocumentType] = useState<Invoice['documentType'] | 'all'>('all')
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
   const [page, setPage] = useState(1)
@@ -103,6 +104,7 @@ export default function Invoices() {
 
   const term = search.trim().toLowerCase()
   const visibleInvoices = (invoices ?? []).filter((invoice) => {
+    if (documentType !== 'all' && (invoice.documentType ?? 'invoice') !== documentType) return false
     if (status !== 'all' && invoice.status !== status) return false
     if (fromDate && invoice.date < fromDate) return false
     if (toDate && invoice.date > toDate) return false
@@ -237,7 +239,31 @@ export default function Invoices() {
         <PageTitle icon={TitleIcon}>Factures</PageTitle>
       </header>
 
+      <div className="list-toolbar">
+        <input id="invoice-search" type="search" value={search}
+          onChange={event => { setSearch(event.target.value); setPage(1) }}
+          aria-label="Rechercher une facture par numéro ou client"
+          placeholder="Numéro ou nom du client" className="list-search" />
+        <Link to="/invoices/new" className="list-create">
+          <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
+          Nouvelle facture
+        </Link>
+      </div>
+
       <div className="ui-card mb-2 flex flex-wrap items-end gap-x-3 gap-y-2 p-3">
+        <div>
+          <label htmlFor="invoice-type-filter" className="mb-1 block text-sm font-medium text-brand-black">Type de document</label>
+          <select id="invoice-type-filter" className={inputClass} value={documentType}
+            onChange={event => {
+              const type = event.target.value
+              setDocumentType(type === 'invoice' || type === 'proforma' ? type : 'all')
+              setPage(1)
+            }}>
+            <option value="all">Tous les types</option>
+            <option value="invoice">Factures</option>
+            <option value="proforma">Proformas</option>
+          </select>
+        </div>
         <div>
           <label
             htmlFor="invoice-status-filter"
@@ -300,17 +326,6 @@ export default function Invoices() {
             className={inputClass}
           />
         </div>
-      </div>
-
-      <div className="list-toolbar">
-        <input id="invoice-search" type="search" value={search}
-          onChange={event => { setSearch(event.target.value); setPage(1) }}
-          aria-label="Rechercher une facture par numéro ou client"
-          placeholder="Numéro ou nom du client" className="list-search" />
-        <Link to="/invoices/new" className="list-create">
-          <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
-          Nouvelle facture
-        </Link>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-t-2xl border border-b-0 border-stone-200 bg-[#fffefc] px-3 py-2">
@@ -396,7 +411,11 @@ export default function Invoices() {
                   />
                 </td>
                 <td role="cell" data-label="Numéro" className="whitespace-nowrap px-4 py-3 font-medium">
-                  {invoice.number}
+                  {invoice.syncConflict ? (
+                    <Link to={`/invoices/${invoice.id}`} className="text-amber-900 underline underline-offset-2" title="Résoudre le conflit de synchronisation">
+                      {invoice.number}
+                    </Link>
+                  ) : invoice.number}
                 </td>
                 <td role="cell" data-label="Date" className="whitespace-nowrap px-4 py-3">
                   {formatDate(invoice.date)}

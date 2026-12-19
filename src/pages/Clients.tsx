@@ -6,8 +6,9 @@ import { Users as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import ClientFormModal from '../components/ClientFormModal'
+import CatalogImportModal from '../components/CatalogImportModal'
 import ConfirmModal from '../components/ConfirmModal'
 import { company } from '../config/company'
 import { db } from '../db/db'
@@ -27,6 +28,7 @@ export default function Clients() {
   const [editing, setEditing] = useState<Client | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Client | null>(null)
   const [reportOpen, setReportOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
 
   const role = useAuthStore((state) => state.userProfile?.role)
 
@@ -102,7 +104,7 @@ export default function Clients() {
       <div className="list-toolbar">
         <input type="search" value={search} onChange={event => setSearch(event.target.value)}
           aria-label="Rechercher un client par nom ou téléphone" placeholder="Rechercher par nom ou téléphone" className="list-search" />
-        <div className="grid gap-2 sm:flex sm:shrink-0">
+        <div className="flex flex-wrap gap-2 sm:justify-end">
           {role === 'secretary' && (
             <button
               type="button"
@@ -112,6 +114,10 @@ export default function Clients() {
               Signaler un doublon
             </button>
           )}
+          <button type="button" onClick={() => setImportOpen(true)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-stone-300 bg-brand-white px-3 py-2 text-sm font-medium hover:bg-brand-gray">
+            <Upload size={16} aria-hidden="true" /> Importer
+          </button>
           <button
             type="button"
             onClick={openCreate}
@@ -193,6 +199,8 @@ export default function Clients() {
         </table>
       </div>
       <Pagination {...pagination} />
+
+      {importOpen && <CatalogImportModal kind="clients" onClose={() => setImportOpen(false)} />}
 
       {isFormOpen && (
         <ClientFormModal client={editing} onClose={closeForm} />

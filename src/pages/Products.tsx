@@ -6,8 +6,9 @@ import { Package as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import ConfirmModal from '../components/ConfirmModal'
+import CatalogImportModal from '../components/CatalogImportModal'
 import { db, uuid } from '../db/db'
 import type { Product } from '../db/db'
 import { showToast } from '../lib/toast'
@@ -49,6 +50,7 @@ export default function Products() {
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
   const [saving, setSaving] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
 
   function openCreate() {
     setEditing(null)
@@ -148,14 +150,15 @@ export default function Products() {
       <div className="list-toolbar">
         <input type="search" value={search} onChange={event => setSearch(event.target.value)}
           aria-label="Rechercher un produit par nom" placeholder="Rechercher par nom" className="list-search" />
-        <button
-          type="button"
-          onClick={openCreate}
-          className="list-create"
-        >
-          <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
-          Nouveau produit
-        </button>
+        <div className="flex flex-wrap gap-2 sm:justify-end">
+          <button type="button" onClick={() => setImportOpen(true)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-stone-300 bg-brand-white px-3 py-2 text-sm font-medium hover:bg-brand-gray">
+            <Upload size={16} aria-hidden="true" /> Importer
+          </button>
+          <button type="button" onClick={openCreate} className="list-create">
+            <Plus aria-hidden="true" className="h-4 w-4 shrink-0" /> Nouveau produit
+          </button>
+        </div>
       </div>
 
       <div className="overflow-x-auto ui-card">
@@ -225,6 +228,8 @@ export default function Products() {
         </table>
       </div>
       {products !== undefined && <Pagination {...pagination} showSinglePage />}
+
+      {importOpen && <CatalogImportModal kind="products" onClose={() => setImportOpen(false)} />}
 
       {isFormOpen && (
         <div className="fixed inset-0 flex items-center justify-center bg-black/50 p-4">

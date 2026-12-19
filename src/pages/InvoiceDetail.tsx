@@ -62,6 +62,7 @@ import { addPayment, deletePayment, getInvoiceBalance } from '../lib/payments'
 import type { Payment } from '../db/db'
 import { downloadPaymentReceipt } from '../pdf/PaymentReceipt'
 import { useMfaAssurance } from '../hooks/useMfaAssurance'
+import { replaceInvoiceWithServerVersion } from '../lib/sync'
 
 export default function InvoiceDetail() {
   const { confirm, confirmationModal } = useConfirmation()
@@ -82,6 +83,7 @@ export default function InvoiceDetail() {
   const [activeTab, setActiveTab] = useState<'preview' | 'history'>('preview')
   const [paymentOpen, setPaymentOpen] = useState(false)
   const [receiptLoadingId, setReceiptLoadingId] = useState<string | null>(null)
+  const [resolvingConflict, setResolvingConflict] = useState(false)
 
   /** Les erreurs s'affichent en notification, jamais dans le corps de la page. */
   function reportError(err: unknown, fallback: string) {
@@ -123,6 +125,25 @@ export default function InvoiceDetail() {
   }
   const mayRecordPayment = invoice.documentType === 'invoice' && ['sent','partial','approved'].includes(invoice.status)
   const balance = paymentData?.balance ?? invoice.total
+
+  async function resolveConflict() {
+    if (!invoice?.syncConflict || resolvingConflict) return
+    if (!await confirm({
+      title: 'Utiliser la version serveur',
+      message: 'Les changements de cette facture encore en attente sur ce navigateur seront abandonnés. La version enregistrée sur le serveur sera conservée.',
+      confirmLabel: 'Utiliser la version serveur',
+      variant: 'warning',
+    })) return
+    setResolvingConflict(true)
+    try {
+      await replaceInvoiceWithServerVersion(invoice)
+      showToast({ type: 'success', message: 'Version serveur récupérée.' })
+    } catch (error) {
+      reportError(error, 'Impossible de récupérer la version serveur.')
+    } finally {
+      setResolvingConflict(false)
+    }
+  }
 
   async function handleStatusChange(status: InvoiceStatusValue) {
     if (!invoice?.id || status === invoice.status) return
@@ -477,6 +498,15 @@ export default function InvoiceDetail() {
         </div>
       </div>
 
+      {invoice.syncConflict && (
+        <section role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <p>Conflit de synchronisation. Statut sur cet appareil : <strong>{statusLabel(invoice.status)}</strong> · sur le serveur : <strong>{statusLabel(invoice.syncConflict.remoteStatus)}</strong>.</p>
+          <button type="button" onClick={() => void resolveConflict()} disabled={resolvingConflict}
+            className="rounded-lg border border-amber-300 bg-white px-3 py-2 font-semibold hover:bg-amber-100 disabled:opacity-50">
+            Utiliser la version serveur
+          </button>
+        </section>
+      )}
       {(role === 'admin' || role === 'superadmin') && !mfaAssurance.loading && !mfaAssurance.isAal2 && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           <p>Votre 2FA n’est pas activé. Vous ne pouvez pas approuver les factures.</p>

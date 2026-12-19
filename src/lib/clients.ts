@@ -94,9 +94,16 @@ export async function createClient(
     throw new DuplicateClientError(duplicate)
   }
 
-  const client: Client = {
+  const client = buildNewClient(input)
+  await store.put(client)
+  return client
+}
+
+/** Construit une nouvelle fiche après validation de la saisie et des doublons. */
+export function buildNewClient(input: ClientInput): Client {
+  return {
     id: uuid(),
-    name,
+    name: input.name.trim(),
     phone: trimmedOrUndefined(input.phone),
     whatsappPhone: trimmedOrUndefined(input.whatsappPhone),
     email: trimmedOrUndefined(input.email),
@@ -105,7 +112,4 @@ export async function createClient(
     createdAt: new Date().toISOString(),
     syncStatus: 'pending',
   }
-
-  await store.put(client)
-  return client
 }

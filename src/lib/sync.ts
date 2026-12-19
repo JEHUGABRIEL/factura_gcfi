@@ -13,7 +13,7 @@ import type {
   WalkinClient,
 } from '../db/db'
 import { supabase } from './supabase'
-import { historyPullCandidates, remoteDeletionPatch } from './syncMerge'
+import { historyPullCandidates, remoteDeletionPatch, toIsoTimestamp } from './syncMerge'
 import type { RemoteHistoryRow } from './syncMerge'
 
 export type SyncOutcome = {
@@ -276,21 +276,36 @@ async function pushInvoices(): Promise<Counts> {
     try {
       if (!invoice.id || !session) throw new Error('Session ou identifiant absent.')
       const writes = [...(invoice.pendingStatusWrites ?? []), invoice]
-      for (const step of writes) {
+      for (const [index, step] of writes.entries()) {
         if (step.transitionUserId && step.transitionUserId !== session.user.id) {
           throw new Error('Cette transition appartient à une autre session.')
         }
         const payload = invoicePayload(step)
         const remote = supabase.from('invoices')
-        const { data: existing, error: readError } = await remote.select('status, updated_at')
+        const { data: existing, error: readError } = await remote.select('*')
           .eq('id', invoice.id).maybeSingle()
         if (readError) throw readError
-        // Réponse perdue après commit : reconnaître le même instant PostgreSQL.
-        if (existing?.status !== payload.status ||
-            Date.parse(existing.updated_at) !== Date.parse(step.updatedAt)) {
-          if (existing && step.transitionFrom && existing.status !== step.transitionFrom) {
-            throw new Error('La facture a changé de statut sur le serveur.')
+        const server = existing ? invoiceFromRow(existing as InvoiceRow) : undefined
+        const expectedStatus = step.transitionFrom ?? payload.status
+        let alreadyApplied = existing?.status === payload.status &&
+          Date.parse(existing.updated_at) === Date.parse(step.updatedAt)
+        if (server && !alreadyApplied) {
+          alreadyApplied = !server.deletedAt && writes.slice(index).some(candidate => {
+            if (candidate.transitionUserId && candidate.transitionUserId !== session.user.id) return false
+            return matchesServerWrite(candidate, server) &&
+              (candidate === step || Date.parse(candidate.updatedAt) === Date.parse(server.updatedAt))
+          })
+          if (!alreadyApplied && (server.status !== expectedStatus || (server.deletedAt && !step.deletedAt))) {
+            await db.invoices.update(invoice.id, current => {
+              if (current.updatedAt === invoice.updatedAt && current.status === invoice.status && current.syncStatus === 'pending') {
+                current.syncConflict = { remoteStatus: server.status, remoteUpdatedAt: server.updatedAt }
+              }
+            })
+            throw new Error('Le statut a changé sur le serveur. Ouvrez la fiche pour résoudre le conflit.')
           }
+        }
+        // Réponse perdue après commit : reconnaître le même instant PostgreSQL.
+        if (!alreadyApplied) {
           const workflowUpdate = {
             status: payload.status,
             approval_requested_at: payload.approval_requested_at,
@@ -319,8 +334,9 @@ async function pushInvoices(): Promise<Counts> {
           const write = existing
             ? remote.update(update).eq('id', invoice.id).eq('updated_at', existing.updated_at)
             : remote.insert(payload)
-          const { error } = await write.select('id').single()
+          const { data: saved, error } = await write.select('id').maybeSingle()
           if (error) throw error
+          if (!saved) throw new Error('La facture a changé pendant la synchronisation ou vos droits ne permettent pas cette modification.')
         }
         // Retirer chaque étape confirmée, même si une autre étape échoue.
         await db.invoices.update(invoice.id, current => {
@@ -332,6 +348,7 @@ async function pushInvoices(): Promise<Counts> {
             delete current.paymentSourceStatus
             delete current.transitionFrom
             delete current.transitionUserId
+            delete current.syncConflict
           }
         })
       }
@@ -342,6 +359,56 @@ async function pushInvoices(): Promise<Counts> {
     }
   }
   return result
+}
+
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return item
+    return Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
+  })
+}
+
+/** Compare le contenu et la décision, indépendamment des horodatages générés à la synchronisation. */
+function matchesServerWrite(local: Invoice, server: Invoice): boolean {
+  function comparable(invoice: Invoice) {
+    const payload = invoicePayload(invoice)
+    return {
+      ...payload,
+      client_snapshot: { ...payload.client_snapshot, syncStatus: undefined },
+      updated_at: undefined,
+      sync_status: undefined,
+      reminders_sent: undefined,
+      approval_requested_at: undefined,
+      created_at: toIsoTimestamp(payload.created_at),
+      approved_at: payload.approved_at && toIsoTimestamp(payload.approved_at),
+      cancelled_at: payload.cancelled_at && toIsoTimestamp(payload.cancelled_at),
+      sent_at: payload.sent_at && toIsoTimestamp(payload.sent_at),
+      deleted_at: payload.deleted_at && toIsoTimestamp(payload.deleted_at),
+    }
+  }
+  return stableJson(comparable(local)) === stableJson(comparable(server))
+}
+
+export async function replaceInvoiceWithServerVersion(invoice: Invoice): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!invoice.id || !invoice.syncConflict || !session || !(await claimLocalWorkspace(session.user.id))) {
+    throw new Error('Reconnectez-vous pour récupérer la version serveur.')
+  }
+  const id = invoice.id
+  const { data, error } = await supabase.from('invoices').select('*').eq('id', id).maybeSingle()
+  if (error) throw error
+  if (!data) throw new Error('La facture est introuvable sur le serveur.')
+  const server = invoiceFromRow(data as InvoiceRow)
+  await db.transaction('rw', db.invoices, db.payments, async () => {
+    const current = await db.invoices.get(id)
+    if (!current?.syncConflict || current.updatedAt !== invoice.updatedAt || current.status !== invoice.status) {
+      throw new Error('La facture locale a changé. Vérifiez sa fiche avant de réessayer.')
+    }
+    const pendingPayment = await db.payments.where('invoiceId').equals(id)
+      .filter(payment => payment.syncStatus === 'pending').first()
+    if (pendingPayment) throw new Error('Synchronisez le paiement en attente avant de résoudre ce conflit.')
+    await db.invoices.put(server)
+  })
 }
 
 async function pushPending<
@@ -453,6 +520,7 @@ async function pullRemoteData(): Promise<number> {
   for (const row of (invoices.data ?? []) as InvoiceRow[]) {
     const local = await db.invoices.get(row.id)
     if (row.deleted_at) {
+      if (local?.syncConflict && local.syncStatus === 'pending') continue
       const patch = remoteDeletionPatch(local, row.deleted_at)
       if (patch) {
         await db.invoices.update(row.id, patch)
@@ -526,7 +594,14 @@ async function pullRemoteData(): Promise<number> {
  * Synchronisation bidirectionnelle : pousse les `pending` puis récupère
  * les données distantes. Ne lève jamais : les échecs laissent le local intact.
  */
-export async function syncPending(): Promise<SyncOutcome> {
+let activeSync: Promise<SyncOutcome> | undefined
+
+export function syncPending(): Promise<SyncOutcome> {
+  if (!activeSync) activeSync = runSync().finally(() => { activeSync = undefined })
+  return activeSync
+}
+
+async function runSync(): Promise<SyncOutcome> {
   if (
     !import.meta.env.VITE_SUPABASE_URL ||
     !import.meta.env.VITE_SUPABASE_ANON_KEY

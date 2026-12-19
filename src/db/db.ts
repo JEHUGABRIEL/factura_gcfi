@@ -132,6 +132,7 @@ export interface Invoice {
   pendingStatusWrites?: Omit<Invoice, 'pendingStatusWrites'>[]
   transitionFrom?: InvoiceStatus
   transitionUserId?: string
+  syncConflict?: { remoteStatus: InvoiceStatus; remoteUpdatedAt: string }
   id?: string
   /** Numéro GCFI : `N°<compteur>/<JJMM>/<AA>-GCFI`. */
   number: string
