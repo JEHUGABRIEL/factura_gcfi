@@ -184,7 +184,7 @@ test('ticket 96 : approbation et PDF signé exigent une session admin AAL2', () 
   assert.match(adminHelper, /current_setting\('request\.jwt\.claims',\s*true\)[\s\S]*->>\s*'aal'[\s\S]*=\s*'aal2'/i)
   assert.match(adminHelper, /role in \('admin', 'superadmin'\)/i)
   assert.match(policyBlock('invoices_update_by_role'), /public\.is_admin\(\)/i)
-  assert.match(functionBlock('audit_invoice_transition'), /not public\.is_admin\(\)[\s\S]*new\.status in \('approved', 'rejected'\)/i)
+  assert.match(functionBlock('audit_invoice_transition'), /not public\.is_admin\(\)[\s\S]*new\.status = 'approved'/i)
 
   const edgeAuth = readRepoFile('supabase/functions/_shared/auth.ts')
   assert.match(edgeAuth, /function hasVerifiedSecondFactor[\s\S]*claims\.aal === 'aal2'/)
@@ -369,10 +369,10 @@ test('permissions client : contrôles rejoués sans session réelle', () => {
     },
     admin: {
       editDraft: true,
-      editSent: true,
+      editSent: false,
       changeDraft: true,
-      changeSent: true,
-      changePaid: true,
+      changeSent: false,
+      changePaid: false,
       delete: true,
       activity: true,
       export: true,
@@ -381,10 +381,10 @@ test('permissions client : contrôles rejoués sans session réelle', () => {
     },
     superadmin: {
       editDraft: true,
-      editSent: true,
+      editSent: false,
       changeDraft: true,
-      changeSent: true,
-      changePaid: true,
+      changeSent: false,
+      changePaid: false,
       delete: true,
       activity: true,
       export: true,

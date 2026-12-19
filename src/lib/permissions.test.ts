@@ -32,8 +32,8 @@ test('canEditInvoice : contenu verrouillé pendant l’approbation, quel que soi
   assert.equal(canEditInvoice(invoice('sent'), 'secretary'), false)
   assert.equal(canEditInvoice(invoice('paid'), 'secretary'), false)
   assert.equal(canEditInvoice(invoice('converted'), 'secretary'), false)
-  assert.equal(canEditInvoice(invoice('sent'), 'admin'), true)
-  assert.equal(canEditInvoice(invoice('paid'), 'superadmin'), true)
+  assert.equal(canEditInvoice(invoice('sent'), 'admin'), false)
+  assert.equal(canEditInvoice(invoice('paid'), 'superadmin'), false)
   for (const role of ['secretary', 'admin', 'superadmin'] as const) {
     assert.equal(canEditInvoice(invoice('pending_approval'), role), false)
   }
@@ -56,9 +56,9 @@ test('canChangeStatus : brouillon uniquement pour la secrétaire', () => {
   assert.equal(canChangeStatus(invoice('partial'), 'secretary'), false)
   assert.equal(canChangeStatus(invoice('cancelled'), 'secretary'), false)
   assert.equal(canChangeStatus(invoice('converted'), 'secretary'), false)
-  assert.equal(canChangeStatus(invoice('sent'), 'admin'), true)
-  assert.equal(canChangeStatus(invoice('paid'), 'admin'), true)
-  assert.equal(canChangeStatus(invoice('converted'), 'superadmin'), true)
+  assert.equal(canChangeStatus(invoice('sent'), 'admin'), false)
+  assert.equal(canChangeStatus(invoice('paid'), 'admin'), false)
+  assert.equal(canChangeStatus(invoice('converted'), 'superadmin'), false)
   assert.equal(canChangeStatus(invoice('draft'), undefined), false)
 })
 

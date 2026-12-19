@@ -8,6 +8,7 @@ export const ACTION_LABELS: Record<InvoiceHistoryAction, string> = {
   payment_deleted: 'Paiement supprimé',
   created: 'Créée',
   auto_approved: 'Approuvée immédiatement',
+  cancelled: 'Annulée',
   updated: 'Modifiée',
   status_changed: 'Statut modifié',
   converted: 'Convertie en facture',
@@ -110,6 +111,7 @@ export function describeChanges(
   invoiceById: Map<string, Invoice>,
 ): string {
   const changes = entry.changes ?? {}
+  if (entry.action === 'cancelled') return String(changes.reason ?? '—')
   const pairs = Object.entries(changes).filter(
     (change): change is [string, BeforeAfter] => isBeforeAfter(change[1]),
   )

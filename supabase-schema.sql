@@ -733,6 +733,15 @@ declare
   actor_email text;
 begin
   if previous_status = new.status then return new; end if;
+  if new.status = 'cancelled' then
+    select email into strict actor_email from auth.users where id = actor;
+    if actor_email is null or new.cancelled_by is distinct from actor_email then
+      raise exception 'Identité d’annulation invalide.' using errcode = '42501';
+    end if;
+    insert into public.invoice_history(invoice_id, action, user_id, user_email, changes)
+      values (new.id, 'cancelled', actor::text, actor_email, jsonb_build_object('reason', new.cancellation_reason));
+    return new;
+  end if;
   -- Les soumissions de brouillons en attente sur une ancienne version restent synchronisables.
   if not (pg_trigger_depth() = 2 and previous_status in ('approved','sent','partial','paid')
           and new.status in ('approved','sent','partial','paid') and public.is_active_staff())
@@ -805,6 +814,7 @@ begin
     new.sent_by := null;
     new.sent_channel := null;
   end if;
+  if tg_op = 'UPDATE' and new.status = 'cancelled' then return new; end if;
   if current_user = 'authenticated' and not public.is_admin() then
     if tg_op = 'UPDATE' and old.status = 'ready' then
       -- Une secrétaire peut soumettre un document terminé sans toucher à son contenu.
@@ -855,7 +865,7 @@ create policy "invoice_history_select_admin" on public.invoice_history
 create policy "invoice_history_insert_active" on public.invoice_history
   for insert
   to authenticated
-  with check (public.is_active_staff() and action not in ('status_changed', 'auto_approved') and not (coalesce(changes, '{}'::jsonb) ? 'status'));
+  with check (public.is_active_staff() and action not in ('status_changed', 'auto_approved', 'cancelled') and not (coalesce(changes, '{}'::jsonb) ? 'status'));
 
 -- Journal de sécurité : lecture admin, aucune écriture client. Les insertions
 -- service_role passent par les Edge Functions et la table est verrouillée par
@@ -1321,3 +1331,88 @@ end;
 $$;
 revoke all on function public.get_or_create_payment_receipt_number(uuid) from public, anon, authenticated;
 grant execute on function public.get_or_create_payment_receipt_number(uuid) to service_role;
+
+alter table public.invoices
+  add column if not exists cancelled_at timestamptz,
+  add column if not exists cancelled_by text,
+  add column if not exists cancellation_reason text;
+
+drop policy if exists invoices_cancel_secretary on public.invoices;
+create policy invoices_cancel_secretary on public.invoices for update to authenticated
+  using (public.is_active_staff() and deleted_at is null and status in ('approved','sent','partial')
+    and exists (select 1 from public.profiles where id = auth.uid() and role = 'secretary'))
+  with check (public.is_active_staff() and deleted_at is null and status = 'cancelled'
+    and exists (select 1 from public.profiles where id = auth.uid() and role = 'secretary'));
+
+create or replace function public.guard_locked_invoice()
+returns trigger language plpgsql set search_path = '' as $$
+declare
+  before_row jsonb;
+  after_row jsonb;
+  fields text[];
+begin
+  if tg_op = 'INSERT' then
+    if new.status = 'cancelled' or new.cancelled_at is not null
+      or new.cancelled_by is not null or new.cancellation_reason is not null then
+      raise exception 'Annulation invalide.' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+
+  if old.status not in ('approved','sent','partial','paid','converted','cancelled') then
+    if tg_op = 'DELETE' then return old; end if;
+    if old.status = 'pending_approval' and new.status not in ('pending_approval','approved','rejected') then
+      raise exception 'Décidez de l’approbation avant toute correction.' using errcode = '42501';
+    end if;
+    if new.status = 'cancelled' or new.cancelled_at is not null
+      or new.cancelled_by is not null or new.cancellation_reason is not null then
+      raise exception 'Annulation invalide.' using errcode = '42501';
+    end if;
+    return new;
+  end if;
+
+  if tg_op = 'DELETE' then
+    raise exception 'Document verrouillé. Annulez-le pour le corriger.' using errcode = '42501';
+  end if;
+
+  before_row := to_jsonb(old);
+  after_row := to_jsonb(new);
+  if before_row = after_row then return new; end if;
+
+  if new.status = 'cancelled' and old.status <> 'cancelled' then
+    if old.status = 'paid' then
+      raise exception 'Cette facture est payée. Créez un avoir ou contactez un administrateur.' using errcode = '42501';
+    end if;
+    fields := array['status','cancelled_at','cancelled_by','cancellation_reason','updated_at','sync_status'];
+    if public.is_active_staff() and old.deleted_at is null and (
+      (public.is_admin() and old.status in ('approved','sent','partial','converted'))
+      or (old.status in ('approved','sent','partial') and exists (
+        select 1 from public.profiles where id = auth.uid() and role = 'secretary'
+      ))
+    ) and new.cancelled_at is not null and nullif(new.cancelled_by, '') is not null
+      and char_length(btrim(new.cancellation_reason)) >= 10
+      and after_row - fields = before_row - fields then
+      new.cancellation_reason := btrim(new.cancellation_reason);
+      return new;
+    end if;
+  elsif old.status in ('approved','sent','partial','paid') and new.status in ('approved','sent','partial','paid')
+    and pg_trigger_depth() = 2 and current_user <> 'authenticated' then
+    fields := array['status','payment_base_status','updated_at'];
+  elsif old.status in ('approved','sent') and new.status = 'sent' and public.is_admin()
+    and new.sent_at is not null and new.sent_by = auth.uid()::text
+    and new.sent_channel in ('download','email','whatsapp') then
+    fields := array['status','sent_at','sent_by','sent_channel','updated_at'];
+  elsif old.document_type = 'proforma' and old.status in ('approved','sent')
+    and new.status = 'converted' and public.is_admin() then
+    fields := array['status','updated_at'];
+  elsif current_user <> 'authenticated' and old.status <> 'cancelled' then
+    fields := array['reminders_sent'];
+  end if;
+  if fields is not null and after_row - fields = before_row - fields then return new; end if;
+  raise exception 'Document verrouillé. Annulez-le pour le corriger.' using errcode = '42501';
+end;
+$$;
+
+drop trigger if exists locked_invoice_guard on public.invoices;
+create trigger locked_invoice_guard before insert or update or delete on public.invoices
+  for each row execute function public.guard_locked_invoice();

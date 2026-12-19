@@ -40,6 +40,8 @@ import type { InvoiceStatusValue } from '../lib/invoiceStatus'
 import { canTransitionStatus } from '../lib/invoiceTransitions'
 import {
   canChangeStatus,
+  canCancelInvoice,
+  isLockedInvoice,
   canDownloadSignedPdf,
   canDecideApproval,
   canConvertProforma,
@@ -73,6 +75,7 @@ export default function InvoiceDetail() {
   const [showReject, setShowReject] = useState(false)
   const [showShare, setShowShare] = useState(false)
   const [showDuplicate, setShowDuplicate] = useState(false)
+  const [showCancellation, setShowCancellation] = useState(false)
   const [activeTab, setActiveTab] = useState<'preview' | 'history'>('preview')
   const [paymentOpen, setPaymentOpen] = useState(false)
   const [receiptLoadingId, setReceiptLoadingId] = useState<string | null>(null)
@@ -311,7 +314,7 @@ export default function InvoiceDetail() {
 
   async function handleDelete() {
     if (!invoice?.id) return
-    if (!canDeleteInvoice(role)) {
+    if (!canDeleteInvoice(role) || isLockedInvoice(invoice)) {
       showToast({ type: 'error', message: 'Action non autorisée' })
       return
     }
@@ -323,12 +326,14 @@ export default function InvoiceDetail() {
     })) return
 
     try {
-      await logInvoiceAction(invoice.id, 'deleted')
-      await db.invoices.update(invoice.id, {
-        deletedAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        syncStatus: 'pending',
+      const id = invoice.id
+      await db.transaction('rw', db.invoices, async () => {
+        const current = await db.invoices.get(id)
+        if (!current || isLockedInvoice(current)) throw new Error('Document verrouillé.')
+        const now = new Date().toISOString()
+        await db.invoices.update(id, { deletedAt: now, updatedAt: now, syncStatus: 'pending' })
       })
+      await logInvoiceAction(id, 'deleted')
       reportInvoiceDeletion(invoice)
       navigate('/invoices')
     } catch (err) {
@@ -337,11 +342,11 @@ export default function InvoiceDetail() {
   }
 
   const client = invoice.clientSnapshot
-  const isDraft = invoice.status === 'draft'
   // Une proforma ne se convertit qu'une fois ; une facture ne se convertit pas.
   const canConvert =
     invoice.documentType === 'proforma' &&
     invoice.status !== 'converted' &&
+    invoice.status !== 'cancelled' &&
     canConvertProforma(role)
   const mayEdit = canEditInvoice(invoice, role)
   const mayChangeStatus = canChangeStatus(invoice, role)
@@ -349,9 +354,9 @@ export default function InvoiceDetail() {
   const mayDecideApproval = canDecideApproval(invoice, role) && mfaAssurance.isAal2
   const signedPdfRestricted = needsSignedPdf(invoice.status) && !canDownloadSignedPdf(role)
   const maySend = canSendInvoice(invoice, role)
-  const mayDelete = canDeleteInvoice(role)
+  const locked = isLockedInvoice(invoice)
+  const mayDelete = canDeleteInvoice(role) && !locked
   const isPendingApproval = invoice.status === 'pending_approval'
-  const showEditNotice = role === 'secretary' && !isDraft && invoice.status !== 'ready' && !isPendingApproval
 
   return (
     <div className="space-y-6">
@@ -385,6 +390,11 @@ export default function InvoiceDetail() {
         </div>
 
         <div className="flex flex-wrap gap-3">
+          {canCancelInvoice(invoice, role) && (
+            <button type="button" className="rounded border border-brand-red px-4 py-2 text-sm font-semibold text-brand-red" onClick={() => setShowCancellation(true)}>
+              Annuler le document
+            </button>
+          )}
           {maySend && (
             <button
               type="button"
@@ -424,14 +434,14 @@ export default function InvoiceDetail() {
               Supprimer
             </button>
           )}
-          <button
+          {(!locked || invoice.status === 'cancelled') && <button
             type="button"
             onClick={() => setShowDuplicate(true)}
             className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray"
           >
             <CopyIcon />
-            Dupliquer
-          </button>
+            {locked ? 'Créer une copie' : 'Dupliquer'}
+          </button>}
           {canConvert && (
             <button
               type="button"
@@ -552,11 +562,29 @@ export default function InvoiceDetail() {
         </section>
       )}
 
-      {showEditNotice && (
+      {locked && (
         <p className="rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Facture émise — contactez un administrateur pour toute correction.
+          {invoice.status === 'paid'
+            ? 'Cette facture est payée. Créez un avoir ou contactez un administrateur.'
+            : invoice.status === 'cancelled'
+              ? (invoice.cancellationReason ? `Motif d’annulation : ${invoice.cancellationReason}` : 'Ce document est annulé.')
+              : 'Ce document est verrouillé. Pour le corriger, annulez-le et créez-en un nouveau.'}
         </p>
       )}
+      <RejectInvoiceModal
+        open={showCancellation}
+        cancellation
+        invoiceNumber={invoice.number}
+        onClose={() => setShowCancellation(false)}
+        onReject={async reason => {
+          if (!canCancelInvoice(invoice, role) || !userProfile?.email) throw new Error('Annulation non autorisée.')
+          await stageInvoiceTransition(invoice, {
+            status: 'cancelled', cancelledAt: new Date().toISOString(),
+            cancelledBy: userProfile.email, cancellationReason: reason.trim(),
+          })
+          showToast({ type: 'success', message: 'Document annulé sur cet appareil.' })
+        }}
+      />
 
       <div className="flex gap-1 border-b border-gray-200">
         <button

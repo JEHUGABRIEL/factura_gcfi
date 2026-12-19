@@ -26,7 +26,7 @@ import {
   statusLabel,
 } from '../lib/invoiceStatus'
 import { reportInvoiceDeletion } from '../lib/securityAlerts'
-import { canDeleteInvoice, canDownloadSignedPdf, canEditInvoice } from '../lib/permissions'
+import { canDeleteInvoice, canDownloadSignedPdf, canEditInvoice, isLockedInvoice } from '../lib/permissions'
 import { FALLBACK_ROLE } from '../lib/roles'
 import { showToast } from '../lib/toast'
 import { useAuthStore } from '../store/auth'
@@ -78,21 +78,19 @@ export default function Invoices() {
 
   async function handleDelete(invoice: Invoice) {
     if (!invoice.id) return
-    if (!canDeleteInvoice(role)) {
+    if (!canDeleteInvoice(role) || isLockedInvoice(invoice)) {
       showToast({ type: 'error', message: 'Action non autorisée' })
       return
     }
     try {
-      // Journaliser avant la suppression douce : après l'update, la facture
-      // n'est plus visible dans la liste mais reste en base.
-      await logInvoiceAction(invoice.id, 'deleted')
-      // Suppression douce : la facture reste en local, marquée supprimée,
-      // afin que le prochain push l'efface aussi côté Supabase.
-      await db.invoices.update(invoice.id, {
-        deletedAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        syncStatus: 'pending',
+      const id = invoice.id
+      await db.transaction('rw', db.invoices, async () => {
+        const current = await db.invoices.get(id)
+        if (!current || isLockedInvoice(current)) throw new Error('Document verrouillé.')
+        const now = new Date().toISOString()
+        await db.invoices.update(id, { deletedAt: now, updatedAt: now, syncStatus: 'pending' })
       })
+      await logInvoiceAction(id, 'deleted')
       reportInvoiceDeletion(invoice)
     } catch (err) {
       showToast({
@@ -445,7 +443,7 @@ export default function Invoices() {
                       <Share2 aria-hidden="true" className="h-4 w-4" />
                     </button>
                   )}
-                  <button
+                  {(!isLockedInvoice(invoice) || invoice.status === 'cancelled') && <button
                     type="button"
                     onClick={() => setDuplicateTarget(invoice)}
                     title={`Dupliquer ${invoice.number}`}
@@ -453,7 +451,7 @@ export default function Invoices() {
                     className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
                   >
                     <CopyIcon />
-                  </button>
+                  </button>}
                   <Link
                     to={`/invoices/${invoice.id}`}
                     aria-label={`Voir ${invoice.number}`}
@@ -477,7 +475,7 @@ export default function Invoices() {
                       <Pencil aria-hidden="true" className="h-4 w-4" />
                     </span>
                   )}
-                  {canDeleteInvoice(role) && (
+                  {canDeleteInvoice(role) && !isLockedInvoice(invoice) && (
                     <button
                       type="button"
                       onClick={() => setDeleteConfirm({ open: true, invoice })}

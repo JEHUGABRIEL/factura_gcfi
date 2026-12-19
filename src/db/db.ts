@@ -69,6 +69,7 @@ export interface InvoiceLine {
 export type InvoiceHistoryAction =
   | 'created'
   | 'auto_approved'
+  | 'cancelled'
   | 'updated'
   | 'status_changed'
   | 'converted'
@@ -170,6 +171,9 @@ export interface Invoice {
   approvalRequestedBy?: string
   approvedAt?: string
   approvedBy?: string
+  cancelledAt?: string
+  cancelledBy?: string
+  cancellationReason?: string
   /** Motif affiché au demandeur quand la facture est rejetée. */
   rejectionReason?: string
   /** Émission vers le client, après approbation. */

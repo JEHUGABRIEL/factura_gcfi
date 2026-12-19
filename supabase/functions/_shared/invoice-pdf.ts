@@ -112,7 +112,9 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
           <text x="113" y="171" font-size="76" font-weight="bold" fill="#0A0A0A"><tspan fill="${red}">C</tspan><tspan x="166">FI</tspan></text>
           <text x="120" y="207" font-size="38" fill="#0A0A0A">Telecom</text>
         </g></svg>` },
-    watermark: awaitingSignature ? { text: 'BROUILLON', color: '#888888', opacity: 0.15, angle: -45, fontSize: 52 } : undefined,
+    watermark: row.status === 'cancelled'
+      ? { text: 'ANNULÉ', color: '#C8102E', opacity: 0.28, angle: -45, fontSize: 52 }
+      : awaitingSignature ? { text: 'BROUILLON', color: '#888888', opacity: 0.15, angle: -45, fontSize: 52 } : undefined,
     footer: (page: number, pages: number) => ({ margin: [30, 8], stack: [
       ...(page === pages ? [{ text: company.thanks, alignment: 'center', margin: [0, 6] }] : []),
       { absolutePosition: { x: 26, y: 63 }, table: { widths: [535], body: [[legal]] }, layout: { hLineColor: () => red, vLineColor: () => red, hLineWidth: () => 1.4, vLineWidth: () => 1.4 } },

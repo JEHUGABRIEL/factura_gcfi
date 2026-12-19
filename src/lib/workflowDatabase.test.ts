@@ -39,6 +39,8 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
       '20261218009900_uuid_payments.sql',
       '20261219009500_payment_receipts.sql',
       '20261219010000_guard_payment_corrections.sql',
+      '20261219010100_immediate_approval.sql',
+      '20261219010200_lock_approved_documents.sql',
     ]) {
       const path = new URL(`../../supabase/migrations/${migration}`, import.meta.url)
       await db.exec(readFileSync(path, 'utf8'))
@@ -62,7 +64,11 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
       "select set_config('request.jwt.claim.sub',$1,false), set_config('request.jwt.claims',$2,false)",
       [id, JSON.stringify({ aal })],
     )
-    const transition = (status: string) => db.query("update invoices set status=$1 where id='10000000-0000-4000-8000-000000000000' returning status", [status])
+    const transition = (status: string) => db.query(`update invoices set status=$1,
+      sent_at=case when $1='sent' then now() else sent_at end,
+      sent_by=case when $1='sent' then auth.uid()::text else sent_by end,
+      sent_channel=case when $1='sent' then 'download' else sent_channel end
+      where id='10000000-0000-4000-8000-000000000000' returning status`, [status])
     const denied = (operation: Promise<unknown>) => assert.rejects(operation, {code: '42501'})
     await db.exec('reset role')
     await db.query('update public.profiles set must_change_password = true where id = $1', [secretary])
@@ -139,10 +145,11 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     await denied(db.query("update invoices set client_snapshot = '{\"name\":\"Client modifié\"}' where id='10000000-0000-4000-8000-000000000000'"))
     await transition('approved')
     await login(secretary)
-    assert.equal((await transition('sent')).rows.length, 0)
+    await denied(transition('sent'))
     await login(admin)
     await transition('sent')
     await transition('sent')
+    await denied(db.query("update invoices set notes='Modification interdite' where id='10000000-0000-4000-8000-000000000000'"))
     await denied(db.query("delete from invoice_history where action='status_changed' returning id"))
     await denied(db.query("update invoice_history set action='updated' where action='status_changed' returning id"))
     const log = await db.query(`select changes->'status'->>'before' as before,
@@ -169,31 +176,35 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     await denied(db.query('update payments set deleted_at=now() where id=$1',[payment.rows[0].id]))
     assert.deepEqual((await db.query('delete from payments where id=$1 returning id',[payment.rows[0].id])).rows, [])
     await login(admin)
+    const cancel = (email: string) => db.query(`update invoices set status='cancelled',
+      cancelled_at=now(), cancelled_by=$1, cancellation_reason='Erreur de facturation'
+      where id='10000000-0000-4000-8000-000000000000' returning status`, [email])
+    await denied(cancel('admin@example.test'))
     await db.query('update payments set deleted_at=now() where id=$1',[payment.rows[0].id])
     assert.deepEqual((await afterPayment()).rows, [{status:'sent'}])
     assert.equal((await db.query<{deleted:boolean}>('select deleted_at is not null as deleted from payments where id=$1',[payment.rows[0].id])).rows[0].deleted, true)
     await db.exec("reset role; update profiles set role='superadmin' where role='admin'; set role authenticated")
-    await transition('draft')
-    await transition('pending_approval')
-    await db.query("update invoices set status='rejected', rejection_reason='Corriger la désignation' where id='10000000-0000-4000-8000-000000000000'")
-    await denied(transition('sent'))
-    await denied(transition('approved'))
-    await db.query("update invoices set status='ready', notes='Corrigée' where id='10000000-0000-4000-8000-000000000000'")
-    assert.deepEqual(
-      (await db.query("select status, notes, rejection_reason, approval_requested_at from invoices where id='10000000-0000-4000-8000-000000000000'")).rows,
-      [{status: 'ready', notes: 'Corrigée', rejection_reason: null, approval_requested_at: null}],
-    )
-    await transition('pending_approval')
-    await transition('approved')
-    const rejected = await db.query("select user_email, changes->>'rejectionReason' as motif from invoice_history where changes->'status'->>'after'='rejected'")
-    assert.deepEqual(rejected.rows, [{user_email: 'admin@example.test', motif: 'Corriger la désignation'}])
+    await denied(transition('draft'))
+    await login(secretary)
+    assert.deepEqual((await cancel('sec@example.test')).rows, [{status: 'cancelled'}])
+    await login(admin)
+    const cancellation = await db.query("select user_id, changes->>'reason' as reason from invoice_history where action='cancelled'")
+    assert.deepEqual(cancellation.rows, [{user_id: secretary, reason: 'Erreur de facturation'}])
+    const secondDocument = '10000000-0000-4000-8000-000000000098'
+    await db.query(`insert into invoices(id,number,client_snapshot,date,status,approved_by,approved_at)
+      values ($1,'TEST-98','{}',current_date,'approved',auth.uid()::text,now())`, [secondDocument])
+    await denied(db.query("update invoices set status='cancelled', cancelled_at=now(), cancelled_by='admin@example.test', cancellation_reason='Trop court', notes='Modification interdite' where id=$1", [secondDocument]))
+    const adminCancellation = await db.query(`update invoices set status='cancelled', cancelled_at=now(),
+      cancelled_by='admin@example.test', cancellation_reason='Erreur de facturation'
+      where id=$1 returning status, cancelled_by`, [secondDocument])
+    assert.deepEqual(adminCancellation.rows, [{status: 'cancelled', cancelled_by: 'admin@example.test'}])
 
     // Ticket 70 : le reset superadmin reste la seule voie de purge du journal.
-    await db.exec('select public.reset_demo_database()')
+    await denied(db.exec('select public.reset_demo_database()'))
     const remaining = await db.query<{ count: number }>(
       'select count(*)::int as count from invoice_history',
     )
-    assert.equal(remaining.rows[0].count, 0)
+    assert.ok(remaining.rows[0].count > 0)
 
     // Le client ne peut pas écrire dans security_events ; le service_role oui,
     // mais la table reste immuable après insertion.

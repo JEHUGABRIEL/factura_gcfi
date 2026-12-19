@@ -4,6 +4,16 @@ import type { UserRole } from './roles'
 type Role = UserRole | null | undefined
 type InvoiceStatus = Pick<Invoice, 'status'>
 
+export function isLockedInvoice(invoice: InvoiceStatus): boolean {
+  return ['approved', 'sent', 'partial', 'paid', 'converted', 'cancelled'].includes(invoice.status)
+}
+
+export function canCancelInvoice(invoice: InvoiceStatus, role: Role): boolean {
+  return (isAdmin(role) || role === 'secretary') &&
+    (['approved', 'sent', 'partial'].includes(invoice.status) ||
+      (invoice.status === 'converted' && isAdmin(role)))
+}
+
 function isAdmin(role: Role): boolean {
   return role === 'admin' || role === 'superadmin'
 }
@@ -15,7 +25,7 @@ export function canCreateInvoice(): boolean {
 
 /** Le contenu est figé pendant l’approbation. Une secrétaire ne modifie que les brouillons. */
 export function canEditInvoice(invoice: InvoiceStatus, role: Role): boolean {
-  if (invoice.status === 'pending_approval') return false
+  if (invoice.status === 'pending_approval' || isLockedInvoice(invoice)) return false
   if (isAdmin(role)) return true
   return role === 'secretary' && invoice.status === 'draft'
 }
@@ -27,6 +37,7 @@ export function canDeleteInvoice(role: Role): boolean {
 
 /** La secrétaire ne fait évoluer que les brouillons ; une facture envoyée est verrouillée. */
 export function canChangeStatus(invoice: InvoiceStatus, role: Role): boolean {
+  if (isLockedInvoice(invoice) || invoice.status === 'pending_approval') return false
   if (isAdmin(role)) return true
   return role === 'secretary' && invoice.status === 'draft'
 }

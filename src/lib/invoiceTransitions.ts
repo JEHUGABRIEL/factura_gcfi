@@ -22,7 +22,7 @@ export function canTransitionStatus(
   role: Role,
 ): boolean {
   if (from === to) return true
-  if (to === 'sent') return false
+  if (to === 'sent' || to === 'cancelled') return false
   if (role === 'admin' || role === 'superadmin') {
     if (to === 'ready') return from === 'draft' || from === 'rejected'
     if (to === 'pending_approval') return from === 'ready'

@@ -3,6 +3,7 @@ import type { Invoice } from '../db/db'
 import { notifyApproval } from './approvalNotify'
 import { syncPending } from './sync'
 import { useAuthStore } from '../store/auth'
+import { canCancelInvoice, isLockedInvoice } from './permissions'
 
 /** Identifiant du profil connecté, écrit dans les champs `*By` du circuit. */
 function currentUserId(): string | undefined {
@@ -19,6 +20,23 @@ export async function stageInvoiceTransition(invoice: Invoice, patch: Partial<In
     const current = await db.invoices.get(invoiceId)
     if (!current || current.status !== invoice.status || current.deletedAt) {
       throw new Error('La facture a changé. Rechargez sa fiche.')
+    }
+    if (isLockedInvoice(current)) {
+      const profile = useAuthStore.getState().userProfile
+      const role = profile?.disabled ? null : profile?.role
+      const fields = Object.keys(patch)
+      const cancellation = patch.status === 'cancelled' && canCancelInvoice(current, role) &&
+        !!patch.cancelledAt && patch.cancelledBy === profile?.email &&
+        (patch.cancellationReason?.trim().length ?? 0) >= 10 &&
+        fields.every(field => ['status', 'cancelledAt', 'cancelledBy', 'cancellationReason'].includes(field))
+      const conversion = patch.status === 'converted' && current.documentType === 'proforma' &&
+        ['approved', 'sent'].includes(current.status) && fields.length === 1 &&
+        (role === 'admin' || role === 'superadmin')
+      if (!cancellation && !conversion) {
+        throw new Error(current.status === 'paid' && patch.status === 'cancelled'
+          ? 'Cette facture est payée. Créez un avoir ou contactez un administrateur.'
+          : 'Document verrouillé. Annulez-le pour le corriger.')
+      }
     }
     // Une soumission et une décision hors ligne doivent parvenir séparément
     // au serveur, même si elles précèdent toutes deux la prochaine synchro.

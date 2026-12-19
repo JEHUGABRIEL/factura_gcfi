@@ -87,6 +87,9 @@ type InvoiceRow = {
   approval_requested_at: string | null
   approval_requested_by: string | null
   approved_at: string | null
+  cancelled_at: string | null
+  cancelled_by: string | null
+  cancellation_reason: string | null
   approved_by: string | null
   rejection_reason: string | null
   sent_at: string | null
@@ -161,6 +164,9 @@ function invoicePayload(invoice: Invoice) {
     approval_requested_at: invoice.approvalRequestedAt ?? null,
     approval_requested_by: invoice.approvalRequestedBy ?? null,
     approved_at: invoice.approvedAt ?? null,
+    cancelled_at: invoice.cancelledAt ?? null,
+    cancelled_by: invoice.cancelledBy ?? null,
+    cancellation_reason: invoice.cancellationReason ?? null,
     approved_by: invoice.approvedBy ?? null,
     rejection_reason: invoice.rejectionReason ?? null,
     sent_at: invoice.sentAt ?? null,
@@ -246,6 +252,9 @@ function invoiceFromRow(row: InvoiceRow): Invoice {
     approvalRequestedAt: row.approval_requested_at ?? undefined,
     approvalRequestedBy: row.approval_requested_by ?? undefined,
     approvedAt: row.approved_at ?? undefined,
+    cancelledAt: row.cancelled_at ?? undefined,
+    cancelledBy: row.cancelled_by ?? undefined,
+    cancellationReason: row.cancellation_reason ?? undefined,
     approvedBy: row.approved_by ?? undefined,
     rejectionReason: row.rejection_reason ?? undefined,
     sentAt: row.sent_at ?? undefined,
@@ -290,7 +299,12 @@ async function pushInvoices(): Promise<Counts> {
             sync_status: payload.sync_status,
           }
           // Les transitions d’approbation laissent intact le contenu du document.
-          const update = step.transitionFrom === 'pending_approval'
+          const update = step.status === 'cancelled' && step.cancelledAt
+            ? { status: payload.status, updated_at: payload.updated_at, cancelled_at: payload.cancelled_at,
+                cancelled_by: payload.cancelled_by, cancellation_reason: payload.cancellation_reason }
+            : step.status === 'converted' && step.transitionFrom
+              ? { status: payload.status, updated_at: payload.updated_at }
+            : step.transitionFrom === 'pending_approval'
             ? {
                 ...workflowUpdate,
                 approved_at: payload.approved_at,
