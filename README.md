@@ -4,6 +4,8 @@ Application de facturation hors ligne (React + Vite + TypeScript) pour
 GCFI-Telecom (République centrafricaine) : gestion des clients et des produits, factures avec
 TVA et remise, export PDF A4, synchronisation Supabase quand le réseau revient.
 
+Pour utiliser Factura au quotidien, consulter le [guide utilisateur en français](docs/guide-utilisateur.md).
+
 ## Prérequis
 
 - **Node.js 22.6 ou plus récent** — les tests sont des fichiers `.ts` lancés
