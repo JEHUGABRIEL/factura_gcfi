@@ -56,6 +56,7 @@ import PaymentModal from '../components/PaymentModal'
 import { addPayment, deletePayment, getInvoiceBalance } from '../lib/payments'
 import type { Payment } from '../db/db'
 import { downloadPaymentReceipt } from '../pdf/PaymentReceipt'
+import { useMfaAssurance } from '../hooks/useMfaAssurance'
 
 export default function InvoiceDetail() {
   const { confirm, confirmationModal } = useConfirmation()
@@ -64,6 +65,7 @@ export default function InvoiceDetail() {
   const userProfile = useAuthStore((state) => state.userProfile)
   const session = useAuthStore((state) => state.session)
   const mfaVerified = sessionHasVerifiedMfa(session?.access_token)
+  const mfaAssurance = useMfaAssurance(session?.access_token)
   const role = userProfile?.disabled ? null : (userProfile?.role ?? FALLBACK_ROLE)
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false)
   const [isConverting, setIsConverting] = useState(false)
@@ -166,7 +168,7 @@ export default function InvoiceDetail() {
 
   async function handleApprove() {
     if (!invoice) return
-    if (!mfaVerified) {
+    if (!mfaAssurance.isAal2) {
       showToast({ type: 'error', message: 'Vérifiez votre second facteur avant d’approuver.' })
       return
     }
@@ -344,7 +346,7 @@ export default function InvoiceDetail() {
   const mayEdit = canEditInvoice(invoice, role)
   const mayChangeStatus = canChangeStatus(invoice, role)
   const maySubmitForApproval = canSubmitForApproval(invoice, role)
-  const mayDecideApproval = canDecideApproval(invoice, role) && mfaVerified
+  const mayDecideApproval = canDecideApproval(invoice, role) && mfaAssurance.isAal2
   const signedPdfRestricted = needsSignedPdf(invoice.status) && !canDownloadSignedPdf(role)
   const maySend = canSendInvoice(invoice, role)
   const mayDelete = canDeleteInvoice(role)
@@ -462,6 +464,13 @@ export default function InvoiceDetail() {
           </button>
         </div>
       </div>
+
+      {(role === 'admin' || role === 'superadmin') && !mfaAssurance.loading && !mfaAssurance.isAal2 && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <p>Votre 2FA n’est pas activé. Vous ne pouvez pas approuver les factures.</p>
+          <Link to="/settings/mfa" className="rounded-lg bg-[#234536] px-3 py-2 font-semibold text-white hover:bg-[#1b382b]">Activer le 2FA</Link>
+        </div>
+      )}
 
       {invoice.status === 'ready' && (
         <p className="text-sm text-stone-600">

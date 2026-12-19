@@ -178,6 +178,14 @@ function App() {
               }
             />
             <Route
+              path="settings/mfa"
+              element={
+                <AdminOnly>
+                  <Security />
+                </AdminOnly>
+              }
+            />
+            <Route
               path="users"
               element={
                 <AdminOnly check={canAccessUsers}>

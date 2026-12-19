@@ -15,7 +15,7 @@ import { canDecideApproval } from '../lib/permissions'
 import { FALLBACK_ROLE } from '../lib/roles'
 import { showToast } from '../lib/toast'
 import { useAuthStore } from '../store/auth'
-import { sessionHasVerifiedMfa } from '../lib/mfa'
+import { useMfaAssurance } from '../hooks/useMfaAssurance'
 
 /**
  * Demandes d'approbation (ticket 73.E). Le PDG y voit les factures
@@ -24,7 +24,7 @@ import { sessionHasVerifiedMfa } from '../lib/mfa'
 export default function Approvals() {
   const userProfile = useAuthStore((state) => state.userProfile)
   const session = useAuthStore((state) => state.session)
-  const mfaVerified = sessionHasVerifiedMfa(session?.access_token)
+  const { isAal2: mfaVerified, loading: mfaLoading } = useMfaAssurance(session?.access_token)
   const role = userProfile?.disabled ? null : (userProfile?.role ?? FALLBACK_ROLE)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [rejectTarget, setRejectTarget] = useState<Invoice | null>(null)
@@ -49,7 +49,7 @@ export default function Approvals() {
 
   async function handleApprove(invoice: Invoice) {
     if (!invoice.id) return
-    if (!mfaVerified) {
+    if (mfaLoading || !mfaVerified) {
       showToast({ type: 'error', message: 'Vérifiez votre second facteur avant de décider.' })
       return
     }
@@ -85,6 +85,13 @@ export default function Approvals() {
           Factures soumises par la secrétaire, en attente de votre décision.
         </p>
       </div>
+
+      {(role === 'admin' || role === 'superadmin') && !mfaLoading && !mfaVerified && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <p>Vous devez activer la double authentification (2FA) pour approuver une facture.</p>
+          <Link to="/settings/mfa" className="rounded-lg bg-[#234536] px-3 py-2 font-semibold text-white hover:bg-[#1b382b]">Activer le 2FA</Link>
+        </div>
+      )}
 
       <div className="overflow-x-auto ui-card">
         <table role="table" className="mobile-card-table w-full text-left text-sm">
@@ -140,7 +147,7 @@ export default function Approvals() {
                   <button
                     type="button"
                     onClick={() => void handleApprove(invoice)}
-                    disabled={busyId === invoice.id || !mfaVerified}
+                    disabled={busyId === invoice.id || mfaLoading || !mfaVerified}
                     className="mr-2 rounded bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
                   >
                     {busyId === invoice.id ? 'Approbation…' : 'Approuver'}
@@ -148,7 +155,7 @@ export default function Approvals() {
                   <button
                     type="button"
                     onClick={() => setRejectTarget(invoice)}
-                    disabled={busyId === invoice.id || !mfaVerified}
+                    disabled={busyId === invoice.id || mfaLoading || !mfaVerified}
                     className="rounded border border-brand-red px-3 py-1.5 text-xs font-semibold text-brand-red hover:bg-brand-red hover:text-white disabled:opacity-60"
                   >
                     Rejeter
