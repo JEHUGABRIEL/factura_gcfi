@@ -1,3 +1,4 @@
+import TableActions from '../components/TableActions'
 import Pagination from '../components/Pagination'
 import { usePagination } from '../hooks/usePagination'
 import { useConfirmation } from '../hooks/useConfirmation'
@@ -496,7 +497,7 @@ export default function Users() {
                   </span>
                 </td>
                 <td role="cell" data-label="Actions" className="whitespace-nowrap px-4 py-3">
-                  <div className="flex flex-wrap gap-2 md:justify-end">
+                  <TableActions>
                     {canChangeUserRole(currentProfile, user, user.role) && <button
                       type="button"
                       onClick={() => openRole(user)}
@@ -542,7 +543,7 @@ export default function Users() {
                     >
                       <Mail aria-hidden="true" className="h-4 w-4" />
                     </button>}
-                  </div>
+                  </TableActions>
                 </td>
               </tr>
             ))}

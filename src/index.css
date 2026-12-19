@@ -49,6 +49,74 @@ body,
   }
 }
 
+.table-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
+.table-actions > :is(button, a) {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin: 0;
+  border-radius: 0.5rem;
+}
+
+.table-actions > button[popovertarget]:hover {
+  background: #f3f1ed;
+}
+
+.table-actions-popover {
+  position: fixed;
+  inset: auto;
+  width: min(232px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  margin: 0;
+  padding: 0.25rem;
+  border: 1px solid #e7e5e4;
+  border-radius: 0.75rem;
+  background: #fffefc;
+  box-shadow: 0 12px 28px rgb(28 25 23 / 16%);
+}
+
+.table-actions-popover > :is(button, a) {
+  display: flex;
+  width: 100%;
+  height: auto;
+  min-height: 2.5rem;
+  justify-content: flex-start;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0.5rem 0.625rem;
+  text-align: left;
+  white-space: normal;
+}
+
+.table-actions-popover svg {
+  flex-shrink: 0;
+}
+
+.table-actions button:disabled {
+  opacity: 0.55;
+}
+
+@media (min-width: 768px) {
+  .invoice-list-table {
+    min-width: 62rem;
+  }
+
+  .invoice-list-table td[data-label="Client"] {
+    min-width: 9rem;
+    overflow-wrap: break-word;
+  }
+}
+
 /* Les listes restent des tableaux sur ordinateur et se lisent par fiche sur mobile. */
 @media (max-width: 767px) {
   .mobile-card-table {
@@ -104,6 +172,33 @@ body,
   .mobile-card-table td[colspan] {
     padding: 1rem 0.5rem;
     text-align: center;
+  }
+
+  .invoice-list-table tbody tr {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .invoice-list-table td {
+    grid-column: span 2;
+  }
+
+  .invoice-list-table td[data-label="Sélection"] {
+    grid-column: span 1;
+  }
+
+  .invoice-list-table td[data-label="Numéro"] {
+    grid-column: span 3;
+  }
+
+  .invoice-list-table td[colspan],
+  .invoice-list-table td[data-label="Client"],
+  .invoice-list-table td[data-label="Statut"],
+  .invoice-list-table td[data-label="Actions"]:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .table-actions {
+    justify-content: flex-start;
   }
 
   .users-table tbody tr {

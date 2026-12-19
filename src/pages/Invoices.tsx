@@ -1,3 +1,4 @@
+import TableActions from '../components/TableActions'
 import PageTitle from '../components/PageTitle'
 import { FileText as TitleIcon } from 'lucide-react'
 import { useState } from 'react'
@@ -353,7 +354,7 @@ export default function Invoices() {
       </div>
 
       <div className="overflow-x-auto rounded-b-2xl border border-stone-200 bg-[#fffefc] shadow-sm">
-        <table role="table" className="mobile-card-table w-full text-left text-sm">
+        <table role="table" className="mobile-card-table invoice-list-table w-full text-left text-sm">
           <thead role="rowgroup" className="ui-table-head">
             <tr role="row">
               <th scope="col" className="w-10 px-4 py-3">
@@ -371,7 +372,7 @@ export default function Invoices() {
           <tbody role="rowgroup">
             {invoices === undefined && (
               <tr role="row">
-                <td role="cell" colSpan={8} className="px-4 py-6 text-center text-gray-500">
+                <td role="cell" colSpan={10} className="px-4 py-6 text-center text-gray-500">
                   Chargement…
                 </td>
               </tr>
@@ -379,7 +380,7 @@ export default function Invoices() {
 
             {invoices !== undefined && visibleInvoices.length === 0 && (
               <tr role="row">
-                <td role="cell" colSpan={8} className="px-4 py-6 text-center text-gray-500">
+                <td role="cell" colSpan={10} className="px-4 py-6 text-center text-gray-500">
                   Aucune facture pour le moment.
                 </td>
               </tr>
@@ -415,8 +416,11 @@ export default function Invoices() {
                 <td role="cell" data-label="Date" className="whitespace-nowrap px-4 py-3">
                   {formatDate(invoice.date)}
                 </td>
-                <td role="cell" data-label="Échéance" className="px-4 py-3">{formatDate(invoice.dueDate)}
-                  {invoice.remindersEnabled && <span className="ml-2 rounded bg-green-100 px-2 py-1 text-xs text-green-800">Rappel actif</span>}
+                <td role="cell" data-label="Échéance" className="px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="whitespace-nowrap">{formatDate(invoice.dueDate)}</span>
+                    {invoice.remindersEnabled && <span className="whitespace-nowrap rounded bg-green-100 px-2 py-1 text-xs text-green-800">Rappel actif</span>}
+                  </div>
                 </td>
                 <td role="cell" data-label="Client" className="px-4 py-3">{invoice.clientSnapshot.name}</td>
                 <td role="cell" data-label="Total" className="whitespace-nowrap px-4 py-3">
@@ -426,65 +430,63 @@ export default function Invoices() {
                 <td role="cell" data-label="Solde" className="whitespace-nowrap px-4 py-3">{formatAmount(invoice.total - (paymentTotals?.get(invoice.id ?? '') ?? 0))}</td>
                 <td role="cell" data-label="Statut" className="px-4 py-3">
                   <span
-                    className={`inline-block rounded px-2 py-1 text-xs font-semibold ${STATUS_BADGE_CLASS[invoice.status]}`}
+                    className={`inline-block whitespace-nowrap rounded px-2 py-1 text-xs font-semibold ${STATUS_BADGE_CLASS[invoice.status]}`}
                   >
                     {statusLabel(invoice.status)}
                   </span>
                 </td>
                 <td role="cell" data-label="Actions" className="whitespace-nowrap px-4 py-3 text-right">
-                  {invoice.id && (
-                    <button
+                  <TableActions>
+                    {invoice.id && (
+                      <button
+                        type="button"
+                        onClick={() => setShareInvoiceId(invoice.id ?? null)}
+                        title={`Partager ${invoice.number} au client`}
+                        aria-label={`Partager ${invoice.number} au client`}
+                        className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-[#234536] hover:bg-[#e8efe9]"
+                      >
+                        <Share2 aria-hidden="true" className="h-4 w-4" />
+                      </button>
+                    )}
+                    {(!isLockedInvoice(invoice) || invoice.status === 'cancelled') && <button
                       type="button"
-                      onClick={() => setShareInvoiceId(invoice.id ?? null)}
-                      title={`Partager ${invoice.number} au client`}
-                      aria-label={`Partager ${invoice.number} au client`}
-                      className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-[#234536] hover:bg-[#e8efe9]"
+                      onClick={() => setDuplicateTarget(invoice)}
+                      title={`Dupliquer ${invoice.number}`}
+                      aria-label={`Dupliquer ${invoice.number}`}
+                      className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
                     >
-                      <Share2 aria-hidden="true" className="h-4 w-4" />
-                    </button>
-                  )}
-                  {(!isLockedInvoice(invoice) || invoice.status === 'cancelled') && <button
-                    type="button"
-                    onClick={() => setDuplicateTarget(invoice)}
-                    title={`Dupliquer ${invoice.number}`}
-                    aria-label={`Dupliquer ${invoice.number}`}
-                    className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
-                  >
-                    <CopyIcon />
-                  </button>}
-                  <Link
-                    to={`/invoices/${invoice.id}`}
-                    aria-label={`Voir ${invoice.number}`}
-                    className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 opacity-100 transition-opacity hover:bg-brand-gray hover:text-brand-black"
-                  >
-                    <Eye aria-hidden="true" className="h-4 w-4" />
-                  </Link>
-                  {canEdit ? (
+                      <CopyIcon />
+                    </button>}
                     <Link
-                      to={`/invoices/${invoice.id}/edit`}
-                      aria-label={`Modifier ${invoice.number}`}
+                      to={`/invoices/${invoice.id}`}
+                      title="Voir"
+                      aria-label={`Voir ${invoice.number}`}
                       className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 opacity-100 transition-opacity hover:bg-brand-gray hover:text-brand-black"
                     >
-                      <Pencil aria-hidden="true" className="h-4 w-4" />
+                      <Eye aria-hidden="true" className="h-4 w-4" />
                     </Link>
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-300"
-                    >
-                      <Pencil aria-hidden="true" className="h-4 w-4" />
-                    </span>
-                  )}
-                  {canDeleteInvoice(role) && !isLockedInvoice(invoice) && (
-                    <button
-                      type="button"
-                      onClick={() => setDeleteConfirm({ open: true, invoice })}
-                      aria-label={`Supprimer ${invoice.number}`}
-                      className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-brand-red opacity-100 transition-opacity hover:bg-red-100 hover:text-brand-red"
-                    >
-                      <Trash2 aria-hidden="true" className="h-4 w-4" />
-                    </button>
-                  )}
+                    {canEdit ? (
+                      <Link
+                        to={`/invoices/${invoice.id}/edit`}
+                        title="Modifier"
+                        aria-label={`Modifier ${invoice.number}`}
+                        className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 opacity-100 transition-opacity hover:bg-brand-gray hover:text-brand-black"
+                      >
+                        <Pencil aria-hidden="true" className="h-4 w-4" />
+                      </Link>
+                    ) : null}
+                    {canDeleteInvoice(role) && !isLockedInvoice(invoice) && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteConfirm({ open: true, invoice })}
+                        title="Supprimer"
+                        aria-label={`Supprimer ${invoice.number}`}
+                        className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-brand-red opacity-100 transition-opacity hover:bg-red-100 hover:text-brand-red"
+                      >
+                        <Trash2 aria-hidden="true" className="h-4 w-4" />
+                      </button>
+                    )}
+                  </TableActions>
                 </td>
               </tr>
               )

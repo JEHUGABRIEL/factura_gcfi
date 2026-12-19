@@ -1,3 +1,5 @@
+import TableActions from '../components/TableActions'
+import { Check, X } from 'lucide-react'
 import Pagination from '../components/Pagination'
 import { usePagination } from '../hooks/usePagination'
 import PageTitle from '../components/PageTitle'
@@ -144,22 +146,26 @@ export default function Approvals() {
                 </td>
                 <td role="cell" data-label="Demandée par" className="px-4 py-3">{requestedBy ?? '—'}</td>
                 <td role="cell" data-label="Actions" className="whitespace-nowrap px-4 py-3 text-right">
-                  <button
-                    type="button"
-                    onClick={() => void handleApprove(invoice)}
-                    disabled={busyId === invoice.id || mfaLoading || !mfaVerified}
-                    className="mr-2 rounded bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
-                  >
-                    {busyId === invoice.id ? 'Approbation…' : 'Approuver'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRejectTarget(invoice)}
-                    disabled={busyId === invoice.id || mfaLoading || !mfaVerified}
-                    className="rounded border border-brand-red px-3 py-1.5 text-xs font-semibold text-brand-red hover:bg-brand-red hover:text-white disabled:opacity-60"
-                  >
-                    Rejeter
-                  </button>
+                  <TableActions>
+                    <button
+                      type="button"
+                      onClick={() => void handleApprove(invoice)}
+                      disabled={busyId === invoice.id || mfaLoading || !mfaVerified}
+                      title="Approuver" aria-label={`Approuver ${invoice.number}`}
+                      className="text-emerald-700 hover:bg-emerald-50"
+                    >
+                      <Check size={17} aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRejectTarget(invoice)}
+                      disabled={busyId === invoice.id || mfaLoading || !mfaVerified}
+                      title="Rejeter" aria-label={`Rejeter ${invoice.number}`}
+                      className="text-brand-red hover:bg-red-50"
+                    >
+                      <X size={17} aria-hidden="true" />
+                    </button>
+                  </TableActions>
                 </td>
               </tr>
             ))}

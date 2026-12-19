@@ -429,8 +429,10 @@ export default function InvoiceForm({ invoice }: Props) {
     if (saving) return
     const submitter = (event.nativeEvent as SubmitEvent).submitter
     const keepStatus = submitter instanceof HTMLButtonElement && submitter.value === 'keep-status'
-    const immediate = canApproveImmediately && approveImmediately && !keepStatus
-    const finish = canFinish && !keepStatus && !canApproveImmediately && (admin || !!invoice)
+    const finishDraft = invoice?.status === 'draft' &&
+      submitter instanceof HTMLButtonElement && submitter.value === 'finish-draft'
+    const immediate = canApproveImmediately && approveImmediately && !keepStatus && !finishDraft
+    const finish = finishDraft || (canFinish && !keepStatus && !canApproveImmediately && (admin || !!invoice))
 
     if (dueDate && remindersEnabled && reminderOffsets.length === 0) {
       showToast({ type: 'error', message: 'Sélectionnez au moins un délai ou désactivez les rappels.' })
@@ -704,6 +706,12 @@ export default function InvoiceForm({ invoice }: Props) {
               className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray disabled:opacity-60"
             >
               {invoice?.status === 'rejected' ? 'Enregistrer les corrections' : 'Enregistrer comme brouillon'}
+            </button>
+          )}
+          {canApproveImmediately && invoice?.status === 'draft' && (
+            <button type="submit" value="finish-draft" disabled={saving}
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-brand-black hover:bg-brand-gray disabled:opacity-60">
+              Enregistrer et préparer pour envoi
             </button>
           )}
         </div>

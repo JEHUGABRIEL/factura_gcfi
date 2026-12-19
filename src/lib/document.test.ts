@@ -97,6 +97,8 @@ test('identité client de circonstance : snapshot construit, sans clientId', () 
 test('conversion : nouvelle facture, nouveau numéro, données conservées', () => {
   const proforma = facture({
     documentType: 'proforma',
+    approvedBy: 'approbateur',
+    sentBy: 'expediteur',
     number: 'N°7/1808/26-GCFI',
     objectLabel: 'Achat kit Starlink et abonnement internet',
   })
@@ -112,7 +114,9 @@ test('conversion : nouvelle facture, nouveau numéro, données conservées', () 
   assert.equal(convertie.number, 'N°8/1808/26-GCFI')
   assert.notEqual(convertie.number, proforma.number)
   assert.equal(convertie.id, 'eeee5555-0000-4000-8000-000000000009')
-  assert.equal(convertie.status, 'draft')
+  assert.equal(convertie.status, 'ready')
+  assert.equal(convertie.approvedBy, undefined)
+  assert.equal(convertie.sentBy, undefined)
   assert.equal(convertie.syncStatus, 'pending')
 
   // Les données de la proforma sont reprises telles quelles.

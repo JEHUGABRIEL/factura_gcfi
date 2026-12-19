@@ -1,3 +1,4 @@
+import TableActions from '../components/TableActions'
 import Pagination from '../components/Pagination'
 import { usePagination } from '../hooks/usePagination'
 import PageTitle from '../components/PageTitle'
@@ -200,24 +201,26 @@ export default function Products() {
                 </td>
                 <td role="cell" data-label="Unité" className="px-4 py-3">{product.unit ?? '—'}</td>
                 <td role="cell" data-label="Actions" className="whitespace-nowrap px-4 py-3 text-right">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(product)}
-                    aria-label={`Modifier ${product.name}`}
-                    title="Modifier"
-                    className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
-                  >
-                    <Pencil aria-hidden="true" className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(product)}
-                    aria-label={`Supprimer ${product.name}`}
-                    title="Supprimer"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded align-middle text-brand-red transition-colors hover:bg-red-50"
-                  >
-                    <Trash2 aria-hidden="true" className="h-4 w-4" />
-                  </button>
+                  <TableActions>
+                    <button
+                      type="button"
+                      onClick={() => openEdit(product)}
+                      aria-label={`Modifier ${product.name}`}
+                      title="Modifier"
+                      className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
+                    >
+                      <Pencil aria-hidden="true" className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(product)}
+                      aria-label={`Supprimer ${product.name}`}
+                      title="Supprimer"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded align-middle text-brand-red transition-colors hover:bg-red-50"
+                    >
+                      <Trash2 aria-hidden="true" className="h-4 w-4" />
+                    </button>
+                  </TableActions>
                 </td>
               </tr>
             ))}

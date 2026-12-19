@@ -76,7 +76,7 @@ export function formatShortDate(value: string | undefined): string {
 /**
  * Facture définitive issue d'une proforma. Les données commerciales (client,
  * objet, lignes, totaux, notes, paiement) sont reprises telles quelles : seuls
- * l'identité du document, son type et son statut changent.
+ * la facture reçoit sa propre identité et suit son propre circuit.
  */
 export function buildConvertedInvoice(input: {
   proforma: Invoice
@@ -92,20 +92,18 @@ export function buildConvertedInvoice(input: {
   if (proforma.status === 'converted') {
     throw new Error('Cette proforma a déjà été convertie en facture.')
   }
+  if (['cancelled', 'pending_approval', 'partial', 'paid'].includes(proforma.status)) {
+    throw new Error('Le statut de cette proforma ne permet pas sa conversion.')
+  }
 
+  const facture = buildDuplicateInvoice({
+    invoice: proforma, id, number, now,
+    options: { documentType: 'invoice', date: proforma.date, keepNotes: true },
+  })
   return {
-    ...proforma,
+    ...facture,
     remindersSent: [],
-    pendingStatusWrites: undefined,
-    transitionFrom: undefined,
-    transitionUserId: undefined,
-    id,
-    number,
-    documentType: 'invoice',
-    status: 'draft',
-    createdAt: now,
-    updatedAt: now,
-    syncStatus: 'pending',
+    status: ['ready', 'approved', 'sent'].includes(proforma.status) ? 'ready' : 'draft',
   }
 }
 

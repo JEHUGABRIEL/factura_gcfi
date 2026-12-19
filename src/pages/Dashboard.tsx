@@ -1,3 +1,4 @@
+import TableActions from '../components/TableActions'
 
 
 import { useState } from 'react'
@@ -260,14 +261,17 @@ export default function Dashboard() {
                     </span>
                   </td>
                   <td role="cell" data-label="Action" className="whitespace-nowrap px-6 py-4 text-right">
+                  <TableActions>
                     <Link
                       to={`/invoices/${invoice.id}`}
+                      title="Voir le document"
                       aria-label={`Voir le document ${invoice.number}`}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-red-50 hover:text-brand-red"
                     >
                       <ArrowRight aria-hidden="true" className="h-4 w-4" />
                     </Link>
-                  </td>
+                  </TableActions>
+                </td>
                 </tr>
               ))}
             </tbody>

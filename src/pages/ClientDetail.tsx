@@ -1,3 +1,4 @@
+import TableActions from '../components/TableActions'
 import { businessId } from '../db/businessIds'
 import Pagination from '../components/Pagination'
 import { usePagination } from '../hooks/usePagination'
@@ -236,14 +237,16 @@ export default function ClientDetail() {
                   </span>
                 </td>
                 <td role="cell" data-label="Action" className="whitespace-nowrap px-4 py-3 text-right">
-                  <Link
-                    to={`/invoices/${invoice.id}`}
-                    aria-label={`Voir la facture ${invoice.number}`}
-                    title="Voir"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
-                  >
-                    <Eye aria-hidden="true" className="h-4 w-4" />
-                  </Link>
+                  <TableActions>
+                    <Link
+                      to={`/invoices/${invoice.id}`}
+                      aria-label={`Voir la facture ${invoice.number}`}
+                      title="Voir"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
+                    >
+                      <Eye aria-hidden="true" className="h-4 w-4" />
+                    </Link>
+                  </TableActions>
                 </td>
               </tr>
             ))}

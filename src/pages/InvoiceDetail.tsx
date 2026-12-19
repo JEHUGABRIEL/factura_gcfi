@@ -1,7 +1,8 @@
 import { businessId } from '../db/businessIds'
 import { useConfirmation } from '../hooks/useConfirmation'
 import PageTitle from '../components/PageTitle'
-import { ClipboardCheck, FileText as TitleIcon } from 'lucide-react'
+import { ClipboardCheck, Download as ReceiptDownload, Trash2 as PaymentTrash, FileText as TitleIcon } from 'lucide-react'
+import TableActions from '../components/TableActions'
 import { reminderLabel } from '../lib/reminders'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -345,8 +346,7 @@ export default function InvoiceDetail() {
   // Une proforma ne se convertit qu'une fois ; une facture ne se convertit pas.
   const canConvert =
     invoice.documentType === 'proforma' &&
-    invoice.status !== 'converted' &&
-    invoice.status !== 'cancelled' &&
+    ['draft', 'ready', 'rejected', 'approved', 'sent'].includes(invoice.status) &&
     canConvertProforma(role)
   const mayEdit = canEditInvoice(invoice, role)
   const mayChangeStatus = canChangeStatus(invoice, role)
@@ -485,6 +485,7 @@ export default function InvoiceDetail() {
       {invoice.status === 'ready' && (
         <p className="text-sm text-stone-600">
           Vous pouvez imprimer ce document sans signature. Soumettez-le pour un envoi par WhatsApp ou email.
+          {invoice.documentType === 'invoice' && ' Les paiements peuvent être enregistrés après approbation.'}
         </p>
       )}
 
@@ -504,9 +505,11 @@ export default function InvoiceDetail() {
               <thead><tr><th className="p-2">Date</th><th className="p-2">Montant</th><th className="p-2">Moyen</th><th className="p-2">Référence</th><th className="p-2">Action</th></tr></thead>
               <tbody>{paymentData?.payments.map(payment => <tr key={payment.id} className="border-t">
                 <td className="p-2">{formatDate(payment.date)}</td><td className="p-2">{formatAmount(payment.amount)} FCFA</td><td className="p-2">{payment.paymentMethod}</td><td className="p-2">{payment.reference || '—'}</td>
-                <td className="flex flex-wrap gap-3 p-2">
-                  {userProfile && !userProfile.disabled && !userProfile.mustChangePassword && <button type="button" className="text-[#234536] underline disabled:opacity-60" title="Télécharger le reçu signé" aria-label={`Télécharger le reçu du paiement de ${formatAmount(payment.amount)} FCFA`} disabled={receiptLoadingId !== null} onClick={() => void handleDownloadReceipt(payment)}>{receiptLoadingId === payment.id ? 'Génération…' : 'Télécharger le reçu'}</button>}
-                  {canDeleteInvoice(role) && mfaVerified && <button type="button" className="text-brand-red underline" title="Supprimer ce paiement" aria-label={`Supprimer le paiement de ${formatAmount(payment.amount)} FCFA`} onClick={() => void handleDeletePayment(payment)}>Supprimer</button>}
+                <td className="p-2">
+                  <TableActions>
+                    {userProfile && !userProfile.disabled && !userProfile.mustChangePassword && <button type="button" className="text-[#234536] hover:bg-emerald-50" title="Télécharger le reçu signé" aria-label={`Télécharger le reçu du paiement de ${formatAmount(payment.amount)} FCFA`} aria-busy={receiptLoadingId === payment.id} disabled={receiptLoadingId !== null} onClick={() => void handleDownloadReceipt(payment)}><ReceiptDownload size={17} aria-hidden="true" /></button>}
+                    {canDeleteInvoice(role) && mfaVerified && <button type="button" className="text-brand-red hover:bg-red-50" title="Supprimer ce paiement" aria-label={`Supprimer le paiement de ${formatAmount(payment.amount)} FCFA`} onClick={() => void handleDeletePayment(payment)}><PaymentTrash size={17} aria-hidden="true" /></button>}
+                  </TableActions>
                 </td>
               </tr>)}</tbody>
             </table>

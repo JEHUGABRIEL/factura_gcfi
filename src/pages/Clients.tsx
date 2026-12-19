@@ -1,3 +1,4 @@
+import TableActions from '../components/TableActions'
 import Pagination from '../components/Pagination'
 import { usePagination } from '../hooks/usePagination'
 import PageTitle from '../components/PageTitle'
@@ -181,24 +182,26 @@ export default function Clients() {
                 <td role="cell" data-label="Téléphone" className="px-4 py-3">{client.phone ?? '—'}</td>
                 <td role="cell" data-label="Email" className="px-4 py-3">{client.email ?? '—'}</td>
                 <td role="cell" data-label="Actions" className="whitespace-nowrap px-4 py-3 text-right">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(client)}
-                    aria-label={`Modifier ${client.name}`}
-                    title="Modifier"
-                    className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
-                  >
-                    <Pencil aria-hidden="true" className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteTarget(client)}
-                    aria-label={`Supprimer ${client.name}`}
-                    title="Supprimer"
-                    className="inline-flex h-7 w-7 items-center justify-center rounded align-middle text-brand-red transition-colors hover:bg-red-50"
-                  >
-                    <Trash2 aria-hidden="true" className="h-4 w-4" />
-                  </button>
+                  <TableActions>
+                    <button
+                      type="button"
+                      onClick={() => openEdit(client)}
+                      aria-label={`Modifier ${client.name}`}
+                      title="Modifier"
+                      className="mr-2 inline-flex h-7 w-7 items-center justify-center rounded align-middle text-gray-500 transition-colors hover:bg-brand-gray hover:text-brand-black"
+                    >
+                      <Pencil aria-hidden="true" className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(client)}
+                      aria-label={`Supprimer ${client.name}`}
+                      title="Supprimer"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded align-middle text-brand-red transition-colors hover:bg-red-50"
+                    >
+                      <Trash2 aria-hidden="true" className="h-4 w-4" />
+                    </button>
+                  </TableActions>
                 </td>
               </tr>
             ))}
