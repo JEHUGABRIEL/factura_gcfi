@@ -1,0 +1,19 @@
+project_id = "factura-rca"
+
+# Modèles des emails d'authentification (charte GCFI).
+# Appliquer avec : npx supabase config push --yes
+[auth.email.template.confirmation]
+subject = "Confirmez votre compte — Factura GCFI-Telecom"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.invite]
+subject = "Vous avez été invité — Factura GCFI-Telecom"
+content_path = "./supabase/templates/invite.html"
+
+[auth.email.template.magic_link]
+subject = "Votre lien de connexion — Factura GCFI-Telecom"
+content_path = "./supabase/templates/magic_link.html"
+
+[auth.email.template.recovery]
+subject = "Réinitialisation de votre mot de passe — Factura GCFI-Telecom"
+content_path = "./supabase/templates/recovery.html"

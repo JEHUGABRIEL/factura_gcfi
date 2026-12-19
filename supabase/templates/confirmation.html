@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="margin:0; padding:0; background-color:#F5F5F5; font-family: Arial, Helvetica, sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#F5F5F5; padding: 40px 20px;">
+    <tr>
+      <td align="center">
+        <table width="600" cellpadding="0" cellspacing="0" style="background-color:#FFFFFF; border-radius:8px; overflow:hidden;">
+          <!-- En-tête -->
+          <tr>
+            <td style="background-color:#0A0A0A; padding:24px 32px;">
+              <table width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="color:#FFFFFF; font-size:20px; font-weight:bold; letter-spacing:1px;">
+                    FACTURA GCFI<span style="color:#C8102E;">-</span>TELECOM
+                  </td>
+                </tr>
+                <tr>
+                  <td style="color:#9CA3AF; font-size:12px; padding-top:4px;">
+                    Gestion des factures
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <!-- Filet rouge -->
+          <tr>
+            <td style="background-color:#C8102E; height:4px; line-height:4px; font-size:0;">&nbsp;</td>
+          </tr>
+          <!-- Corps -->
+          <tr>
+            <td style="padding:32px;">
+              <h1 style="margin:0 0 16px 0; color:#0A0A0A; font-size:22px; font-weight:bold;">
+                Confirmez votre compte
+              </h1>
+              <p style="margin:0 0 16px 0; color:#374151; font-size:15px; line-height:1.6;">Bonjour,</p>
+              <p style="margin:0 0 24px 0; color:#374151; font-size:15px; line-height:1.6;">
+                Bienvenue sur <strong>Factura GCFI-Telecom</strong>. Cliquez ci-dessous pour confirmer votre adresse email.
+              </p>
+              <table cellpadding="0" cellspacing="0" style="margin: 0 auto 24px auto;">
+                <tr>
+                  <td align="center" style="background-color:#C8102E; border-radius:6px;">
+                    <a href="{{ .ConfirmationURL }}" style="display:inline-block; padding:14px 32px; color:#FFFFFF; text-decoration:none; font-size:15px; font-weight:bold;">
+                      Confirmer mon adresse email
+                    </a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0 0 16px 0; color:#6B7280; font-size:13px; line-height:1.6;">
+                Si le bouton ne fonctionne pas, copiez et collez ce lien dans votre navigateur :
+              </p>
+              <p style="margin:0 0 24px 0; padding:12px; background-color:#F9FAFB; border:1px solid #E5E7EB; border-radius:4px; color:#374151; font-size:12px; word-break:break-all;">
+                {{ .ConfirmationURL }}
+              </p>
+              <div style="padding:16px; background-color:#FEF2F2; border-left:4px solid #C8102E; border-radius:4px; margin-bottom:24px;">
+                <p style="margin:0; color:#991B1B; font-size:13px; line-height:1.6;">
+                  <strong>Important :</strong> Ce lien expirera dans <strong>24 heures</strong>. Si vous n'êtes pas à l'origine de cette inscription, ignorez cet email.
+                </p>
+              </div>
+              <p style="margin:0; color:#374151; font-size:15px; line-height:1.6;">
+                Cordialement,<br><strong>L'équipe GCFI-Telecom</strong>
+              </p>
+            </td>
+          </tr>
+          <!-- Pied de page -->
+          <tr>
+            <td style="padding:24px 32px; background-color:#F9FAFB; border-top:1px solid #E5E7EB;">
+              <p style="margin:0 0 8px 0; color:#0A0A0A; font-size:12px; font-weight:bold;">
+                Société Gaveaux Christian Firme en Informatique (GCFI) S.A.R.L.U
+              </p>
+              <p style="margin:0 0 4px 0; color:#6B7280; font-size:11px; line-height:1.5;">
+                Rue des sœurs, Cité MBEMBE 2, Ombélla M'POKO, BIMBO (RCA) / Hôtel Oubangui PLAZA
+              </p>
+              <p style="margin:0 0 4px 0; color:#6B7280; font-size:11px; line-height:1.5;">
+                RCCM : CA/BG/2022B493 — NIF : P369485 D 001
+              </p>
+              <p style="margin:0; color:#6B7280; font-size:11px; line-height:1.5;">
+                Tél : (00236) 72 72 72 08 — Email : gcfitelecom@gmail.com
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
