@@ -50,6 +50,16 @@ export function signatureStamp({ signature, cachet }: SigningImages) {
 
 export type SigningImages = { signature: string; cachet: string }
 
+function invoiceSigningArtwork({ signature, cachet }: SigningImages) {
+  // Le PNG du cachet est déjà incliné. Le redresser avant de le superposer au paraphe.
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="194" height="120" viewBox="0 0 194 120">
+    <g transform="rotate(15 114 40.5)">
+      <image href="data:image/png;base64,${cachet}" x="39" y="3" width="150" height="75" preserveAspectRatio="xMidYMid meet"/>
+    </g>
+    <image href="data:image/png;base64,${signature}" x="-7" y="44" width="110" height="74" preserveAspectRatio="xMidYMid meet"/>
+  </svg>`
+}
+
 export function companyHeaderDefinition(withIso = true) {
   return { columnGap: 5, columns: [{ svg: headerLogo, width: 35, margin: [0, -10, 0, 0] }, { width: 435, stack: [
     { text: [{ text: company.name.split(' ')[0] + ' ' }, { text: company.name.split(' ').slice(1).join(' '), color: red }], fontSize: 16, bold: true },
@@ -90,12 +100,20 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
     { text: amount(value), alignment: 'right', bold: true, italics: highlighted, color: highlighted ? red : 'black' },
   ]
   const legal = companyLegalTableDefinition()
-  const signatureBlock = { columns: [{ text: '', width: '*' }, { width: signed ? 305 : 180, alignment: 'right', stack: [
+  const signatureBlock = { columns: [{ text: '', width: '*' }, signed && images ? {
+    width: 194,
+    alignment: 'center',
+    stack: [
+      { text: 'Fait à Bangui, le ' + date, bold: true, margin: [39, 0, 5, 2] },
+      { text: 'Directeur Général', italics: true, margin: [39, 0, 5, 0] },
+      { svg: invoiceSigningArtwork(images), width: 194, margin: [0, -13, 0, 0] },
+      { text: company.directorName, bold: true, noWrap: true, margin: [37, -47, -7, 36] },
+    ],
+  } : { width: 180, alignment: 'right', stack: [
     { text: 'Fait à Bangui, le ' + date, bold: true, margin: [0, 0, 0, 4] },
     { text: 'Directeur Général', italics: true },
-    ...(signed && images ? [{ svg: signatureStamp(images), width: 340 * 205 / 230, alignment: 'center', margin: [0, 14, 0, 0] }] : []),
     ...(awaitingSignature ? [{ text: 'En attente de signature', color: '#777777', italics: true, margin: [0, 10, 0, 0] }] : []),
-    { text: company.directorName, bold: true, margin: [0, signed ? 50 : 38, 0, 0] },
+    { text: company.directorName, bold: true, margin: [0, 38, 0, 0] },
   ] }] }
   return {
     info: { title, author: company.name }, pageSize: 'A4', pageMargins: [30, 30, 30, 132],
