@@ -106,9 +106,53 @@ body,
   opacity: 0.55;
 }
 
+.sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: #d6d3d1 transparent;
+}
+
 @media (min-width: 768px) {
+  .invoice-list-table th,
+  .recent-documents-table th {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+
+  .invoice-list-table :is(th, td),
+  .recent-documents-table :is(th, td) {
+    padding-inline: 0.75rem;
+  }
+
   .invoice-list-table {
-    min-width: 62rem;
+    min-width: 60rem;
+  }
+
+  .invoice-list-table .invoice-due-heading {
+    min-width: 7rem;
+  }
+
+  .invoice-list-table :is(th, td):last-child:not([colspan]) {
+    position: sticky;
+    right: 0;
+    background: #fffefc;
+    box-shadow: -1px 0 #e7e5e4;
+  }
+
+  .invoice-list-table th:last-child {
+    background: #fafaf9;
+  }
+
+  .recent-documents-table {
+    min-width: 38rem;
+  }
+
+  .recent-documents-table td[data-label="Statut"] {
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  .recent-documents-table td[data-label="Client"] {
+    min-width: 7rem;
   }
 
   .invoice-list-table td[data-label="Client"] {

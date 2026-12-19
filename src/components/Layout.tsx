@@ -9,10 +9,13 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   Bell,
+  ClipboardCheck,
   FileText,
   LayoutDashboard,
+  LogOut,
   Menu,
   Package,
+  RefreshCw,
   ShieldCheck,
   UserCog,
   Users,
@@ -26,7 +29,7 @@ import {
   canViewActivityLog,
   canViewApprovals,
 } from '../lib/permissions'
-import { ROLE_BADGE_CLASS, ROLE_LABELS } from '../lib/roles'
+import { ROLE_LABELS } from '../lib/roles'
 import { syncPending } from '../lib/sync'
 import { isProductionSupabaseUrl } from '../lib/supabaseEnvironment'
 import { subscribeToToasts } from '../lib/toast'
@@ -86,6 +89,9 @@ export default function Layout({ userId }: { userId: string }) {
     }
     return true
   })
+  if (canViewApprovals(role)) {
+    navigation.splice(2, 0, { to: '/approvals', label: 'Approbations', icon: ClipboardCheck })
+  }
   if (canAccessUsers(role)) {
     navigation.push({ to: '/users', label: 'Utilisateurs', icon: UserCog })
   }
@@ -260,27 +266,12 @@ export default function Layout({ userId }: { userId: string }) {
           sidebarOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'
         }`}
       >
-        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-stone-200 px-4 py-3 lg:py-4">
-          <Link to="/" onClick={() => setOpenPath(null)} aria-label="Factura GCFI Telecom — Tableau de bord" className="flex shrink-0 items-center gap-2.5">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-stone-200 px-4 py-3.5">
+          <Link to="/" onClick={() => setOpenPath(null)} aria-label="Factura GCFI Telecom — Tableau de bord" className="flex min-w-0 items-center gap-2.5">
             <AppBrand />
           </Link>
           <div className="flex items-center gap-1">
-            {canViewApprovals(role) && (
-              <Link
-                to="/approvals"
-                onClick={() => setOpenPath(null)}
-                aria-label={`Demandes d’approbation, ${approvalsCount ?? 0} en attente`}
-                title="Demandes d’approbation"
-                className="relative inline-flex h-9 w-9 items-center justify-center rounded text-stone-600 hover:bg-stone-100 hover:text-stone-900"
-              >
-                <Bell aria-hidden="true" className="h-5 w-5" />
-                {(approvalsCount ?? 0) > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 min-w-[1.15rem] rounded-full bg-brand-red px-1 text-center text-[10px] font-bold leading-4 text-white">
-                    {(approvalsCount ?? 0) > 9 ? '9+' : approvalsCount}
-                  </span>
-                )}
-              </Link>
-            )}
+            <span className="hidden lg:block">{reminderButton}</span>
             <button
               ref={closeMenuButton}
               type="button"
@@ -293,7 +284,7 @@ export default function Layout({ userId }: { userId: string }) {
           </div>
         </header>
 
-        <nav aria-label="Navigation principale" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 py-3">
+        <nav aria-label="Navigation principale" className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-2.5 py-2.5">
           {navigation.map((item) => (
             <NavLink
               key={item.to}
@@ -301,42 +292,48 @@ export default function Layout({ userId }: { userId: string }) {
               end={item.end}
               onClick={() => setOpenPath(null)}
               className={({ isActive }) =>
-                `flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                `flex min-h-9 shrink-0 items-center gap-2.5 rounded-lg border-l-2 px-2.5 py-1.5 text-sm transition-colors ${
                   isActive
-                    ? 'bg-[#e8efe9] text-[#234536]'
-                    : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
+                    ? 'border-brand-red bg-red-50 font-semibold text-brand-red'
+                    : 'border-transparent font-medium text-stone-700 hover:bg-stone-100 hover:text-brand-black'
                 }`
               }
             >
               {item.icon && <item.icon className="h-4 w-4 shrink-0" />}
-              {item.label}
+              <span className="min-w-0 flex-1">{item.label}</span>
+              {item.to === '/approvals' && (approvalsCount ?? 0) > 0 && (
+                <span className="rounded-full bg-red-100 px-1.5 py-0.5 text-xs font-semibold text-brand-red"
+                  aria-label={`${approvalsCount} en attente`}>
+                  {(approvalsCount ?? 0) > 99 ? '99+' : approvalsCount}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
 
-        <footer className="flex max-h-[55dvh] shrink-0 flex-col border-t border-stone-200">
-          <div className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-2 pt-3">
+        <footer className="flex max-h-[53dvh] shrink-0 flex-col border-t border-stone-200 bg-[#faf9f7]">
+          <div className="sidebar-scroll min-h-0 space-y-2 overflow-y-auto overscroll-contain px-3 pb-2 pt-3">
             {userProfile && (
-              <div className="mb-3 px-1">
-                <p className="truncate text-sm font-medium text-stone-900">
-                  {userProfile.fullName}
-                </p>
-                <div className="mt-1 flex items-center gap-2">
-                  <p className="min-w-0 flex-1 truncate text-xs text-stone-600">
-                    {userProfile.email}
-                  </p>
-                  <span
-                    className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${ROLE_BADGE_CLASS[userProfile.role]}`}
-                  >
+              <div>
+                <div className="flex items-center gap-2.5">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-red-50 text-sm font-bold text-brand-red" aria-hidden="true">
+                    {(userProfile.fullName.trim() || userProfile.email).slice(0, 1).toUpperCase()}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-brand-black" title={userProfile.fullName}>{userProfile.fullName}</p>
+                    <p className="truncate text-xs text-stone-600" title={userProfile.email}>{userProfile.email}</p>
+                  </div>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <span className="rounded bg-stone-200/70 px-1.5 py-0.5 text-[11px] font-medium text-stone-700">
                     {ROLE_LABELS[userProfile.role]}
                   </span>
-                  <span className="hidden lg:block">{reminderButton}</span>
                 </div>
                 {role && <PushSettings key={userProfile.id} userId={userProfile.id} />}
               </div>
             )}
 
-            <div className="mb-3 flex items-center gap-2 px-1 text-xs font-medium">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium">
               <span
                 aria-hidden="true"
                 className={`h-2.5 w-2.5 rounded-full ${
@@ -346,29 +343,26 @@ export default function Layout({ userId }: { userId: string }) {
               <span className="text-stone-800">
                 {online ? 'En ligne' : 'Hors ligne'}
               </span>
+              {(pendingCount ?? 0) > 0 && <span className="text-amber-800">{pendingCount} à synchroniser</span>}
             </div>
-
-            {(pendingCount ?? 0) > 0 && (
-              <p className="mb-3 px-1 text-xs text-amber-800">
-                {pendingCount} en attente de synchronisation
-              </p>
-            )}
 
             <button
               type="button"
               onClick={() => void handleSync()}
               disabled={!online || isSyncing}
-              className="w-full rounded border border-stone-300 px-3 py-2 text-sm font-medium text-stone-800 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex w-full items-center justify-center gap-2 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-sm font-medium text-stone-800 hover:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {isSyncing ? 'Synchronisation…' : 'Synchroniser maintenant'}
+              <RefreshCw size={14} aria-hidden="true" className={isSyncing ? 'animate-spin' : ''} />
+              {isSyncing ? 'Synchronisation…' : 'Synchroniser'}
             </button>
           </div>
           <div className="shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             <button
               type="button"
               onClick={() => setShowLogoutConfirm(true)}
-              className="w-full rounded-lg bg-brand-red px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-800"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-brand-red px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-red-800"
             >
+              <LogOut size={14} aria-hidden="true" />
               Déconnexion
             </button>
           </div>

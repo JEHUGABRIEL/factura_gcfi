@@ -63,11 +63,11 @@ export default function PushSettings({ userId }: { userId: string }) {
   }
 
   if (!supported) return <p className="mt-2 text-xs">Ce navigateur ne prend pas en charge les notifications Web Push.</p>
-  return <div className="mt-2 space-y-1 text-xs">
+  return <div className="mt-1 text-xs">
     <button type="button" disabled={checking || busy} onClick={() => void toggle()}
-      className="rounded border border-current px-2 py-1 disabled:opacity-50">
+      className="rounded py-0.5 text-left font-medium text-stone-600 underline-offset-2 hover:text-brand-red hover:underline disabled:opacity-50">
       {enabled ? 'Désactiver les notifications' : 'Activer les notifications'}
     </button>
-    <p role="status">{message || (Notification.permission === 'denied' ? permissionMessage : '')}</p>
+    <p role="status" className="text-stone-600 empty:hidden">{message || (Notification.permission === 'denied' ? permissionMessage : '')}</p>
   </div>
 }

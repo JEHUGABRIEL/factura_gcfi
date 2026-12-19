@@ -362,7 +362,7 @@ export default function Invoices() {
               </th>
               <th scope="col" className="px-4 py-3 font-semibold">Numéro</th>
               <th scope="col" className="px-4 py-3 font-semibold">Date</th>
-              <th scope="col" className="px-4 py-3 font-semibold">Échéance</th>
+              <th scope="col" className="invoice-due-heading whitespace-nowrap px-4 py-3 font-semibold">Échéance</th>
               <th scope="col" className="px-4 py-3 font-semibold">Client</th>
               <th scope="col" className="px-4 py-3 font-semibold">Total</th><th scope="col" className="px-4 py-3 font-semibold">Payé</th><th scope="col" className="px-4 py-3 font-semibold">Solde</th>
               <th scope="col" className="px-4 py-3 font-semibold">Statut</th>

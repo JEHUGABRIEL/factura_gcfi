@@ -200,8 +200,8 @@ export default function Dashboard() {
         })}
       </section>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_17rem]">
-      <section className="ui-card overflow-hidden">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
+      <section className="ui-card min-w-0 overflow-hidden">
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-5">
           <h2 className="text-lg font-semibold text-brand-black">
             Derniers documents
@@ -215,9 +215,9 @@ export default function Dashboard() {
         </div>
 
         <div className="overflow-x-auto">
-          <table role="table" className="mobile-card-table w-full text-left text-sm">
+          <table role="table" className="mobile-card-table recent-documents-table w-full text-left text-sm">
             <thead role="rowgroup">
-              <tr role="row" className="border-b border-gray-100 text-xs uppercase tracking-wide text-gray-400">
+              <tr role="row" className="ui-table-head">
                 <th scope="col" className="px-6 py-3 font-semibold">N°</th>
                 <th scope="col" className="px-6 py-3 font-semibold">Client</th>
                 <th scope="col" className="px-6 py-3 font-semibold">Date</th>
@@ -255,7 +255,7 @@ export default function Dashboard() {
                   </td>
                   <td role="cell" data-label="Statut" className="px-6 py-4">
                     <span
-                      className={`inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${DASHBOARD_STATUS_BADGE_CLASS[invoice.status]}`}
+                      className={`inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${DASHBOARD_STATUS_BADGE_CLASS[invoice.status]}`}
                     >
                       {statusLabel(invoice.status)}
                     </span>
