@@ -68,6 +68,7 @@ export interface InvoiceLine {
 
 export type InvoiceHistoryAction =
   | 'created'
+  | 'auto_approved'
   | 'updated'
   | 'status_changed'
   | 'converted'

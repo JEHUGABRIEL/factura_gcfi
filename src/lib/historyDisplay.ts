@@ -7,6 +7,7 @@ export const ACTION_LABELS: Record<InvoiceHistoryAction, string> = {
   payment_added: 'Paiement enregistré',
   payment_deleted: 'Paiement supprimé',
   created: 'Créée',
+  auto_approved: 'Approuvée immédiatement',
   updated: 'Modifiée',
   status_changed: 'Statut modifié',
   converted: 'Convertie en facture',

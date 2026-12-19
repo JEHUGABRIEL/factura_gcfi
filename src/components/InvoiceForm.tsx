@@ -25,6 +25,7 @@ import {
 } from '../lib/document'
 import { formatAmount } from '../lib/format'
 import { logInvoiceAction } from '../lib/history'
+import { supabase } from '../lib/supabase'
 import {
   DRAFT_VERSION,
   clearInvoiceDraft,
@@ -120,6 +121,9 @@ export default function InvoiceForm({ invoice }: Props) {
   const role = userProfile?.disabled ? null : (userProfile?.role ?? FALLBACK_ROLE)
   const allowed = invoice ? canEditInvoice(invoice, role) : canCreateInvoice()
   const canFinish = !invoice || invoice.status === 'draft' || invoice.status === 'rejected'
+  const admin = role === 'admin' || role === 'superadmin'
+  const canApproveImmediately = admin && (!invoice || invoice.status === 'draft')
+  const [approveImmediately, setApproveImmediately] = useState(true)
 
   useEffect(() => {
     if (!allowed) {
@@ -425,7 +429,8 @@ export default function InvoiceForm({ invoice }: Props) {
     if (saving) return
     const submitter = (event.nativeEvent as SubmitEvent).submitter
     const keepStatus = submitter instanceof HTMLButtonElement && submitter.value === 'keep-status'
-    const finish = canFinish && !keepStatus
+    const immediate = canApproveImmediately && approveImmediately && !keepStatus
+    const finish = canFinish && !keepStatus && !canApproveImmediately && (admin || !!invoice)
 
     if (dueDate && remindersEnabled && reminderOffsets.length === 0) {
       showToast({ type: 'error', message: 'Sélectionnez au moins un délai ou désactivez les rappels.' })
@@ -499,6 +504,20 @@ export default function InvoiceForm({ invoice }: Props) {
     setSaving(true)
     try {
       const now = new Date().toISOString()
+      const approval = immediate ? {
+        status: 'approved' as const,
+        approvedAt: now,
+        approvedBy: userProfile?.id,
+        approvalRequestedAt: undefined,
+        approvalRequestedBy: undefined,
+        rejectionReason: undefined,
+      } : undefined
+      if (approval) {
+        const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+        if (error || data?.currentLevel !== 'aal2' || !approval.approvedBy) {
+          throw new Error('Vérifiez votre second facteur dans Sécurité ou décochez l’approbation immédiate.')
+        }
+      }
 
       // Le document est figé sur l'identité au moment de l'émission : un
       // client de circonstance n'a pas de fiche, son snapshot est construit
@@ -546,9 +565,11 @@ export default function InvoiceForm({ invoice }: Props) {
         const updated: Invoice = {
           ...invoice,
           ...common,
-          status: finish ? 'ready' : invoice.status,
+          status: approval?.status ?? (finish ? 'ready' : invoice.status),
         }
-        if (finish) {
+        if (approval) {
+          await stageInvoiceTransition(invoice, { ...common, ...approval })
+        } else if (finish) {
           await stageInvoiceTransition(invoice, {
             ...common,
             status: 'ready',
@@ -587,6 +608,7 @@ export default function InvoiceForm({ invoice }: Props) {
             number,
             reference: referenceFromInvoiceNumber(number),
             status: finish ? 'ready' : 'draft',
+            ...approval,
             createdAt: now,
           }
           await db.invoices.add(document)
@@ -596,7 +618,7 @@ export default function InvoiceForm({ invoice }: Props) {
         unsavedRef.current = false
         if (created.id) await logInvoiceAction(created.id, 'created')
         showToast({ type: 'success', message: finish ? 'Document prêt à imprimer.' : 'Brouillon enregistré sur cet appareil.' })
-        navigate(finish ? `/invoices/${created.id}` : '/invoices')
+        navigate(finish || immediate ? `/invoices/${created.id}` : '/invoices')
       }
     } catch (err) {
       showToast({
@@ -672,7 +694,7 @@ export default function InvoiceForm({ invoice }: Props) {
             disabled={saving}
             className="rounded-lg bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
           >
-            {saving ? 'Enregistrement…' : canFinish ? 'Terminer' : 'Enregistrer'}
+            {saving ? 'Enregistrement…' : canApproveImmediately && approveImmediately ? 'Enregistrer et approuver' : 'Enregistrer'}
           </button>
           {canFinish && (
             <button
@@ -686,6 +708,12 @@ export default function InvoiceForm({ invoice }: Props) {
           )}
         </div>
       </div>
+      {canApproveImmediately && (
+        <label className="ui-card flex items-center gap-3 p-4 text-sm font-semibold">
+          <input type="checkbox" checked={approveImmediately} onChange={event => setApproveImmediately(event.target.checked)} />
+          Approuver immédiatement ce document
+        </label>
+      )}
 
       {restoredDraft && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-brand-black">
