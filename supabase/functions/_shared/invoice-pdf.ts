@@ -34,16 +34,16 @@ const amount = (value: number) => Math.round(value).toLocaleString('fr-FR').repl
 /**
  * Compose la signature et le cachet dans un seul SVG : pdfmake sait faire
  * tourner un groupe SVG, mais ignore une propriété de rotation sur une image.
- * La signature reste au-dessus de « LE DIRECTEUR » ; le cachet la chevauche
- * légèrement avec une rotation de 5° pour un rendu naturel.
+ * La signature est agrandie ×1,5 et remontée au-dessus du cachet ; le texte
+ * « LE DIRECTEUR » reste juste sous le bloc.
  */
 function signatureStamp({ signature, cachet }: SigningImages) {
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="230" height="95" viewBox="0 0 230 95">
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="230" height="140" viewBox="0 -46 230 140">
     <g transform="rotate(5 145 51)">
       <image href="data:image/png;base64,${cachet}" x="77" y="13" width="136" height="76" preserveAspectRatio="xMidYMid meet"/>
     </g>
-    <image href="data:image/png;base64,${signature}" x="45" y="0" width="143" height="89" preserveAspectRatio="xMidYMid meet"/>
+    <image href="data:image/png;base64,${signature}" x="9.25" y="-44.5" width="214.5" height="133.5" preserveAspectRatio="xMidYMid meet"/>
   </svg>`
 }
 
@@ -114,7 +114,7 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
       { text: 'Conditions et modalités de paiement', bold: true, margin: [0, 10, 0, 2] },
       { table: { widths: [130, 112], body: [['SECRETARIAT', 'GCFI Telecom'], [row.payment_method || company.defaultPaymentMethod,
         row.payment_method ? row.payment_details ?? '' : company.defaultPaymentDetails]] } },
-      { ...signatureBlock, margin: [0, 55, 0, 0], unbreakable: true },
+      { ...signatureBlock, margin: [0, signed ? 15 : 55, 0, 0], unbreakable: true },
     ],
   }
 }
