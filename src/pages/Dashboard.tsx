@@ -16,7 +16,6 @@ import {
 import { db } from '../db/db'
 import type { Invoice } from '../db/db'
 import { syncPending } from '../lib/sync'
-import { overdueInvoiceCount } from '../lib/dashboard'
 import { formatDate } from '../lib/format'
 import { statusLabel } from '../lib/invoiceStatus'
 import { FALLBACK_ROLE, ROLE_LABELS } from '../lib/roles'
@@ -59,8 +58,16 @@ export default function Dashboard() {
   const [syncing, setSyncing] = useState(false)
 
   const data = useLiveQuery(async () => {
-    const invoices = await db.invoices.toArray()
+    const [invoices, payments] = await Promise.all([db.invoices.toArray(), db.payments.toArray()])
     const now = new Date()
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    const paidByInvoice = new Map<string, number>()
+    for (const payment of payments) {
+      if (!payment.deletedAt) paidByInvoice.set(payment.invoiceId, (paidByInvoice.get(payment.invoiceId) ?? 0) + payment.amount)
+    }
+    const balance = (invoice: Invoice) => invoice.total - (paidByInvoice.get(invoice.id ?? '') ?? 0)
+    const monthPaid = payments.filter(p => !p.deletedAt && p.date.slice(0, 7) === month).reduce((sum, p) => sum + p.amount, 0)
 
     const documents = invoices.filter(invoice => !invoice.deletedAt)
     const latest = [...documents]
@@ -73,7 +80,9 @@ export default function Dashboard() {
       pendingApproval: documents.filter(invoice => invoice.status === 'pending_approval').length,
       pendingProformas: documents.filter(invoice => invoice.documentType === 'proforma' &&
         invoice.status !== 'converted' && invoice.status !== 'cancelled').length,
-      overdueCount: overdueInvoiceCount(documents, now),
+      overdueCount: documents.filter(i => i.documentType !== 'proforma' && ['sent','partial'].includes(i.status) && i.dueDate && i.dueDate.slice(0, 10) < today && balance(i) > 0).length,
+      collected: monthPaid,
+      unpaid: documents.filter(i => ['sent','partial'].includes(i.status)).reduce((sum, i) => sum + balance(i), 0),
       latest,
     }
   }, [])
@@ -118,6 +127,8 @@ export default function Dashboard() {
 
   const cards = [
     { label: 'Factures', value: data.invoices, icon: FileText, iconClass: 'bg-[#e8efe9] text-[#234536]' },
+    { label: 'Encaissé ce mois', value: `${data.collected.toLocaleString('fr-FR')} FCFA`, icon: FileText, iconClass: 'bg-green-50 text-green-800' },
+    { label: 'Impayés', value: data.unpaid.toLocaleString('fr-FR') + ' FCFA', icon: TriangleAlert, iconClass: 'bg-amber-50 text-amber-800' },
     { label: 'Brouillons', value: data.drafts, icon: FilePenLine, iconClass: 'bg-stone-100 text-stone-700' },
     { label: 'À approuver', value: data.pendingApproval, icon: ClipboardCheck, iconClass: 'bg-amber-50 text-amber-800' },
     { label: 'Proformas ouvertes', value: data.pendingProformas, icon: Clock, iconClass: 'bg-blue-50 text-blue-800' },
@@ -150,8 +161,8 @@ export default function Dashboard() {
             />
             <p className="text-sm font-medium text-amber-900">
               {data.overdueCount} facture
-              {data.overdueCount > 1 ? 's' : ''} impayée
-              {data.overdueCount > 1 ? 's' : ''} depuis plus de 30 jours.
+              {data.overdueCount > 1 ? 's' : ''} arrivée
+              {data.overdueCount > 1 ? 's' : ''} à échéance et restant à payer.
             </p>
           </div>
           <Link

@@ -52,6 +52,8 @@ import { FALLBACK_ROLE } from '../lib/roles'
 import { showToast } from '../lib/toast'
 import { useAuthStore } from '../store/auth'
 import { sessionHasVerifiedMfa } from '../lib/mfa'
+import PaymentModal from '../components/PaymentModal'
+import { addPayment, deletePayment, getInvoiceBalance } from '../lib/payments'
 
 export default function InvoiceDetail() {
   const { confirm, confirmationModal } = useConfirmation()
@@ -68,6 +70,7 @@ export default function InvoiceDetail() {
   const [showShare, setShowShare] = useState(false)
   const [showDuplicate, setShowDuplicate] = useState(false)
   const [activeTab, setActiveTab] = useState<'preview' | 'history'>('preview')
+  const [paymentOpen, setPaymentOpen] = useState(false)
 
   /** Les erreurs s'affichent en notification, jamais dans le corps de la page. */
   function reportError(err: unknown, fallback: string) {
@@ -82,6 +85,13 @@ export default function InvoiceDetail() {
     const found = await db.invoices.get(await businessId(id))
     return found ?? null
   }, [id])
+  const paymentData = useLiveQuery(async () => {
+    if (!invoice?.id) return null
+    const payments = (await db.payments.where('invoiceId').equals(invoice.id).toArray())
+      .filter(payment => !payment.deletedAt).sort((a, b) => b.date.localeCompare(a.date))
+    const totalPaid = payments.reduce((total, payment) => total + payment.amount, 0)
+    return { payments, totalPaid, balance: await getInvoiceBalance(invoice.id) }
+  }, [invoice?.id, invoice?.updatedAt])
 
   if (invoice === undefined) {
     return <p className="text-sm text-gray-500">Chargement…</p>
@@ -100,6 +110,8 @@ export default function InvoiceDetail() {
       </div>
     )
   }
+  const mayRecordPayment = invoice.documentType === 'invoice' && ['sent','partial','approved'].includes(invoice.status)
+  const balance = paymentData?.balance ?? invoice.total
 
   async function handleStatusChange(status: InvoiceStatusValue) {
     if (!invoice?.id || status === invoice.status) return
@@ -421,6 +433,36 @@ export default function InvoiceDetail() {
           Vous pouvez imprimer ce document sans signature. Soumettez-le pour un envoi par WhatsApp ou email.
         </p>
       )}
+
+      {mayRecordPayment && (
+        <section className="ui-card space-y-3 p-4" aria-labelledby="invoice-payments-heading">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="invoice-payments-heading" className="text-lg font-semibold">Paiements</h2>
+            {balance > 0 && <button type="button" onClick={() => setPaymentOpen(true)} className="rounded-lg bg-[#234536] px-4 py-2 text-sm font-semibold text-white">Enregistrer un paiement</button>}
+          </div>
+          <div className="flex flex-wrap gap-6 rounded-lg bg-stone-50 p-3 text-sm">
+            <p>Total payé <strong>{formatAmount(paymentData?.totalPaid ?? 0)} FCFA</strong></p>
+            <p>Solde restant <strong>{formatAmount(balance)} FCFA</strong></p>
+            {balance < 0 && <span className="rounded bg-orange-100 px-2 py-1 font-semibold text-orange-900">Trop-perçu : {formatAmount(-balance)} FCFA</span>}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead><tr><th className="p-2">Date</th><th className="p-2">Montant</th><th className="p-2">Moyen</th><th className="p-2">Référence</th><th className="p-2">Action</th></tr></thead>
+              <tbody>{paymentData?.payments.map(payment => <tr key={payment.id} className="border-t">
+                <td className="p-2">{formatDate(payment.date)}</td><td className="p-2">{formatAmount(payment.amount)} FCFA</td><td className="p-2">{payment.paymentMethod}</td><td className="p-2">{payment.reference || '—'}</td>
+                <td className="p-2">{role !== 'secretary' && mfaVerified && <button type="button" className="text-brand-red underline" onClick={() => void deletePayment(payment.id!).then(() => showToast({type:'success',message:'Paiement supprimé.'})).catch(error => reportError(error,'Suppression impossible.'))}>Supprimer</button>}</td>
+              </tr>)}</tbody>
+            </table>
+            {paymentData?.payments.length === 0 && <p className="p-2 text-sm text-stone-600">Aucun paiement enregistré.</p>}
+          </div>
+        </section>
+      )}
+      {paymentOpen && <PaymentModal invoice={invoice} balance={balance} onClose={() => setPaymentOpen(false)} onSave={async payment => {
+        await addPayment(payment)
+        setPaymentOpen(false)
+        const remaining = await getInvoiceBalance(payment.invoiceId)
+        showToast({type:'success',message:`Paiement enregistré. Solde restant : ${formatAmount(remaining)} FCFA`})
+      }} />}
 
       {isPendingApproval && (
         <section

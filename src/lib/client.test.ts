@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Invoice } from '../db/db.ts'
+import type { Payment } from '../db/db.ts'
 import { clientMetrics } from './client.ts'
 
 function document(extra: Partial<Invoice> = {}): Invoice {
@@ -72,4 +73,20 @@ test('client : compteurs de factures et de proformas', () => {
 
   assert.equal(metrics.invoiceCount, 2)
   assert.equal(metrics.proformaCount, 2)
+})
+
+test('client : total payé et solde calculés depuis les paiements non supprimés', () => {
+  const invoices = [
+    document({ id: 'invoice-a', total: 100000, status: 'partial' }),
+    document({ id: 'invoice-b', total: 50000, status: 'sent' }),
+  ]
+  const payments: Payment[] = [
+    { id: 'payment-a', invoiceId: 'invoice-a', amount: 30000, date: '2026-12-01', paymentMethod: 'Espèces', createdAt: '', updatedAt: '', syncStatus: 'synced' },
+    { id: 'payment-deleted', invoiceId: 'invoice-b', amount: 10000, date: '2026-12-01', paymentMethod: 'Espèces', createdAt: '', updatedAt: '', syncStatus: 'synced', deletedAt: '2026-12-02' },
+  ]
+
+  const metrics = clientMetrics(invoices, payments)
+  assert.equal(metrics.billed, 150000)
+  assert.equal(metrics.paid, 30000)
+  assert.equal(metrics.unpaid, 120000)
 })

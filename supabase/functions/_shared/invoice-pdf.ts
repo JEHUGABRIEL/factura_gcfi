@@ -20,6 +20,9 @@ export interface InvoiceRow {
   notes: string | null
   payment_method: string | null
   payment_details: string | null
+  payments?: { date: string; amount: number; payment_method: string }[]
+  total_paid?: number
+  balance?: number
 }
 
 export const paperFonts = { Papier: { normal: 'Times-Roman', bold: 'Times-Bold', italics: 'Times-Italic', bolditalics: 'Times-BoldItalic' } }
@@ -117,6 +120,14 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
         ...(row.vat_amount ? [totalRow('TVA (' + row.vat_rate + ' %)', row.vat_amount)] : []),
         totalRow('Net à payer', row.total),
       ] } },
+      ...((row.total_paid ?? 0) > 0 ? [
+        { text: 'Paiements', bold: true, margin: [0, 10, 0, 3] },
+        { columns: [{ text: 'Total payé : ' + amount(row.total_paid ?? 0), bold: true }, { text: 'Solde restant : ' + amount(row.balance ?? row.total), bold: true, alignment: 'right' }] },
+        ...(row.payments ?? []).map(payment => ({ columns: [formatPaymentDate(payment.date), amount(payment.amount) + ' FCFA', payment.payment_method] })),
+      ] : []),
+      ...(row.status === 'paid' && (row.balance ?? row.total) <= 0
+        ? [{ text: 'FACTURE ACQUITTÉE', alignment: 'center', bold: true, color: '#16803c', margin: [0, 8, 0, 0] }]
+        : []),
       { margin: [0, 10], bold: true, text: 'Arrêté la présente facture à la somme de : ' + numberToFrenchWords(Math.round(row.total)) + ' Francs CFA' },
       row.notes ? 'NB : ' + row.notes : '',
       { text: 'Conditions et modalités de paiement', bold: true, margin: [0, 10, 0, 2] },
@@ -125,4 +136,8 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
       { ...signatureBlock, margin: [0, 55, 0, 0], unbreakable: true },
     ],
   }
+}
+
+function formatPaymentDate(value: string) {
+  return new Date(value).toLocaleDateString('fr-FR', { timeZone: 'Africa/Bangui' })
 }

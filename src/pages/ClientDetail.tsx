@@ -51,9 +51,10 @@ export default function ClientDetail() {
 
   const data = useLiveQuery(async () => {
     const clientId = await businessId(id ?? '')
-    const [client, invoices] = await Promise.all([
+    const [client, invoices, payments] = await Promise.all([
       db.clients.get(clientId),
       db.invoices.where('clientId').equals(clientId).toArray(),
+      db.payments.toArray(),
     ])
 
     const active = invoices
@@ -64,7 +65,8 @@ export default function ClientDetail() {
           b.createdAt.localeCompare(a.createdAt),
       )
 
-    return { client, invoices: active }
+    const invoiceIds = new Set(active.map(invoice => invoice.id))
+    return { client, invoices: active, payments: payments.filter(payment => invoiceIds.has(payment.invoiceId) && !payment.deletedAt) }
   }, [id])
 
   const [filter, setFilter] = useState<DocumentFilter>('all')
@@ -97,7 +99,7 @@ export default function ClientDetail() {
   }
 
   const client: Client = data.client
-  const metrics = clientMetrics(data.invoices)
+  const metrics = clientMetrics(data.invoices, data.payments)
 
   const cards = [
     {
@@ -106,7 +108,12 @@ export default function ClientDetail() {
       border: 'border-l-green-600',
     },
     {
-      label: 'Montant impayé',
+      label: 'Total payé',
+      value: formatAmount(metrics.paid),
+      border: 'border-l-blue-600',
+    },
+    {
+      label: 'Solde restant',
       value: formatAmount(metrics.unpaid),
       border: 'border-l-amber-500',
     },
@@ -146,7 +153,7 @@ export default function ClientDetail() {
         <InfoItem label="NIF" value={client.nif} />
       </dl>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {cards.map((card) => (
           <div
             key={card.label}

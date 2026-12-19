@@ -59,6 +59,10 @@ export default function Invoices() {
     const rows = await db.invoices.orderBy('date').reverse().toArray()
     return rows.filter((invoice) => !invoice.deletedAt)
   }, [])
+  const paymentTotals = useLiveQuery(async () => {
+    const payments = (await db.payments.toArray()).filter(p => !p.deletedAt)
+    return new Map(payments.reduce((map,p) => map.set(p.invoiceId,(map.get(p.invoiceId) ?? 0)+p.amount),new Map<string,number>()))
+  }, [])
 
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState<Invoice['status'] | 'all'>('all')
@@ -361,7 +365,7 @@ export default function Invoices() {
               <th scope="col" className="px-4 py-3 font-semibold">Date</th>
               <th scope="col" className="px-4 py-3 font-semibold">Échéance</th>
               <th scope="col" className="px-4 py-3 font-semibold">Client</th>
-              <th scope="col" className="px-4 py-3 font-semibold">Total</th>
+              <th scope="col" className="px-4 py-3 font-semibold">Total</th><th scope="col" className="px-4 py-3 font-semibold">Payé</th><th scope="col" className="px-4 py-3 font-semibold">Solde</th>
               <th scope="col" className="px-4 py-3 font-semibold">Statut</th>
               <th scope="col" className="px-4 py-3 text-right font-semibold">Actions</th>
             </tr>
@@ -420,6 +424,8 @@ export default function Invoices() {
                 <td role="cell" data-label="Total" className="whitespace-nowrap px-4 py-3">
                   {formatAmount(invoice.total)}
                 </td>
+                <td role="cell" data-label="Payé" className="whitespace-nowrap px-4 py-3">{formatAmount(paymentTotals?.get(invoice.id ?? '') ?? 0)}</td>
+                <td role="cell" data-label="Solde" className="whitespace-nowrap px-4 py-3">{formatAmount(invoice.total - (paymentTotals?.get(invoice.id ?? '') ?? 0))}</td>
                 <td role="cell" data-label="Statut" className="px-4 py-3">
                   <span
                     className={`inline-block rounded px-2 py-1 text-xs font-semibold ${STATUS_BADGE_CLASS[invoice.status]}`}
