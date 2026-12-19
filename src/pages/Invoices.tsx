@@ -36,7 +36,10 @@ import { useAuthStore } from '../store/auth'
 const PAGE_SIZE = 20
 
 const inputClass =
-  'w-full rounded border border-gray-300 bg-brand-white px-3 py-2 text-sm text-brand-black outline-none focus:border-brand-red'
+  'h-11 min-w-0 w-full rounded-lg border border-gray-300 bg-brand-white px-3 text-sm text-brand-black outline-none focus:border-brand-red'
+
+const listActionClass =
+  'inline-flex min-h-11 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-brand-white px-3 text-sm font-medium hover:bg-brand-gray disabled:opacity-50'
 
 function hasId(invoice: Invoice): invoice is Invoice & { id: string } {
   return typeof invoice.id === 'string' && invoice.id.length > 0
@@ -280,14 +283,18 @@ export default function Invoices() {
         <PageTitle icon={TitleIcon}>Factures</PageTitle>
       </header>
 
-      <div className="list-toolbar">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <input id="invoice-search" type="search" value={search}
           onChange={event => { setSearch(event.target.value); setPage(1) }}
           aria-label="Rechercher une facture par numéro ou client"
-          placeholder="Numéro ou nom du client" className="list-search" />
-        <div className="flex flex-wrap items-center gap-2">
+          placeholder="Numéro ou nom du client" className={`${inputClass} flex-1 basis-full sm:basis-64`} />
+        <Link to="/invoices/new" className="list-create shrink-0">
+          <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
+          Nouvelle facture
+        </Link>
+        <div className="flex w-full flex-wrap items-center gap-2 lg:w-auto">
           <details className="relative">
-            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg border border-gray-300 px-3 text-sm font-medium">
+            <summary className={`${listActionClass} cursor-pointer list-none`}>
               <Printer size={16} aria-hidden="true" /> Imprimer la liste
             </summary>
             <div className="absolute left-0 z-20 mt-1 w-56 rounded-lg border border-gray-200 bg-brand-white p-1 shadow-lg">
@@ -303,22 +310,18 @@ export default function Invoices() {
               </button>}
             </div>
           </details>
-          <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-300 px-3 text-sm font-medium disabled:opacity-50"
+          <button type="button" className={listActionClass}
             disabled={!role || !paymentTotals || exportingList || !filteredExportRows.length} onClick={() => void handleListPdf(false)}>
             <Download size={16} aria-hidden="true" /> Télécharger PDF
           </button>
-          <button type="button" className="min-h-11 rounded-lg border border-gray-300 px-3 text-sm font-medium disabled:opacity-50"
+          <button type="button" className={listActionClass}
             disabled={!role || !filteredExportRows.length || (status === 'unpaid' && !paymentTotals)} onClick={handleExportCsv}>
             Exporter CSV
           </button>
-          <Link to="/invoices/new" className="list-create">
-            <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
-            Nouvelle facture
-          </Link>
         </div>
       </div>
 
-      <div className="ui-card mb-2 flex flex-wrap items-end gap-x-3 gap-y-2 p-3">
+      <div className="ui-card mb-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] items-end gap-3 p-3">
         <div>
           <label htmlFor="invoice-type-filter" className="mb-1 block text-sm font-medium text-brand-black">Type de document</label>
           <select id="invoice-type-filter" className={inputClass} value={documentType}

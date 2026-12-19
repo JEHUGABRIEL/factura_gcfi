@@ -21,7 +21,7 @@ export async function stageInvoiceTransition(invoice: Invoice, patch: Partial<In
     if (!current || current.status !== invoice.status || current.deletedAt) {
       throw new Error('La facture a changé. Rechargez sa fiche.')
     }
-    if (isLockedInvoice(current)) {
+    if (patch.status === 'cancelled' || isLockedInvoice(current)) {
       const profile = useAuthStore.getState().userProfile
       const role = profile?.disabled ? null : profile?.role
       const fields = Object.keys(patch)
@@ -33,8 +33,8 @@ export async function stageInvoiceTransition(invoice: Invoice, patch: Partial<In
         ['approved', 'sent'].includes(current.status) && fields.length === 1 &&
         (role === 'admin' || role === 'superadmin')
       if (!cancellation && !conversion) {
-        throw new Error(current.status === 'paid' && patch.status === 'cancelled'
-          ? 'Cette facture est payée. Créez un avoir ou contactez un administrateur.'
+        throw new Error(['partial', 'paid'].includes(current.status) && patch.status === 'cancelled'
+          ? 'Un document partiellement ou entièrement payé ne peut pas être annulé.'
           : 'Document verrouillé. Annulez-le pour le corriger.')
       }
     }

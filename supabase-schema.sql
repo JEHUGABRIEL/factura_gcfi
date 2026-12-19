@@ -790,6 +790,7 @@ begin
   if tg_op = 'UPDATE' and new.id <> old.id then
     raise exception 'permission denied: identifiant de facture immuable' using errcode = '42501';
   end if;
+  if tg_op = 'UPDATE' and new.status = 'cancelled' then return new; end if;
   if tg_op = 'UPDATE' and old.status = 'pending_approval' and (
     (to_jsonb(new) - metadata_columns) is distinct from (to_jsonb(old) - metadata_columns)
     or (new.client_snapshot - 'syncStatus') is distinct from (old.client_snapshot - 'syncStatus')
@@ -806,7 +807,6 @@ begin
     new.sent_by := null;
     new.sent_channel := null;
   end if;
-  if tg_op = 'UPDATE' and new.status = 'cancelled' then return new; end if;
   if current_user = 'authenticated' and not public.is_admin() then
     if tg_op = 'UPDATE' and old.status = 'rejected' and new.status = 'rejected' then
       if row(new.deleted_at, new.approved_at, new.approved_by, new.rejection_reason,
@@ -1340,7 +1340,7 @@ alter table public.invoices
 
 drop policy if exists invoices_cancel_secretary on public.invoices;
 create policy invoices_cancel_secretary on public.invoices for update to authenticated
-  using (public.is_active_staff() and deleted_at is null and status in ('approved','sent','partial')
+  using (public.is_active_staff() and deleted_at is null and status in ('draft','ready','pending_approval','rejected','approved','sent','converted')
     and exists (select 1 from public.profiles where id = auth.uid() and role = 'secretary'))
   with check (public.is_active_staff() and deleted_at is null and status = 'cancelled'
     and exists (select 1 from public.profiles where id = auth.uid() and role = 'secretary'));
@@ -1362,6 +1362,24 @@ begin
       new.payment_details := null;
     end if;
     return new;
+  end if;
+
+
+  if tg_op = 'UPDATE' and new.status = 'cancelled' and old.status <> 'cancelled' then
+    if old.status in ('partial','paid') then
+      raise exception 'Un document partiellement ou entièrement payé ne peut pas être annulé.' using errcode = '42501';
+    end if;
+
+    fields := array['status','cancelled_at','cancelled_by','cancellation_reason','updated_at','sync_status'];
+    if public.is_active_staff() and old.deleted_at is null
+      and old.status in ('draft','ready','pending_approval','rejected','approved','sent','converted')
+      and new.cancelled_at is not null and nullif(new.cancelled_by, '') is not null
+      and char_length(btrim(new.cancellation_reason)) >= 10
+      and to_jsonb(new) - fields = to_jsonb(old) - fields then
+      new.cancellation_reason := btrim(new.cancellation_reason);
+      return new;
+    end if;
+    raise exception 'Annulation invalide.' using errcode = '42501';
   end if;
 
   if old.status = 'ready' then
@@ -1409,23 +1427,7 @@ begin
   after_row := to_jsonb(new);
   if before_row = after_row then return new; end if;
 
-  if new.status = 'cancelled' and old.status <> 'cancelled' then
-    if old.status = 'paid' then
-      raise exception 'Cette facture est payée. Créez un avoir ou contactez un administrateur.' using errcode = '42501';
-    end if;
-    fields := array['status','cancelled_at','cancelled_by','cancellation_reason','updated_at','sync_status'];
-    if public.is_active_staff() and old.deleted_at is null and (
-      (public.is_admin() and old.status in ('approved','sent','partial','converted'))
-      or (old.status in ('approved','sent','partial') and exists (
-        select 1 from public.profiles where id = auth.uid() and role = 'secretary'
-      ))
-    ) and new.cancelled_at is not null and nullif(new.cancelled_by, '') is not null
-      and char_length(btrim(new.cancellation_reason)) >= 10
-      and after_row - fields = before_row - fields then
-      new.cancellation_reason := btrim(new.cancellation_reason);
-      return new;
-    end if;
-  elsif old.status in ('approved','sent','partial','paid') and new.status in ('approved','sent','partial','paid')
+  if old.status in ('approved','sent','partial','paid') and new.status in ('approved','sent','partial','paid')
     and pg_trigger_depth() = 2 and current_user <> 'authenticated' then
     fields := array['status','payment_base_status','updated_at'];
   elsif old.status in ('approved','sent') and new.status = 'sent' and public.is_admin()

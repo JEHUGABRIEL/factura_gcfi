@@ -179,7 +179,7 @@ test('paiements : DELETE RLS réservé aux administrateurs MFA', () => {
   assert.match(schema, /new\.amount is distinct from old\.amount[\s\S]*new\.deleted_at is distinct from old\.deleted_at/i)
 })
 
-test('ticket 96 : approbation et PDF signé exigent une session admin AAL2', () => {
+test('approbation réservée aux admins AAL2 et PDF signé au personnel actif', () => {
   const adminHelper = functionBlock('is_admin')
   assert.match(adminHelper, /current_setting\('request\.jwt\.claims',\s*true\)[\s\S]*->>\s*'aal'[\s\S]*=\s*'aal2'/i)
   assert.match(adminHelper, /role in \('admin', 'superadmin'\)/i)
@@ -189,7 +189,7 @@ test('ticket 96 : approbation et PDF signé exigent une session admin AAL2', () 
   const edgeAuth = readRepoFile('supabase/functions/_shared/auth.ts')
   assert.match(edgeAuth, /function hasVerifiedSecondFactor[\s\S]*claims\.aal === 'aal2'/)
   assert.match(edgeAuth, /access !== 'staff' && !hasVerifiedSecondFactor\(authorization\)/)
-  assert.match(readRepoFile('supabase/functions/generate-signed-pdf/handler.ts'), /requireAdmin\(req\)/)
+  assert.match(readRepoFile('supabase/functions/generate-signed-pdf/handler.ts'), /requireActiveStaff\(req\)/)
 
   for (const page of ['src/pages/Approvals.tsx', 'src/pages/InvoiceDetail.tsx']) {
     const source = readRepoFile(page)

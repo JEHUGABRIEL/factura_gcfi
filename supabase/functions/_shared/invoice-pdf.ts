@@ -95,7 +95,7 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
     { text: 'Directeur Général', italics: true },
     ...(signed && images ? [{ svg: signatureStamp(images), width: 340 * 205 / 230, alignment: 'center', margin: [0, 14, 0, 0] }] : []),
     ...(awaitingSignature ? [{ text: 'En attente de signature', color: '#777777', italics: true, margin: [0, 10, 0, 0] }] : []),
-    { text: company.directorName, bold: true, margin: [0, signed ? 70 : 38, 0, 0] },
+    { text: company.directorName, bold: true, margin: [0, signed ? 50 : 38, 0, 0] },
   ] }] }
   return {
     info: { title, author: company.name }, pageSize: 'A4', pageMargins: [30, 30, 30, 132],

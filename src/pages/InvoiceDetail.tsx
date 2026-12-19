@@ -377,7 +377,7 @@ export default function InvoiceDetail() {
   const mayDecideApproval = canDecideApproval(invoice, role) && mfaAssurance.isAal2
   const signedPdfRestricted = needsSignedPdf(invoice.status) && !canDownloadSignedPdf(role)
   const maySend = canSendInvoice(invoice, role)
-  const locked = isLockedInvoice(invoice)
+  const locked = isLockedInvoice(invoice) || ['ready', 'pending_approval'].includes(invoice.status)
   const mayDelete = canDeleteDocument(invoice, role)
   const isPendingApproval = invoice.status === 'pending_approval'
 
@@ -602,8 +602,8 @@ export default function InvoiceDetail() {
 
       {locked && (
         <p className="rounded border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          {invoice.status === 'paid'
-            ? 'Cette facture est payée. Créez un avoir ou contactez un administrateur.'
+          {['partial', 'paid'].includes(invoice.status)
+            ? 'Un document partiellement ou entièrement payé ne peut pas être annulé.'
             : invoice.status === 'cancelled'
               ? (invoice.cancellationReason ? `Motif d’annulation : ${invoice.cancellationReason}` : 'Ce document est annulé.')
               : 'Ce document est verrouillé. Pour le corriger, annulez-le et créez-en un nouveau.'}

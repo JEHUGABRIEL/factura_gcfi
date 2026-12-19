@@ -14,8 +14,7 @@ export function canDuplicateInvoice(invoice: InvoiceStatus): boolean {
 
 export function canCancelInvoice(invoice: InvoiceStatus, role: Role): boolean {
   return (isAdmin(role) || role === 'secretary') &&
-    (['approved', 'sent', 'partial'].includes(invoice.status) ||
-      (invoice.status === 'converted' && isAdmin(role)))
+    ['draft', 'ready', 'pending_approval', 'rejected', 'approved', 'sent', 'converted'].includes(invoice.status)
 }
 
 function isAdmin(role: Role): boolean {

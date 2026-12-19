@@ -42,6 +42,7 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
       '20261219010100_immediate_approval.sql',
       '20261219010200_lock_approved_documents.sql',
       '20261219010300_submission_and_document_edits.sql',
+      '20261219010400_invoice_cancellation.sql',
     ]) {
       const path = new URL(`../../supabase/migrations/${migration}`, import.meta.url)
       await db.exec(readFileSync(path, 'utf8'))
@@ -81,7 +82,7 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     await db.exec('set role authenticated')
     assert.equal((await db.query<{ must_change_password: boolean }>('select must_change_password from public.profiles')).rows[0].must_change_password, false)
     await login(secretary)
-    await db.exec("insert into invoices(id,number,client_snapshot,date) values ('10000000-0000-4000-8000-000000000000','TEST','{}',current_date)")
+    await db.exec("insert into invoices(id,number,client_snapshot,date,total) values ('10000000-0000-4000-8000-000000000000','TEST','{}',current_date,30000)")
     await db.exec("insert into invoices(id,number,client_snapshot,date,document_type,status) values ('10000000-0000-4000-8000-000000000002','TEST-PRO','{}',current_date,'proforma','ready')")
     assert.deepEqual(
       (await db.query("select status, approval_requested_at from invoices where id='10000000-0000-4000-8000-000000000002'")).rows,
@@ -136,7 +137,7 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
     await transition('ready')
     await denied(transition('sent'))
     await transition('pending_approval')
-    assert.equal((await transition('approved')).rows.length, 0)
+    await denied(transition('approved'))
     await login(admin, 'aal1')
     assert.equal((await transition('approved')).rows.length, 0)
     await denied(db.query("insert into invoice_history(invoice_id,action) values ('10000000-0000-4000-8000-000000000000','status_changed')"))
@@ -181,7 +182,14 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
       cancelled_at=now(), cancelled_by=$1, cancellation_reason='Erreur de facturation'
       where id='10000000-0000-4000-8000-000000000000' returning status`, [email])
     await denied(cancel('admin@example.test'))
+    await login(secretary)
+    const partialPayment = await db.query<{id: string}>(`insert into payments(invoice_id,amount,date,payment_method,user_id)
+      values ('10000000-0000-4000-8000-000000000000',1,now(),'Espèces',$1) returning id`, [secretary])
+    await login(admin)
     await db.query('update payments set deleted_at=now() where id=$1',[payment.rows[0].id])
+    assert.deepEqual((await afterPayment()).rows, [{status:'partial'}])
+    await denied(cancel('admin@example.test'))
+    await db.query('update payments set deleted_at=now() where id=$1', [partialPayment.rows[0].id])
     assert.deepEqual((await afterPayment()).rows, [{status:'sent'}])
     assert.equal((await db.query<{deleted:boolean}>('select deleted_at is not null as deleted from payments where id=$1',[payment.rows[0].id])).rows[0].deleted, true)
     await db.exec("reset role; update profiles set role='superadmin' where role='admin'; set role authenticated")
@@ -211,6 +219,19 @@ test('workflow PostgreSQL : décisions, soumissions et journal atomique', async 
       cancelled_by='admin@example.test', cancellation_reason='Erreur de facturation'
       where id=$1 returning status, cancelled_by`, [secondDocument])
     assert.deepEqual(adminCancellation.rows, [{status: 'cancelled', cancelled_by: 'admin@example.test'}])
+
+    await login(secretary)
+    for (const initial of ['draft', 'ready', 'pending_approval']) {
+      const { rows: [document] } = await db.query<{id: string}>(`insert into invoices(id,number,client_snapshot,date,status)
+        values (gen_random_uuid(),$1,'{}',current_date,$2) returning id`, [`TEST-CANCEL-${initial}`, initial === 'draft' ? 'draft' : 'ready'])
+      if (initial === 'pending_approval') {
+        await db.query("update invoices set status='pending_approval' where id=$1", [document.id])
+      }
+      const result = await db.query(`update invoices set status='cancelled', cancelled_at=now(),
+        cancelled_by='sec@example.test', cancellation_reason='Document à remplacer' where id=$1 returning status`, [document.id])
+      assert.deepEqual(result.rows, [{status: 'cancelled'}])
+    }
+    await login(admin)
 
     // Ticket 70 : le reset superadmin reste la seule voie de purge du journal.
     await denied(db.exec('select public.reset_demo_database()'))
