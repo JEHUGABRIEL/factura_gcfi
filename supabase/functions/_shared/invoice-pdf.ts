@@ -52,11 +52,11 @@ export type SigningImages = { signature: string; cachet: string }
 
 function invoiceSigningArtwork({ signature, cachet }: SigningImages) {
   // Le PNG du cachet est déjà incliné. Le redresser avant de le superposer au paraphe.
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="194" height="120" viewBox="0 0 194 120">
-    <g transform="rotate(15 114 40.5)">
-      <image href="data:image/png;base64,${cachet}" x="39" y="3" width="150" height="75" preserveAspectRatio="xMidYMid meet"/>
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="274" height="140" viewBox="0 0 274 140">
+    <g transform="rotate(15 151.5 59.25)">
+      <image href="data:image/png;base64,${cachet}" x="39" y="3" width="225" height="112.5" preserveAspectRatio="xMidYMid meet"/>
     </g>
-    <image href="data:image/png;base64,${signature}" x="-7" y="44" width="110" height="74" preserveAspectRatio="xMidYMid meet"/>
+    <image href="data:image/png;base64,${signature}" x="43" y="36" width="110" height="74" preserveAspectRatio="xMidYMid meet"/>
   </svg>`
 }
 
@@ -101,13 +101,13 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
   ]
   const legal = companyLegalTableDefinition()
   const signatureBlock = { columns: [{ text: '', width: '*' }, signed && images ? {
-    width: 194,
+    width: 274,
     alignment: 'center',
     stack: [
-      { text: 'Fait à Bangui, le ' + date, bold: true, margin: [39, 0, 5, 2] },
-      { text: 'Directeur Général', italics: true, margin: [39, 0, 5, 0] },
-      { svg: invoiceSigningArtwork(images), width: 194, margin: [0, -13, 0, 0] },
-      { text: company.directorName, bold: true, noWrap: true, margin: [37, -47, -7, 36] },
+      { text: 'Fait à Bangui, le ' + date, bold: true, margin: [39, 0, 10, 2] },
+      { text: 'Directeur Général', italics: true, margin: [39, 0, 10, 0] },
+      { svg: invoiceSigningArtwork(images), width: 274, margin: [0, -13, 0, 0] },
+      { text: company.directorName, bold: true, noWrap: true, margin: [54, -38, 0, 15] },
     ],
   } : { width: 180, alignment: 'right', stack: [
     { text: 'Fait à Bangui, le ' + date, bold: true, margin: [0, 0, 0, 4] },
