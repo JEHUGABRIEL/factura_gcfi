@@ -3,8 +3,7 @@
  * Les identifiants (NIF, RCCM) sont stockés sans préfixe : c'est le rendu
  * (PDF, écran) qui ajoute « NIF : » / « RCCM : ».
  */
-const ADDRESS =
-  "Rue des sœurs, Cité MBEMBE 2, Ombélla M'POKO, BIMBO (RCA) / Hôtel Oubangui PLAZA"
+const ADDRESS = 'Rue du marché de Lakouanga, Bangui'
 
 /**
  * Moyens de paiement proposés dans le formulaire (ticket 75). Le numéro ou la
