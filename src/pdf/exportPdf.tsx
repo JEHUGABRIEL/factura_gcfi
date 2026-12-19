@@ -90,7 +90,7 @@ async function signedPdfFailure(error: unknown): Promise<string> {
     case 401:
       return 'Session expirée : reconnectez-vous pour télécharger le PDF signé.'
     case 403:
-      return serverMessage || 'Le PDF signé est réservé aux administrateurs.'
+      return serverMessage || 'Le PDF signé est réservé au personnel connecté autorisé.'
     case 404:
       return 'Facture introuvable sur le serveur : synchronisez la facture puis réessayez.'
     case 409:

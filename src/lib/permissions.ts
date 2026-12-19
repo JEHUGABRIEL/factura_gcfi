@@ -88,7 +88,7 @@ export function canExportData(role: Role): boolean {
 
 /** Le PDF signé est réservé aux administrateurs actifs. */
 export function canDownloadSignedPdf(role: Role): boolean {
-  return isAdmin(role)
+  return role === 'secretary' || isAdmin(role)
 }
 
 /** Envoi ou renvoi par un administrateur actif. */

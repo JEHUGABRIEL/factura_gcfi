@@ -1,4 +1,4 @@
-import { requireAdmin } from '../_shared/auth.ts'
+import { requireActiveStaff } from '../_shared/auth.ts'
 import { HttpError, errorResponse, json, preflight } from '../_shared/http.ts'
 import {
   logSecurityEvent,
@@ -12,7 +12,7 @@ export async function handleRequest(req: Request) {
   if (req.method === 'OPTIONS') return preflight()
   try {
     if (req.method !== 'POST') throw new HttpError(405, 'Méthode non autorisée.')
-    const { admin, caller, user, profile } = await requireAdmin(req)
+    const { admin, caller, user, profile } = await requireActiveStaff(req)
     const body = await req.json().catch(() => null)
     if (typeof body?.invoiceId !== 'string' || !body.invoiceId.trim()) {
       throw new HttpError(400, 'Identifiant de facture requis.')

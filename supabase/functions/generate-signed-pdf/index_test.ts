@@ -58,7 +58,7 @@ Deno.test('contrôle du profil et du statut avant la lecture des deux PNG', asyn
     assert.equal((await request('invalid')).status, 401)
     assert.equal((await request()).status, 403)
     role = 'secretary'
-    assert.equal((await request()).status, 403)
+    assert.equal((await request()).status, 200)
     for (const endpoint of [markSent, sendEmail]) {
       const response = await endpoint(new Request('https://example.invalid', {
         method: 'POST', headers: {Authorization: 'Bearer ' + mfaToken},
@@ -81,11 +81,10 @@ Deno.test('contrôle du profil et du statut avant la lecture des deux PNG', asyn
       assert.equal((await request()).status, 409)
     }
     assert.ok(!reads.some(p => p.includes('/storage/')))
-    // Une secrétaire sur un brouillon : 403 (ticket 73.G), sans accès au
-    // bucket.
+    // Une secrétaire ne peut pas signer un brouillon, aucun accès au bucket.
     role = 'secretary'
     status = 'draft'
-    assert.equal((await request()).status, 403)
+    assert.equal((await request()).status, 409)
     assert.ok(!reads.some(p => p.includes('/storage/')))
     role = 'admin'
     assert.equal((await request(tokenFor('aal1'))).status, 403)

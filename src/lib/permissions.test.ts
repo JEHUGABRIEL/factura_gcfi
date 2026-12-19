@@ -112,8 +112,8 @@ test('canExportData : administrateurs uniquement', () => {
   assert.equal(canExportData(null), false)
 })
 
-test('canDownloadSignedPdf : administrateurs actifs', () => {
-  assert.equal(canDownloadSignedPdf('secretary'), false)
+test('canDownloadSignedPdf : personnel actif', () => {
+  assert.equal(canDownloadSignedPdf('secretary'), true)
   assert.equal(canDownloadSignedPdf('admin'), true)
   assert.equal(canDownloadSignedPdf('superadmin'), true)
   assert.equal(canDownloadSignedPdf(null), false)
