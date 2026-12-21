@@ -45,7 +45,7 @@ Deno.test('contrôle du profil et du statut avant la lecture des deux PNG', asyn
       return Response.json(req.headers.get('accept')?.includes('object') ? row : [row])
     }
     if (path.endsWith('/signature.png')) return new Response(new Uint8Array(signature))
-    if (path.endsWith('/cachet.png') && !missingStamp) return new Response(new Uint8Array(stamp))
+    if (decodeURIComponent(path).endsWith('/cachet(1).png') && !missingStamp) return new Response(new Uint8Array(stamp))
     return Response.json({ message: 'missing' }, {status: 404})
   }
   function request(token = mfaToken) {
@@ -100,7 +100,7 @@ Deno.test('contrôle du profil et du statut avant la lecture des deux PNG', asyn
       assert.ok(imageObjects.some(obj => obj.includes('/Width 3\n')))
     }
     assert.ok(reads.some(p => p.endsWith('/signature.png')))
-    assert.ok(reads.some(p => p.endsWith('/cachet.png')))
+    assert.ok(reads.some(p => decodeURIComponent(p).endsWith('/cachet(1).png')))
     assert.ok(storageAuth.length > 0)
     assert.ok(
       storageAuth.every(header => header === 'Bearer service-test'),

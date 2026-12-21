@@ -509,7 +509,7 @@ test('serveur : seule l’Edge Function lit la signature et le cachet', () => {
   assert.match(assets, /admin\.storage\.from\('company-assets'\)/i)
   assert.match(assets, /bucket\.download\(path\)/i)
   assert.match(assets, /readPng\('signature\.png'\)/i)
-  assert.match(assets, /readPng\('cachet\.png'\)/i)
+  assert.match(assets, /readPng\('cachet\(1\)\.png'\)/i)
   assert.match(handler, /renderStoredInvoicePdf\(row, caller, admin\)/i)
   assert.match(renderer, /readCompanyImages\(admin\)/i)
 

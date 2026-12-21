@@ -13,6 +13,6 @@ export async function readCompanyImages(admin: SupabaseClient) {
     }
     return bytes
   }
-  const [signature, cachet] = await Promise.all([readPng('signature.png'), readPng('cachet.png')])
+  const [signature, cachet] = await Promise.all([readPng('signature.png'), readPng('cachet(1).png')])
   return { signature, cachet }
 }

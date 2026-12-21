@@ -27,6 +27,7 @@ import { createClient } from '@supabase/supabase-js'
 
 const BUCKET = 'company-assets'
 const FILE_NAMES = ['signature.png', 'cachet.png']
+const REMOTE_STAMP_NAME = 'cachet(1).png'
 const MAX_BYTES = 1024 * 1024
 /** Octets d'en-tête d'un PNG : 89 50 4E 47 0D 0A 1A 0A. */
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
@@ -77,7 +78,7 @@ function inspect(name) {
   }
 
   const size = statSync(file).size
-  return { name, file, buffer, size }
+  return { name: name === 'cachet.png' ? REMOTE_STAMP_NAME : name, file, buffer, size }
 }
 
 const url = readEnv('SUPABASE_URL', 'VITE_SUPABASE_URL')
