@@ -36,9 +36,9 @@ const amount = (value: number) => Math.round(value).toLocaleString('fr-FR').repl
 export type SigningImages = { signature: string; cachet: string }
 
 function invoiceSigningArtwork({ signature, cachet }: SigningImages) {
-  // Corrige une partie de l’inclinaison du PNG pour garder l’aspect d’un cachet apposé à la main.
+  // Le PNG du cachet est déjà incliné. Le redresser avant de le superposer au paraphe.
   return `<svg xmlns="http://www.w3.org/2000/svg" width="274" height="140" viewBox="0 0 274 140">
-    <g transform="rotate(8 151.5 59.25)">
+    <g transform="rotate(15 151.5 59.25)">
       <image href="data:image/png;base64,${cachet}" x="39" y="3" width="225" height="112.5" preserveAspectRatio="xMidYMid meet"/>
     </g>
     <image href="data:image/png;base64,${signature}" x="15.5" y="20" width="165" height="111" preserveAspectRatio="xMidYMid meet"/>
