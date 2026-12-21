@@ -36,10 +36,10 @@ const amount = (value: number) => Math.round(value).toLocaleString('fr-FR').repl
 export type SigningImages = { signature: string; cachet: string }
 
 function invoiceSigningArtwork({ signature, cachet }: SigningImages) {
-  // Le PNG du cachet est déjà incliné. Le redresser avant de le superposer au paraphe.
+  // Le bord du PNG est déjà incliné de 15°. La rotation porte l’angle visible à 33°.
   return `<svg xmlns="http://www.w3.org/2000/svg" width="274" height="140" viewBox="0 0 274 140">
-    <g transform="rotate(15 151.5 59.25)">
-      <image href="data:image/png;base64,${cachet}" x="39" y="3" width="225" height="112.5" preserveAspectRatio="xMidYMid meet"/>
+    <g transform="rotate(-18.15 151.5 71.25)">
+      <image href="data:image/png;base64,${cachet}" x="39" y="15" width="225" height="112.5" preserveAspectRatio="xMidYMid meet"/>
     </g>
     <image href="data:image/png;base64,${signature}" x="15.5" y="20" width="165" height="111" preserveAspectRatio="xMidYMid meet"/>
   </svg>`
@@ -91,8 +91,8 @@ export function invoiceDefinition(row: InvoiceRow, images?: SigningImages) {
     stack: [
       { text: 'Fait à Bangui, le ' + date, bold: true, margin: [39, 0, 10, 2] },
       { text: 'Directeur Général', italics: true, margin: [39, 0, 10, 0] },
-      { svg: invoiceSigningArtwork(images), width: 274, margin: [0, -13, 0, 0] },
-      { text: company.directorName, bold: true, noWrap: true, margin: [54, -38, 0, 15] },
+      { svg: invoiceSigningArtwork(images), width: 274, margin: [0, -3, 0, 0] },
+      { text: company.directorName, bold: true, noWrap: true, margin: [54, 0, 0, 8] },
     ],
   } : { width: 180, alignment: 'right', stack: [
     { text: 'Fait à Bangui, le ' + date, bold: true, margin: [0, 0, 0, 4] },
